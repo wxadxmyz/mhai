@@ -9,6 +9,7 @@ import { initFocusNav } from '@/lib/focusNav';
 import { syncNetdiskTokens } from '@/lib/netdisk';
 import '@/styles/app.css';
 import '@/styles/tv.css';
+import '@/mobile/mobile.css';
 
 installSafeAreaFallback();
 installDeviceMode();

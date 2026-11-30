@@ -12,7 +12,7 @@ import { setNetdiskToken, syncNetdiskTokens, setupNetdiskTokenListener, type Net
 import { SearchView } from '@/features/search/SearchView';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import { VideoPlayer } from '@/features/player/VideoPlayer';
-import { Home } from '@/features/home/Home';
+import { PhoneHome, type PhoneTab } from '@/mobile/PhoneHome';
 import { CloudBrowse } from '@/features/source/CloudBrowse';
 import { VideoLibrary } from '@/features/library/Library';
 import { Live } from '@/features/live/Live';
@@ -393,7 +393,7 @@ export default function VideoApp() {
     <>
       <SplashScreen appName="幕海" />
       <div
-        className="app video-theme"
+        className={`app video-theme${tab === 'home' ? ' phone-mode' : ''}`}
         style={
           settings.wallpaper
             ? {
@@ -456,12 +456,13 @@ export default function VideoApp() {
 
           {tab === 'home' && (
             <ErrorBoundary name="主页">
-              <Home
+              {/* 定版 §7/§8：手机首页 1:1 重写（原型结构 + 真实源数据），老 Home 暂留作回退对照 */}
+              <PhoneHome
                 sources={store.sources}
-                library={library}
                 onOpenDetail={openDetail}
                 onSearch={goSearch}
                 onOpenSources={openSources}
+                onTab={(t: PhoneTab) => setTab(t)}
               />
             </ErrorBoundary>
           )}

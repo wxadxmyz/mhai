@@ -266,6 +266,10 @@ export function createMockSource(cfg: SourceConfig): MediaSource {
   const tag = (it: MediaItem): MediaItem => ({ ...it, sourceId: cfg.id, sourceName: cfg.name });
 
   return {
+    async home(): Promise<MediaItem[]> {
+      return VIDEO_FINAL.map(tag);
+    },
+
     async search(keyword: string): Promise<MediaItem[]> {
       const kw = keyword.trim().toLowerCase();
       const all = [...MUSIC, ...VIDEO_FINAL].map(tag);
