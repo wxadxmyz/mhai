@@ -26,6 +26,7 @@ import { dispatchBack } from '../lib/backStack';
 import { getDeviceMode, onDeviceModeChange, isDesktop } from '../lib/deviceMode';
 import { TVShell } from './tv/TVShell';
 import { SettingsPageDesktop } from './SettingsPageDesktop';
+import { DesktopApp } from '../desktop/DesktopApp';
 
 type Tab = 'home' | 'live' | 'history' | 'settings';
 
@@ -380,6 +381,12 @@ export default function VideoApp() {
         <Disclaimer onAccept={() => {}} />
       </>
     );
+  }
+
+  // 桌面形态（定版 §11）：切到独立 Windows 全界面（固定窗口 + 等比缩放 + 侧栏导航）。
+  // 该分支整包接管，手机/TV 布局不参与；免责声明由 DesktopApp 内部渲染。
+  if (mode === 'desktop') {
+    return <DesktopApp />;
   }
 
   return (
