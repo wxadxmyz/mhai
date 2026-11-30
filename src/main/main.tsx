@@ -10,6 +10,7 @@ import { syncNetdiskTokens } from '@/lib/netdisk';
 import '@/styles/app.css';
 import '@/styles/tv.css';
 import '@/mobile/mobile.css';
+import '@/tv1/tv1.css';
 
 installSafeAreaFallback();
 installDeviceMode();

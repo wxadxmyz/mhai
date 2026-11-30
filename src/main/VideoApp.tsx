@@ -24,7 +24,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
 import { dispatchBack } from '@/lib/backStack';
 import { getDeviceMode, onDeviceModeChange, isDesktop } from '@/lib/deviceMode';
-import { TVShell } from '@/tv/TVShell';
+import { TVApp } from '@/tv1/TVApp';
 import { SettingsPageDesktop } from '@/features/settings/SettingsPageDesktop';
 import { DesktopApp } from '@/desktop/DesktopApp';
 
@@ -367,12 +367,8 @@ export default function VideoApp() {
   // 自动切成大卡片 + 遥控器一键同意；z-index 200 会盖在 TVShell 之上。
   // 旧版这里是 early-return，直接把免责声明跳过了。
   if (mode === 'tv') {
-    return (
-      <>
-        <TVShell sources={store.sources} library={library} settings={settings} onReset={doReset} />
-        <Disclaimer onAccept={() => {}} />
-      </>
-    );
+    // 定版原型 §9/§10：TV 全界面 1:1（固定舞台 + 遥控器焦点 + 扫码推送），由 TVApp 整包接管。
+    return <TVApp />;
   }
 
   // 桌面形态（定版 §11）：切到独立 Windows 全界面（固定窗口 + 等比缩放 + 侧栏导航）。
