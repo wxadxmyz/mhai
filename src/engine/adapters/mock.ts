@@ -1,5 +1,5 @@
 // mock 适配器：内置离线演示数据，保证原型开箱即用（无需任何外部依赖即可看 UI）
-import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '../types';
+import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
 
 const SAMPLE_MP3 = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
 const M3U8_LINES = [

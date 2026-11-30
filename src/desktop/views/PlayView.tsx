@@ -1,9 +1,9 @@
 // 桌面端播放页（定版 §11）：视频舞台 + 选集在左 / 信息在右。
 // 接真实播放能力：resolvePlay 取直链 → attachHlsWithBackend 挂 m3u8/mp4，非模拟播放器。
 import { useEffect, useRef, useState } from 'react';
-import { MediaItem, SourceConfig } from '../../engine';
-import { resolvePlay } from '../../player';
-import { attachHlsWithBackend, detachHls } from '../../lib/hlsPlayer';
+import { MediaItem, SourceConfig } from '@/engine';
+import { resolvePlay } from '@/lib/player';
+import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 
 export function PlayView({
   detail,

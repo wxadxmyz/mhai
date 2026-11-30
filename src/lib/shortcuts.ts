@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { player } from './playerStore';
-import { initMediaSession } from './mediaSession';
-import { registerGlobalShortcuts } from './tauriBridge';
+import { player } from '@/lib/playerStore';
+import { initMediaSession } from '@/lib/mediaSession';
+import { registerGlobalShortcuts } from '@/lib/tauriBridge';
 
 // 窗口聚焦时快捷键（应用内）：空格 播放/暂停、←→ 进退、↑↓ 音量、M 静音、N/P 上下首。
 // 注：窗口失焦/最小化时此监听不生效；真·全局(窗口失焦仍可用)由桌面端 Tauri 全局快捷键插件补充。

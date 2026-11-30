@@ -1,4 +1,4 @@
-import { SourceConfig, SourceType, uuid } from '../engine';
+import { SourceConfig, SourceType, uuid } from '@/engine';
 
 // 影视源分享码：把影视源配置编成一段可复制/粘贴的字符串，便于社区分享（仓库不内置具体源）
 // 格式：MPS1.<base64url(json)>

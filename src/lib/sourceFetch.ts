@@ -7,7 +7,7 @@
 
 import { invoke } from '@tauri-apps/api/core';
 // V4.5.8 #16：导入配置时把顶层 danmaku 字段存进 localStorage 供弹幕模块读取
-import { setDanmakuConfig } from '../engine/danmaku';
+import { setDanmakuConfig } from '@/engine/danmaku';
 
 export type FetchResult =
   { kind: 'sources'; sources: any[] } | { kind: 'links'; links: string[] } | { kind: 'error'; message: string };

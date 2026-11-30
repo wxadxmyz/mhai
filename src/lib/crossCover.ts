@@ -2,10 +2,10 @@
 // 走阿里云海外 CDN 被运营商断），本源封面全灭且 app 层单源无解。
 // 这里用当前片名到其它已启用源搜同名剧，取其封面 URL 只做展示层回填
 // （不落库、不改原条目数据），全部失败才落到现有文字占位卡。
-import { createSource, expandSources } from '../engine';
-import type { SourceConfig, MediaItem } from '../engine/types';
-import { withTimeout } from '../engine/http';
-import { getDoubanCoverMap, normalizeTitle, refreshDoubanCoverMap } from './hot';
+import { createSource, expandSources } from '@/engine';
+import type { SourceConfig, MediaItem } from '@/engine/types';
+import { withTimeout } from '@/engine/http';
+import { getDoubanCoverMap, normalizeTitle, refreshDoubanCoverMap } from '@/lib/hot';
 
 // 片名 → 封面URL。'' 表示「已跨源找过、没有可用的」，防止同一部片反复触发跨源搜索。
 const cache = new Map<string, string>();

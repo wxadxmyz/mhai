@@ -1,8 +1,8 @@
 // 桌面端详情页（定版 §11）：小封面 + 右侧介绍/播放/收藏，下方线路与选集。
 import { useEffect, useState } from 'react';
-import { MediaItem } from '../../engine';
-import { gradientFor, initial } from '../../lib/cover';
-import { ProxiedImg } from '../../components/ProxiedImg';
+import { MediaItem } from '@/engine';
+import { gradientFor, initial } from '@/lib/cover';
+import { ProxiedImg } from '@/shared/components/ProxiedImg';
 
 export function DetailView({
   detail,

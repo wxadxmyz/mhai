@@ -1,7 +1,7 @@
 // 桌面端外壳三件套：标题栏（真实窗口控制）、侧栏导航、顶栏。
 // 均为纯 UI，交互通过回调上抛给 DesktopApp。
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { isTauri } from '../../lib/tauriBridge';
+import { isTauri } from '@/lib/tauriBridge';
 
 export type DesktopTab = 'home' | 'live' | 'history' | 'fav' | 'nosrc' | 'settings' | 'search' | 'detail' | 'play';
 

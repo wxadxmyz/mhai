@@ -4,10 +4,10 @@
 // 注意：hls.js 改为动态 import（应用启动不加载），规避 1.6.17 的模块初始化循环依赖崩溃问题。
 
 import { invoke } from '@tauri-apps/api/core';
-import { devError, devWarn } from './log';
-import { isTauri } from './tauriBridge';
-import { getSettings } from './settings';
-import { markMedia } from './mediaProbe';
+import { devError, devWarn } from '@/lib/log';
+import { isTauri } from '@/lib/tauriBridge';
+import { getSettings } from '@/lib/settings';
+import { markMedia } from '@/lib/mediaProbe';
 
 type HlsOpts = {
   headers?: Record<string, string>;

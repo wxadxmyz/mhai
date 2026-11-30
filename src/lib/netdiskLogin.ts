@@ -6,7 +6,7 @@
 //  Android 强制桌面 UA（官网给真实登录框）+ 注入悬浮返回按钮 + 自动抓 token。
 //  阿里/夸克/UC 都能进登录页，且顶部有「返回幕海」按钮，点完自动回 App 并写 token。
 import { invoke } from '@tauri-apps/api/core';
-import { type NetdiskProvider, type NetdiskKey, buildCaptureNavScript, setNetdiskToken } from './netdisk';
+import { type NetdiskProvider, type NetdiskKey, buildCaptureNavScript, setNetdiskToken } from '@/lib/netdisk';
 
 /**
  * 在 App 内打开官网登录页（走 Rust 命令）。

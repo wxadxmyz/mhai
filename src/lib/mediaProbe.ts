@@ -14,7 +14,7 @@
 // 还是「连上了但上游返回 1 字节」还是「分片都到了但解码失败」。
 
 import { invoke } from '@tauri-apps/api/core';
-import { isTauri } from './tauriBridge';
+import { isTauri } from '@/lib/tauriBridge';
 
 /** Rust 侧一条代理请求记录，字段与 src-tauri/src/probe.rs 的 ProxyEvent 一一对应。 */
 export interface ProxyEvent {

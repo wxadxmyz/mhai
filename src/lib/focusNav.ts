@@ -10,8 +10,8 @@
 //
 // 注意：本文件不渲染任何 UI，只管理焦点。视觉焦点环在 tv.css 里用 `[data-focusable]:focus` 实现。
 
-import { isTV } from './deviceMode';
-import { dispatchBack } from './backStack';
+import { isTV } from '@/lib/deviceMode';
+import { dispatchBack } from '@/lib/backStack';
 
 /** V4.3.9：统一的「确认键」判定（遥控器 OK / 回车 / DPAD_CENTER）。
  *  供需要「按 OK 才执行」的元素（顶栏 tab / 首页分类）复用，避免方向键误触发切页。

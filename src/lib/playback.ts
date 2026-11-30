@@ -1,8 +1,8 @@
-import { player, usePlayer } from './playerStore';
-import { resolvePlay } from '../player';
-import { resolvePlayUrl } from '../engine/adapters/normal';
-import { MediaItem, SourceConfig } from '../engine/types';
-import { useLibrary } from './library';
+import { player, usePlayer } from '@/lib/playerStore';
+import { resolvePlay } from '@/lib/player';
+import { resolvePlayUrl } from '@/engine/adapters/normal';
+import { MediaItem, SourceConfig } from '@/engine/types';
+import { useLibrary } from '@/lib/library';
 
 // 统一的「播放一个 / 播放一整列」逻辑，供音乐与影视两端复用
 export function usePlayback(sources: SourceConfig[], library: ReturnType<typeof useLibrary>) {

@@ -9,9 +9,9 @@
 // 全部后台异步、本地缓存，不阻塞 UI；输首字母仍秒出。逐键查源会卡死，故不做实时查源。
 // 注：搜索历史由 SearchTV 自己并入 indexes，这里不再重复读取。
 
-import { aggregateHomeCached, aggregateSearch, type SourceConfig } from '../engine';
-import { fetchHot } from './hot';
-import { buildPinyinIndex, type PinyinEntry } from './pinyinSearch';
+import { aggregateHomeCached, aggregateSearch, type SourceConfig } from '@/engine';
+import { fetchHot } from '@/lib/hot';
+import { buildPinyinIndex, type PinyinEntry } from '@/lib/pinyinSearch';
 
 const CACHE_KEY = 'muhai_tv_suggest_v1';
 // V4.5.0 云端词库：复用已绑定的 hot.json 路由 + ?suggest=1（Worker 每日 cron 自动更新）。

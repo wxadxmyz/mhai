@@ -1,5 +1,5 @@
-import { SourceConfig } from '../engine/types';
-import { debugLog } from './debug';
+import { SourceConfig } from '@/engine/types';
+import { debugLog } from '@/lib/debug';
 
 export interface AlistFile {
   name: string;

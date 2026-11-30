@@ -8,7 +8,7 @@
 // 与 tvbox 蜘蛛源的区别：tvbox 配置里"站点 api 是标准 http 接口、无 spider"的源，
 // 以前被 collectSpiders 的 `continue` 跳过；本适配器让它们可用，从而主页/搜索能出内容。
 import { invoke } from '@tauri-apps/api/core';
-import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '../types';
+import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
 
 async function fetchText(url: string, headers?: Record<string, string>): Promise<string> {
   // V3.8.3：取播放页时尽量带浏览器 UA + 源站 Referer，部分源站（云线路 DPlayer 页）对

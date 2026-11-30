@@ -15,8 +15,8 @@
 // 说明：本模块只做通用解析，不依赖任何具体源配置；最终能否出 4K 取决于源提供的分享内容。
 
 import { invoke } from '@tauri-apps/api/core';
-import { isTauri } from './tauriBridge';
-import { getAllNetdiskTokens, type NetdiskKey } from './netdisk';
+import { isTauri } from '@/lib/tauriBridge';
+import { getAllNetdiskTokens, type NetdiskKey } from '@/lib/netdisk';
 
 // V4.5.4：网盘解析 API 经 Rust fetchmedia 过桥——WebView 直连阿里/夸克 API 会被 CORS 拦，
 // 且 Android 明文/证书策略也会挡。走原生代理与 netdisk.ts 的文件浏览同一通道。

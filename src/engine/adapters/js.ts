@@ -1,10 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
-import { LiveChannelSource, MediaItem, MediaSource, PlayUrl, SourceConfig } from '../types';
-import { devLog } from '../../lib/log';
+import { LiveChannelSource, MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
+import { devLog } from '@/lib/log';
 // V3.6.0：drpy2 / drpy3 规则源改由 drpy3 引擎承载（Rust 侧 drpy3run 命令）。
 // 检测与适配实现见 ./drpy3；这里只在"脚本是 drpy 规则"时把调用整体转派过去。
-import { createDrpy3Source, isDrpyRule } from './drpy3';
-import { injectAliRefreshToken } from '../../lib/netdisk';
+import { createDrpy3Source, isDrpyRule } from '@/engine/adapters/drpy3';
+import { injectAliRefreshToken } from '@/lib/netdisk';
 
 // v2.3.8 统一 JS 引擎源适配器（兼容 CatVod / drpy 两种生态）
 //

@@ -9,9 +9,9 @@
 //
 // 抓取统一走 Rust 后端 fetchsource 代理，绕开 Android WebView 的 CORS 与明文 HTTP 限制。
 import { invoke } from '@tauri-apps/api/core';
-import { LiveChannelSource, MediaItem, MediaSource, PlayUrl, SourceConfig } from '../types';
-import { createJsSource, getSpiderRaw } from './js';
-import { createNormalSource } from './normal';
+import { LiveChannelSource, MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
+import { createJsSource, getSpiderRaw } from '@/engine/adapters/js';
+import { createNormalSource } from '@/engine/adapters/normal';
 
 async function fetchText(url: string): Promise<string> {
   try {

@@ -16,7 +16,7 @@ const WAIT_HINT_AT_MS = 3000;
 const VERIFY_DELAY_MS = 400;
 const VERIFY_MAX_RETRY = 15; // V3.3.0 #7：总校验窗口 ~6s
 
-import { toast } from './toast';
+import { toast } from '@/lib/toast';
 
 function bridgeReady(): boolean {
   try {

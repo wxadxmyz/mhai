@@ -1,9 +1,9 @@
 // 桌面端搜索页（定版 §11）：搜索历史 + 热门关键词 + 结果网格。
 // 接真实 aggregateSearch 跨源搜索；空值不跳转、只 toast（对齐定版）。
 import { useEffect, useState } from 'react';
-import { aggregateSearch, MediaItem, SourceConfig } from '../../engine';
-import { PosterCard } from '../components/PosterCard';
-import { toast } from '../../lib/toast';
+import { aggregateSearch, MediaItem, SourceConfig } from '@/engine';
+import { PosterCard } from '@/desktop/components/PosterCard';
+import { toast } from '@/lib/toast';
 
 export function SearchView({
   sources,

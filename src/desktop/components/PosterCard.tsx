@@ -1,7 +1,7 @@
 // 桌面端海报卡片：渐变底 + 首字 + 角标，接真实 MediaItem（无封面时用渐变兜底）。
-import { MediaItem } from '../../engine';
-import { gradientFor, initial } from '../../lib/cover';
-import { ProxiedImg } from '../../components/ProxiedImg';
+import { MediaItem } from '@/engine';
+import { gradientFor, initial } from '@/lib/cover';
+import { ProxiedImg } from '@/shared/components/ProxiedImg';
 
 export interface PosterCardProps {
   item: MediaItem;

@@ -1,11 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
-import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '../types';
-import { devLog } from '../../lib/log';
-import { ensureProxyPort, buildProxyUrl } from '../../lib/hlsPlayer';
-import { isTauri } from '../../lib/tauriBridge';
-import { getAllNetdiskTokens, injectAliRefreshToken } from '../../lib/netdisk';
-import { isNetdiskShare, resolveNetdiskShare } from '../../lib/netdiskShare';
-import { withTimeout } from '../http';
+import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
+import { devLog } from '@/lib/log';
+import { ensureProxyPort, buildProxyUrl } from '@/lib/hlsPlayer';
+import { isTauri } from '@/lib/tauriBridge';
+import { getAllNetdiskTokens, injectAliRefreshToken } from '@/lib/netdisk';
+import { isNetdiskShare, resolveNetdiskShare } from '@/lib/netdiskShare';
+import { withTimeout } from '@/engine/http';
 
 // V4.5.4：接回网盘分享解析。玩偶/多多等 csp 源的 play() 返回的是网盘分享短链
 // （aliyundrive.com/s/、pan.quark.cn/s/），不是可播直链；用已登录 token 解析成直链再交给播放器。

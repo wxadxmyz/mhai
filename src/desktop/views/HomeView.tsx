@@ -1,9 +1,9 @@
 // 桌面首页（定版 §11）：4 个分类，每个一行5个、两行10张竖卡。
 // 接真实源首页聚合 aggregateHomeCached；无源时由上层切到无源页，这里负责有源内容。
 import { useEffect, useMemo, useState } from 'react';
-import { aggregateHomeCached, MediaItem } from '../../engine';
-import { SourceConfig } from '../../engine';
-import { PosterCard } from '../components/PosterCard';
+import { aggregateHomeCached, MediaItem } from '@/engine';
+import { SourceConfig } from '@/engine';
+import { PosterCard } from '@/desktop/components/PosterCard';
 
 const HOME_CATS = ['剧集', '电影', '综艺', '动漫'] as const;
 

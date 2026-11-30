@@ -1,8 +1,8 @@
 // P2-11 锁屏 / 后台媒体控制（纯 Web，Tauri WebView 与桌面浏览器通用）
 // 订阅全局 player 状态机，把当前曲目/播放状态同步到 navigator.mediaSession，
 // 使 Windows 任务栏、macOS 控制中心、安卓锁屏都能显示封面与控制。
-import { player, fmtTime } from './playerStore';
-import type { MediaItem } from '../engine/types';
+import { player, fmtTime } from '@/lib/playerStore';
+import type { MediaItem } from '@/engine/types';
 
 let started = false;
 let lastId: string | null = null;

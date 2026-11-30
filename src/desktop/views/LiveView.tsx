@@ -1,8 +1,8 @@
 // 桌面端直播页（定版 §11）：左侧播放舞台 + 右侧频道列表（分组 + 电网格）。
 // 接真实 aggregateLives（来自 tvbox 源 lives）；点频道用真实 m3u 地址播放。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aggregateLives, LiveChannelSource, SourceConfig } from '../../engine';
-import { attachHlsWithBackend, detachHls } from '../../lib/hlsPlayer';
+import { aggregateLives, LiveChannelSource, SourceConfig } from '@/engine';
+import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 
 export function LiveView({ sources }: { sources: SourceConfig[] }) {
   const [groups, setGroups] = useState<Record<string, LiveChannelSource[]>>({});

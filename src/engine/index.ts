@@ -1,15 +1,15 @@
 // 引擎入口：工厂 + 跨源搜索聚合 + 源管理器
-import { createAlistSource } from './adapters/alist';
-import { createMockSource } from './adapters/mock';
-import { createTvboxSource, expandTvboxSpiders, findSubConfigById } from './adapters/tvbox';
-import { createJsSource } from './adapters/js';
-import { createNormalSource } from './adapters/normal';
-import { withTimeout } from './http';
+import { createAlistSource } from '@/engine/adapters/alist';
+import { createMockSource } from '@/engine/adapters/mock';
+import { createTvboxSource, expandTvboxSpiders, findSubConfigById } from '@/engine/adapters/tvbox';
+import { createJsSource } from '@/engine/adapters/js';
+import { createNormalSource } from '@/engine/adapters/normal';
+import { withTimeout } from '@/engine/http';
 // V4.5.8 #16：弹幕自动注入包装层依赖
-import { fetchDanmaku, getDanmakuConfig } from './danmaku';
-import { LiveChannelSource, MediaItem, MediaSource, SourceConfig, MediaType } from './types';
+import { fetchDanmaku, getDanmakuConfig } from '@/engine/danmaku';
+import { LiveChannelSource, MediaItem, MediaSource, SourceConfig, MediaType } from '@/engine/types';
 
-export * from './types';
+export * from '@/engine/types';
 
 // ===== V3.6.5 源健康记忆（搜索体感 #149）=====
 // 用 localStorage 记每个源的「连续失败次数」，让反复验证不可达的死源在后续搜索里

@@ -1,7 +1,7 @@
 // 桌面端设置页（定版 §11）：左侧分类 + 右侧分栏面板，接真实 AppSettings。
 import { useEffect, useState } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
-import { AppSettings, useSettings } from '../../lib/settings';
+import { AppSettings, useSettings } from '@/lib/settings';
 import { invoke } from '@tauri-apps/api/core';
 
 const CATS: { key: string; label: string; icon: string }[] = [

@@ -1,4 +1,4 @@
-import { debugLog } from '../lib/debug';
+import { debugLog } from '@/lib/debug';
 
 // 轻量 HTTP 工具：带超时、JSON 解析，并写入调试日志缓冲
 export async function fetchJson(

@@ -1,7 +1,7 @@
 // 桌面端 历史 / 收藏（定版 §11）：列表卡 + 常显删除按钮（非长按）。
-import { MediaItem } from '../../engine';
-import { gradientFor, initial } from '../../lib/cover';
-import { ProxiedImg } from '../../components/ProxiedImg';
+import { MediaItem } from '@/engine';
+import { gradientFor, initial } from '@/lib/cover';
+import { ProxiedImg } from '@/shared/components/ProxiedImg';
 
 export interface LibraryEntry {
   item: MediaItem;

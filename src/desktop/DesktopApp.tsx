@@ -2,24 +2,24 @@
 // 固定 1440×900 窗口 + transform 等比缩放（含竖屏/滚轮/拖拽），紫蓝皮肤，侧栏导航 + 顶栏。
 // 全部界面接真实能力（store / engine / library / settings），不内置任何源、无假数据。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createSource, findSourceConfig, MediaItem } from '../engine';
-import { useSources } from '../store';
-import { useLibrary } from '../lib/library';
-import { useSettings } from '../lib/settings';
-import { toast } from '../lib/toast';
+import { createSource, findSourceConfig, MediaItem } from '@/engine';
+import { useSources } from '@/lib/store';
+import { useLibrary } from '@/lib/library';
+import { useSettings } from '@/lib/settings';
+import { toast } from '@/lib/toast';
 import { invoke } from '@tauri-apps/api/core';
-import { DesktopIconSymbols } from './icons';
-import { TitleBar, Sidebar, TopBar, type DesktopTab } from './components/Chrome';
-import { HomeView } from './views/HomeView';
-import { SearchView } from './views/SearchView';
-import { DetailView } from './views/DetailView';
-import { PlayView } from './views/PlayView';
-import { LiveView } from './views/LiveView';
-import { LibraryView, type LibraryEntry } from './views/LibraryView';
-import { SettingsView } from './views/SettingsView';
-import { NoSourceView } from './views/NoSourceView';
-import { Disclaimer } from '../components/Disclaimer';
-import './desktop.css';
+import { DesktopIconSymbols } from '@/desktop/icons';
+import { TitleBar, Sidebar, TopBar, type DesktopTab } from '@/desktop/components/Chrome';
+import { HomeView } from '@/desktop/views/HomeView';
+import { SearchView } from '@/desktop/views/SearchView';
+import { DetailView } from '@/desktop/views/DetailView';
+import { PlayView } from '@/desktop/views/PlayView';
+import { LiveView } from '@/desktop/views/LiveView';
+import { LibraryView, type LibraryEntry } from '@/desktop/views/LibraryView';
+import { SettingsView } from '@/desktop/views/SettingsView';
+import { NoSourceView } from '@/desktop/views/NoSourceView';
+import { Disclaimer } from '@/shared/components/Disclaimer';
+import '@/desktop/desktop.css';
 
 const WIN_W = 1460;
 const WIN_H = 920;

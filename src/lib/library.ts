@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MediaItem } from '../engine/types';
+import { MediaItem } from '@/engine/types';
 
 const PREFIX = 'mps_lib_';
 

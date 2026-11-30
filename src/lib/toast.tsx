@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
-import { isTV } from './deviceMode';
+import { isTV } from '@/lib/deviceMode';
 
 interface Toast {
   id: number;

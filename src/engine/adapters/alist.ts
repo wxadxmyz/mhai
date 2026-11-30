@@ -1,7 +1,7 @@
 // alist 适配器：云盘统一网关（阿里云盘/夸克/UC/115/天翼/移动云盘...）
 // 登录仅 Token + 扫码（alist 内完成），App 仅持有 alist API Token。
-import { fetchJson, withTimeout } from '../http';
-import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '../types';
+import { fetchJson, withTimeout } from '@/engine/http';
+import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
 
 const VIDEO_EXT = ['mp4', 'mkv', 'm3u8', 'ts', 'webm', 'mov', 'flv', 'avi', 'rm', 'rmvb', 'wmv', 'iso'];
 const isVideo = (name: string) => VIDEO_EXT.includes((name.split('.').pop() || '').toLowerCase());

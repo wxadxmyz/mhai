@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { MediaItem } from '../engine/types';
+import { MediaItem } from '@/engine/types';
 
 export type PlayMode = 'list' | 'one' | 'shuffle';
 

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { MediaItem } from '../engine/types';
-import { isTauri, downloadFile, notify, saveBlob } from './tauriBridge';
+import { MediaItem } from '@/engine/types';
+import { isTauri, downloadFile, notify, saveBlob } from '@/lib/tauriBridge';
 
 // B2：相对 URL 解析（m3u8 分片多为相对路径）
 function resolveUrl(base: string, rel: string): string {
