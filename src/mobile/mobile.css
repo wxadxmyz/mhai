@@ -3219,3 +3219,43 @@
   font-size: 11px;
   cursor: pointer;
 }
+
+/* ============================================================
+   真机原生状态栏适配（native-app = Tauri Android）
+   浏览器原型保留假状态栏/notch 以对照 §7/§8；真机改用系统状态栏：
+   - --sat 由 safeArea.ts 从原生读 status_bar_height，真实高度自适应
+   - 状态栏背景色由原生 CI 补丁设为 --bg，与软件同色（见 android.yml）
+   - 页面顶部用 --sat 顶下来，"直播/设置"标题完整不被通知栏裁切
+   ============================================================ */
+.phone.native-app .notch,
+.phone.native-app .status {
+  display: none !important;
+}
+.phone.native-app .screen {
+  padding-top: 0;
+}
+.phone.native-app .page {
+  inset: var(--sat, 30px) 0 0 0;
+}
+/* 横向浮层/横屏仍从 0 开始（全屏播放器自己铺满，不避让状态栏） */
+.phone.native-app.landscape .page,
+.phone.native-app .page > .lr-stage,
+.phone.native-app .page > .p-stage {
+  inset: 0;
+}
+/* 搜索页/结果页/播放器全屏页：自带顶部栏，仍用 --sat 顶下来 */
+.phone.native-app #p-search,
+.phone.native-app #p-result {
+  inset: var(--sat, 30px) 0 0 0;
+}
+
+/* ============================================================
+   首页顶部搜索行固定：滚动内容时 .hd 不向上滑（贴在状态栏下方）
+   ============================================================ */
+.phone #p-home .hd {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  background: var(--bg);
+  background: linear-gradient(180deg, var(--bg) 78%, transparent);
+}

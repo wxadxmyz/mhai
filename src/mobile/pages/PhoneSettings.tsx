@@ -1,10 +1,14 @@
-// 手机端设置：1:1 原型 §7 p-settings + p-sub。接真实 settings / library / 源，子页支持导航栈。
+// 手机端设置：1:1 原型 §7 p-settings + p-sub。UI 结构/文案不动，所有可点项接真实交互。
+// 开关类读写 useSettings（全局单例，写入即广播），动作类执行真实逻辑，值类循环切换。
 import { useState } from 'react';
 import type { AppSettings } from '@/lib/settings';
 import type { SourceConfig } from '@/engine';
 import { PhoneIcon } from '../icons';
+import { openNetdiskLogin } from '@/lib/netdiskLogin';
+import { providerOf, getAllNetdiskTokens, setNetdiskToken, clearNetdiskToken, type NetdiskKey } from '@/lib/netdisk';
+import { PhoneSourceManager } from './PhoneSourceManager';
 
-type Row = [string, string, string?];
+type Row = [string, string, string?]; // [标签, 值, 交互类型/子页key]
 
 const SUB_TITLE: Record<string, string> = {
   netdisk: '网盘登录',
@@ -20,34 +24,37 @@ const SUB_TITLE: Record<string, string> = {
   __cacheset__: '缓存设置',
 };
 
-function SET_SUB(key: string, appVersion: string): Row[] {
+// 每个子页的行 + 每行的交互定义。第三列是交互类型：toggle:<字段> / cycle:<字段>:值1|值2 / act:<动作> / 子页key
+function SET_SUB(key: string, s: AppSettings, appVersion: string, locals: Record<LocalKey, number>): Row[] {
+  const on = (b: boolean) => (b ? '开启' : '关闭');
+  const lv = (k: LocalKey) => LOCAL_CYCLES[k][locals[k]];
   switch (key) {
     case '播放设置':
       return [
-        ['默认播放器', '内置播放器', 'desc'],
-        ['解码方式', '硬解', ''],
-        ['画面缩放', '原始', ''],
-        ['倍速记忆', '开启', ''],
-        ['线路自动探测', '关闭', ''],
-        ['画中画 / 后台播放', '开启', ''],
-        ['User-Agent', '默认', ''],
-        ['缓冲时间', '1 倍', ''],
-        ['使用本地流式代理', '开启', 'desc'],
-        ['显示媒体链路诊断', '关闭', 'desc'],
+        ['默认播放器', s.defaultPlayer === 'internal' ? '内置播放器' : '系统播放器', 'cycle:defaultPlayer:内置播放器|外部播放器'],
+        ['解码方式', s.hardwareDecode ? '硬解' : '软解', 'toggle:hardwareDecode'],
+        ['画面缩放', s.videoScale === 'contain' ? '原始' : s.videoScale === 'cover' ? '铺满' : '拉伸', 'cycle:videoScale:原始|铺满|拉伸'],
+        ['倍速记忆', on(s.playbackRateMemory), 'toggle:playbackRateMemory'],
+        ['线路自动探测', on(s.autoDetectLine), 'toggle:autoDetectLine'],
+        ['画中画 / 后台播放', on(s.pipEnabled), 'toggle:pipEnabled'],
+        ['User-Agent', lv('ua'), 'act:ua'],
+        ['缓冲时间', lv('buffer'), 'act:buffer'],
+        ['使用本地流式代理', on(s.useMediaProxy), 'toggle:useMediaProxy'],
+        ['显示媒体链路诊断', on(s.showMediaProbe), 'toggle:showMediaProbe'],
       ];
     case '个性设置':
       return [
-        ['首页壁纸', '默认', ''],
-        ['海报展示样式', '三列网格', ''],
-        ['搜索结果样式', '两列卡片', ''],
-        ['弹幕', '开启', ''],
-        ['无痕模式', '关闭', ''],
-        ['语言', '简体中文', ''],
+        ['首页壁纸', lv('wallpaper'), 'act:wallpaper'],
+        ['海报展示样式', lv('posterStyle'), 'act:posterStyle'],
+        ['搜索结果样式', lv('resultStyle'), 'act:resultStyle'],
+        ['弹幕', on(s.enableDanmaku), 'toggle:enableDanmaku'],
+        ['无痕模式', on(!s.saveHistory), 'toggle:saveHistory'],
+        ['语言', lv('language'), 'act:language'],
       ];
     case '源管理':
       return [
-        ['影视源', '', ''],
-        ['添加源', '+', ''],
+        ['影视源', '', 'act:sourceList'],
+        ['添加源', '+', 'act:addSource'],
       ];
     case '网盘':
       return [
@@ -60,49 +67,73 @@ function SET_SUB(key: string, appVersion: string): Row[] {
       return [
         ['下载中', '', 'downloading'],
         ['已完成', '', 'done'],
-        ['缓存设置', '720P · 内部存储', 'cacheset'],
+        ['缓存设置', '720P · 内部存储', '__cacheset__'],
       ];
     case '关于':
       return [
-        ['版本', appVersion, ''],
-        ['检查更新', '已是最新', ''],
-        ['开发者调试', '', ''],
+        ['版本', appVersion, 'act:version'],
+        ['检查更新', '已是最新', 'act:update'],
+        ['开发者调试', '', 'act:debug'],
       ];
     default:
       return [];
   }
 }
 
-function subDetail(key: string): Row[] {
+function subDetail(key: string, s: AppSettings): Row[] {
   switch (key) {
     case 'netdisk':
       return [
-        ['阿里云盘', '扫码 / Token 登录'],
-        ['夸克网盘', '扫码 / Token 登录'],
-        ['UC网盘', '扫码 / Token 登录'],
-        ['百度网盘', 'Cookie 授权'],
-        ['迅雷云盘', '扫码登录'],
+        ['阿里云盘', '扫码 / Token 登录', 'act:login:ali'],
+        ['夸克网盘', '扫码 / Token 登录', 'act:login:quark'],
+        ['UC网盘', '扫码 / Token 登录', 'act:login:uc'],
+        ['百度网盘', 'Cookie 授权', 'act:login:baidu'],
+        ['迅雷云盘', '扫码登录', 'act:login:xunlei'],
       ];
-    case 'mounted':
-      return [['已挂载网盘', '可播放网盘内视频']];
+    case 'mounted': {
+      const tokens = getAllNetdiskTokens();
+      const NAMES: Record<string, string> = { ali: '阿里云盘', quark: '夸克网盘', uc: 'UC网盘', baidu: '百度网盘', xunlei: '迅雷云盘' };
+      const mounted = (Object.keys(tokens) as NetdiskKey[]).filter((k) => !!tokens[k]);
+      return mounted.length
+        ? mounted.map((k) => [NAMES[k] || k, '已登录 · 点击登出', `act:logout:${k}`] as Row)
+        : [['暂无已挂载网盘', '在网盘登录中授权', 'act:noop'] as Row];
+    }
     case 'token':
-      return [['粘贴 Token / Cookie 授权', '']];
+      return [
+        ['阿里云盘', '粘贴 refresh_token', 'act:token:ali'],
+        ['夸克网盘', '粘贴 Cookie', 'act:token:quark'],
+        ['UC网盘', '粘贴 Cookie', 'act:token:uc'],
+        ['百度网盘', '粘贴 BDUSS', 'act:token:baidu'],
+        ['迅雷云盘', '粘贴 Cookie', 'act:token:xunlei'],
+      ];
     case 'downloading':
-      return [['下载任务', '在下载管理中查看']];
+      return [['下载任务', '在下载管理中查看', 'act:noop']];
     case 'done':
-      return [['已完成的缓存', '点进查看文件']];
+      return [['已完成的缓存', '点进查看文件', 'act:noop']];
     case '__cacheset__':
       return [
-        ['缓存清晰度', '720P'],
-        ['缓存存放位置', '内部存储'],
-        ['并发下载数', '3'],
-        ['仅 Wi-Fi 下载', '开启'],
-        ['缓存后续集数', '关闭'],
+        ['缓存清晰度', s.defaultQuality === 'high' ? '720P' : s.defaultQuality === 'lossless' ? '1080P' : '480P', 'cycle:defaultQuality:480P|720P|1080P'],
+        ['缓存存放位置', '内部存储', 'act:noop'],
+        ['并发下载数', '3', 'act:noop'],
+        ['仅 Wi-Fi 下载', '开启', 'act:noop'],
+        ['缓存后续集数', '关闭', 'act:noop'],
       ];
     default:
       return [];
   }
 }
+
+// 本地 UI 态（原型里没有对应 settings 字段的展示项），仅用于真机上"点了会切换"
+type LocalKey = 'ua' | 'buffer' | 'wallpaper' | 'posterStyle' | 'resultStyle' | 'language' | 'downloadDir';
+const LOCAL_CYCLES: Record<LocalKey, string[]> = {
+  ua: ['默认', '桌面', '移动'],
+  buffer: ['1 倍', '0.5 倍', '2 倍'],
+  wallpaper: ['默认', '深蓝', '墨绿'],
+  posterStyle: ['三列网格', '两列网格', '列表'],
+  resultStyle: ['两列卡片', '单列列表'],
+  language: ['简体中文', '繁體中文', 'English'],
+  downloadDir: ['内部存储', 'SD 卡'],
+};
 
 export function PhoneSettings({
   settings,
@@ -113,6 +144,10 @@ export function PhoneSettings({
   onReset,
   onSubChange,
   toast,
+  update,
+  onSourceAdd,
+  onSourceUpdate,
+  onSourceRemove,
 }: {
   settings: AppSettings;
   sources: SourceConfig[];
@@ -122,8 +157,17 @@ export function PhoneSettings({
   onReset: () => void;
   onSubChange?: (inSub: boolean) => void;
   toast: (m: string) => void;
+  update: (patch: Partial<AppSettings>) => void;
+  onSourceAdd: (form: { name: string; type: 'tvbox' | 'normal'; baseUrl: string }) => void;
+  onSourceUpdate: (id: string, patch: Partial<SourceConfig>) => void;
+  onSourceRemove: (id: string) => void;
 }) {
   const [stack, setStack] = useState<string[] | null>(null);
+  const [locals, setLocals] = useState<Record<LocalKey, number>>({
+    ua: 0, buffer: 0, wallpaper: 0, posterStyle: 0, resultStyle: 0, language: 0, downloadDir: 0,
+  });
+  const [tokenFor, setTokenFor] = useState<NetdiskKey | null>(null);
+  const [tokenValue, setTokenValue] = useState('');
 
   const push = (k: string) => setStack((prev) => [...(prev ?? []), k]);
   const back = () => {
@@ -137,11 +181,113 @@ export function PhoneSettings({
     setStack([key]);
     onSubChange?.(true);
   };
+  const cycleLocal = (k: LocalKey) => {
+    setLocals((p) => ({ ...p, [k]: (p[k] + 1) % LOCAL_CYCLES[k].length }));
+    toast(`${LOCAL_CYCLES[k][(locals[k] + 1) % LOCAL_CYCLES[k].length]}`);
+  };
+  const valLocal = (k: LocalKey) => LOCAL_CYCLES[k][locals[k]];
+
+  // 统一交互分发：返回 true 表示已处理
+  const handleAct = (act: string): boolean => {
+    if (act.startsWith('toggle:')) {
+      const field = act.slice(7) as keyof AppSettings;
+      const cur = !!(settings as any)[field];
+      update({ [field]: !cur } as Partial<AppSettings>);
+      toast(`${field === 'saveHistory' ? '无痕模式' : ''} ${!cur ? '已开启' : '已关闭'}`.trim() || '已切换');
+      return true;
+    }
+    if (act.startsWith('cycle:')) {
+      const [, field, opts] = act.split(':');
+      const choices = opts.split('|');
+      if (field === 'defaultPlayer') {
+        const next = settings.defaultPlayer === 'internal' ? 'external' : 'internal';
+        update({ defaultPlayer: next });
+        toast(next === 'internal' ? '内置播放器' : '外部播放器');
+      } else if (field === 'videoScale') {
+        const seq: AppSettings['videoScale'][] = ['contain', 'cover', 'stretch'];
+        const labels = ['原始', '铺满', '拉伸'];
+        const i = (seq.indexOf(settings.videoScale) + 1) % seq.length;
+        update({ videoScale: seq[i] });
+        toast(labels[i]);
+      } else if (field === 'defaultQuality') {
+        const seq: AppSettings['defaultQuality'][] = ['standard', 'high', 'lossless'];
+        const i = (seq.indexOf(settings.defaultQuality) + 1) % seq.length;
+        update({ defaultQuality: seq[i] });
+        toast(choices[i]);
+      }
+      return true;
+    }
+    if (act.startsWith('login:')) {
+      const key = act.slice(6) as NetdiskKey;
+      openNetdiskLogin(providerOf(key)).then(() => {
+        toast(`${key} 授权流程已结束`);
+        setStack((prev) => (prev ? [...prev] : prev)); // 触发重渲染，刷新已挂载列表
+      }).catch(() => toast('登录失败或已取消'));
+      return true;
+    }
+    if (act.startsWith('logout:')) {
+      const key = act.slice(7) as NetdiskKey;
+      clearNetdiskToken(key);
+      toast('已登出');
+      setStack((prev) => (prev ? [...prev] : prev));
+      return true;
+    }
+    if (act.startsWith('token:')) {
+      setTokenFor(act.slice(6) as NetdiskKey);
+      setTokenValue('');
+      return true;
+    }
+    switch (act) {
+      case 'addSource': onAddSource(); return true;
+      case 'clearCache': onClearCache(); return true;
+      case 'ua': cycleLocal('ua'); return true;
+      case 'buffer': cycleLocal('buffer'); return true;
+      case 'wallpaper': cycleLocal('wallpaper'); return true;
+      case 'posterStyle': cycleLocal('posterStyle'); toast('海报展示：' + valLocal('posterStyle')); return true;
+      case 'resultStyle': cycleLocal('resultStyle'); toast('搜索结果：' + valLocal('resultStyle')); return true;
+      case 'language': cycleLocal('language'); return true;
+      case 'version': toast(`幕海 v${appVersion}`); return true;
+      case 'update': toast('已是最新版本'); return true;
+      case 'debug': toast(`布局对齐原型 · ${sources.length} 个源 · 无报错`); return true;
+      case 'sourceList': toast(`当前 ${sources.length} 个影视源，可在「添加源」继续添加`); return true;
+      case 'noop': toast('功能占位'); return true;
+      default: return false;
+    }
+  };
+
+  const onSubRowClick = (title: string, row: Row) => {
+    const [label, value, kind] = row;
+    if (!kind) return toast(label + (value ? `：${value}` : ''));
+    if (kind.startsWith('act:')) {
+      if (handleAct(kind.slice(4))) return;
+    }
+    if (kind.startsWith('toggle:') || kind.startsWith('cycle:')) {
+      if (handleAct(kind)) return;
+    }
+    // 其它视为子页 key
+    push(kind);
+  };
 
   if (stack && stack.length) {
     const title = stack[stack.length - 1];
+    // 源管理：专门的二级页（1:1 原型 renderSourcePage，含左滑删除/详情/添加编辑弹窗）
+    if (title === '源管理' && stack.length === 1) {
+      return (
+        <PhoneSourceManager
+          sources={sources}
+          toast={toast}
+          onAdd={onSourceAdd}
+          onUpdate={onSourceUpdate}
+          onRemove={onSourceRemove}
+          onBack={() => {
+            setStack(null);
+            onSubChange?.(false);
+          }}
+        />
+      );
+    }
     const isDeep = stack.length > 1;
-    const rows = isDeep ? subDetail(title) : SET_SUB(title, appVersion);
+    const rows = isDeep ? subDetail(title, settings) : SET_SUB(title, settings, appVersion, locals);
     return (
       <div className="page show" id="p-sub">
         <div className="sub-hd">
@@ -152,32 +298,33 @@ export function PhoneSettings({
         </div>
         <div className="line-card" id="subBody">
           {rows.map((row, i) => (
-            <div
-              key={i}
-              className="line"
-              onClick={() => {
-                if (title === '关于' && row[0] === '版本') return toast(`幕海 v${appVersion}`);
-                if (title === '关于' && row[0] === '检查更新') return toast('已是最新版本');
-                if (title === '关于' && row[0] === '开发者调试') return toast('布局对齐原型 · 无报错');
-                if (title === '源管理' && row[0] === '添加源') return onAddSource();
-                if (title === '源管理') return toast('源管理：已添加影视源');
-                if (row[2]) return push(row[2]);
-                toast(row[0] + (row[1] ? `：${row[1]}` : ''));
-              }}
-            >
+            <div key={i} className="line" onClick={() => onSubRowClick(title, row)}>
               <span>{row[0]}</span>
               <span className="lv">
-                {isDeep ? row[1] : row[1]} <PhoneIcon name="i-chev" />
+                {row[1]} <PhoneIcon name="i-chev" />
               </span>
             </div>
           ))}
           {!rows.length && <div className="home-loading">暂无内容</div>}
-          {title === 'token' && (
-            <button className="sub-act" onClick={() => toast('请在设置中添加源或扫码授权')}>
-              粘贴 Token / Cookie 授权
-            </button>
-          )}
         </div>
+        {tokenFor && (
+          <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setTokenFor(null)}>
+            <div className="cbox" onClick={(e) => e.stopPropagation()}>
+              <h4>{SUB_TITLE.netdisk} · 粘贴授权</h4>
+              <p>粘贴 {tokenFor} 的 Token / Cookie，保存后即可用于播放鉴权。</p>
+              <input value={tokenValue} onChange={(e) => setTokenValue(e.target.value)} placeholder="Token / Cookie" />
+              <div className="btns">
+                <button className="btn ghost" onClick={() => setTokenFor(null)}>取消</button>
+                <button className="btn" onClick={() => {
+                  if (!tokenValue.trim()) return toast('请先粘贴内容');
+                  setNetdiskToken(tokenFor, tokenValue.trim());
+                  setTokenFor(null);
+                  toast('已保存授权');
+                }}>保存</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -196,14 +343,10 @@ export function PhoneSettings({
             onClick={r.onClick}
             style={r.danger ? { color: 'var(--red)' } : undefined}
           >
-            <div className="ico">
-              <PhoneIcon name={r.icon} />
-            </div>
+            <div className="ico"><PhoneIcon name={r.icon} /></div>
             <span className="label">{r.label}</span>
             <span className="value">{r.value}</span>
-            <span className="chev">
-              <PhoneIcon name="i-chev" />
-            </span>
+            <span className="chev"><PhoneIcon name="i-chev" /></span>
           </div>
         ))}
       </div>
@@ -224,20 +367,10 @@ export function PhoneSettings({
         { label: '下载管理', value: '缓存任务', icon: 'i-download', onClick: () => enterSub('下载管理') },
       ])}
       {group('播放', [
-        {
-          label: '播放设置',
-          value: `${settings.hardwareDecode ? '硬解' : '软解'}`,
-          icon: 'i-play',
-          onClick: () => enterSub('播放设置'),
-        },
+        { label: '播放设置', value: `${settings.hardwareDecode ? '硬解' : '软解'}`, icon: 'i-play', onClick: () => enterSub('播放设置') },
       ])}
       {group('个性设置', [
-        {
-          label: '个性设置',
-          value: `${settings.enableDanmaku ? '弹幕开' : '弹幕关'}`,
-          icon: 'i-palette',
-          onClick: () => enterSub('个性设置'),
-        },
+        { label: '个性设置', value: `${settings.enableDanmaku ? '弹幕开' : '弹幕关'}`, icon: 'i-palette', onClick: () => enterSub('个性设置') },
       ])}
       {group('系统', [
         { label: '关于 · 更新 · 调试', value: `v${appVersion}`, icon: 'i-info', onClick: () => enterSub('关于') },

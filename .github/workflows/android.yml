@@ -128,28 +128,38 @@ jobs:
                   '  </style>\n'
                   '</resources>\n')
           s = open(target, encoding='utf-8').read()
-          if 'android:windowBackground' not in s:
-              # 在 Theme.muhai 的 <style> 内插入 item
-              def add_item(m):
-                  body = m.group(1)
-                  item = ('\n        <item name="android:windowBackground">@color/muhai_launch_bg</item>'
-                          '\n        <item name="android:windowLightStatusBar">false</item>\n    ')
-                  return '<style' + m.group('attrs') + '>' + body + item + '</style>'
-              # 精确匹配含 Theme.muhai 的 style 块
-              pat = re.compile(r'<style(?P<attrs>[^>]*name="Theme\.muhai"[^>]*)>(.*?)</style>', re.S)
-              if pat.search(s):
-                  s = pat.sub(lambda m: '<style' + m.group('attrs') + '>' + m.group(2) +
-                              '\n        <item name="android:windowBackground">@color/muhai_launch_bg</item>' +
-                              '\n        <item name="android:windowLightStatusBar">false</item>\n    </style>', s, count=1)
-              else:
-                  s = s.replace('</resources>', '  <style name="Theme.muhai" parent="Theme.MaterialComponents.DayNight.NoActionBar">\n'
-                                '    <item name="android:windowBackground">@color/muhai_launch_bg</item>\n'
-                                '    <item name="android:windowLightStatusBar">false</item>\n'
-                                '  </style>\n</resources>')
+          def ensure_item(xml, name, item):
+              # 在 Theme.muhai 的 <style> 块内确保存在某个 item（幂等）
+              pat = re.compile(r'(<style(?P<attrs>[^>]*name="Theme\.muhai"[^>]*)>)(.*?)(</style>)', re.S)
+              m = pat.search(xml)
+              if not m:
+                  return xml, False
+              body = m.group(3)
+              if name in body:
+                  return xml, False
+              newbody = body + item
+              return xml[:m.start(3)] + newbody + xml[m.end(3):], True
+          changed = False
+          # 状态栏背景色 = 软件背景色（用户要求：通知栏颜色与软件一致）
+          s, c = ensure_item(s, 'android:statusBarColor', '\n        <item name="android:statusBarColor">@color/muhai_launch_bg</item>')
+          changed = changed or c
+          s, c = ensure_item(s, 'android:windowBackground', '\n        <item name="android:windowBackground">@color/muhai_launch_bg</item>')
+          changed = changed or c
+          s, c = ensure_item(s, 'android:windowLightStatusBar', '\n        <item name="android:windowLightStatusBar">false</item>')
+          changed = changed or c
+          # 主题块兜底：若根本找不到 Theme.muhai 则新建一个
+          if not re.search(r'name="Theme\.muhai"', s):
+              s = s.replace('</resources>', '  <style name="Theme.muhai" parent="Theme.MaterialComponents.DayNight.NoActionBar">\n'
+                            '    <item name="android:statusBarColor">@color/muhai_launch_bg</item>\n'
+                            '    <item name="android:windowBackground">@color/muhai_launch_bg</item>\n'
+                            '    <item name="android:windowLightStatusBar">false</item>\n'
+                            '  </style>\n</resources>')
+              changed = True
+          if changed:
               open(target, 'w', encoding='utf-8').write(s)
-              print('已在', target, '写入深色启动背景')
+              print('已在', target, '写入状态栏/启动背景色')
           else:
-              print('windowBackground 已存在，跳过')
+              print('状态栏/启动背景色已存在，跳过')
           # 颜色资源
           color_file = 'src-tauri/gen/android/app/src/main/res/values/colors.xml'
           cs = open(color_file, encoding='utf-8').read() if os.path.exists(color_file) else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'

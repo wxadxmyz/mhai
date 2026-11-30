@@ -6,6 +6,7 @@ import { getVersion } from '@tauri-apps/api/app';
 import { useSources } from '@/lib/store';
 import { useLibrary } from '@/lib/library';
 import { useSettings } from '@/lib/settings';
+import { isTauri } from '@/lib/tauriBridge';
 import type { MediaItem, LiveChannelSource } from '@/engine';
 import { Disclaimer } from '@/shared/components/Disclaimer';
 import { PhoneIcon, PhoneIconDefs } from './icons';
@@ -25,6 +26,8 @@ export function PhoneApp() {
   const store = useSources('video');
   const library = useLibrary('video');
   const { settings, update } = useSettings();
+  // 真机（Tauri Android）用系统原生状态栏；浏览器原型仍画假状态栏以便对照原型。
+  const nativeShell = isTauri();
   const [screen, setScreen] = useState<Screen>('home');
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
@@ -216,13 +219,17 @@ export function PhoneApp() {
 
   return (
     <div className="app video-theme phone-mode">
-      <div className="phone">
+      <div className={`phone${nativeShell ? ' native-app' : ''}`}>
         <PhoneIconDefs />
-        <div className="notch" />
-        <div className="status">
-          <span>20:10</span>
-          <span>5G ▮▮▮ ▰ 38</span>
-        </div>
+        {!nativeShell && (
+          <>
+            <div className="notch" />
+            <div className="status">
+              <span>20:10</span>
+              <span>5G ▮▮▮ ▰ 38</span>
+            </div>
+          </>
+        )}
         <div className="screen">
           {screen === 'home' && (
             <div className="page show" id="p-home">
@@ -290,7 +297,14 @@ export function PhoneApp() {
               sources={store.sources}
               appVersion={appVersion}
               onAddSource={openAdd}
-              onClearCache={() => toast('缓存已清除')}
+              onClearCache={() => {
+                invoke('clear_webview_cache').catch(() => {});
+                toast('缓存已清除');
+              }}
+              update={update}
+              onSourceAdd={store.add}
+              onSourceUpdate={store.update}
+              onSourceRemove={store.remove}
               onSubChange={setSettingsInSub}
               onReset={() =>
                 openCenter(
