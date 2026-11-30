@@ -335,7 +335,6 @@ export function Home({
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hotData]);
 
   // 自动轮播调度（可被手动横滑重置计时）

@@ -312,7 +312,6 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
         }
         exitLive();
         return true;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
       }),
     [],
   );

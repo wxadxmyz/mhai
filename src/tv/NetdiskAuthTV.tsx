@@ -59,7 +59,7 @@ export function NetdiskAuthTV({
         return true;
       }),
     [],
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   // 进入即自动拉起原生真码浮窗（无需按 OK）。原生浮窗关闭后：
   //  - 已拿到 token：上面的事件回调已处理（authed + close）；

@@ -2967,3 +2967,81 @@
 .app.phone-mode::before {
   background: #0e1018 !important;
 }
+
+/* ===== 手机端组件补充样式（1:1 实现时按需补齐，均限定 .phone 作用域）===== */
+.phone .del-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 71, 87, 0.55);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+}
+.phone .bub {
+  cursor: pointer;
+}
+.phone .sect-t .link {
+  cursor: pointer;
+}
+.phone .sinput .x {
+  cursor: pointer;
+}
+.phone .res-count {
+  padding: 8px var(--pg);
+  color: var(--muted);
+  font-size: 12px;
+}
+.phone .home-loading {
+  margin: 18px var(--pg);
+  padding: 22px 14px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+  background: var(--panel);
+  border-radius: 13px;
+}
+.phone .fs-video video {
+  display: block;
+}
+.phone .fs-ov .ch-col {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.phone .fs-ov .ch-item {
+  padding: 9px;
+  text-align: center;
+  background: var(--panel2);
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.phone .fs-ov .ch-cat {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-bottom: 10px;
+}
+.phone .fs-ov .ch-cat span {
+  padding: 6px 12px;
+  background: var(--panel2);
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.phone .fs-ov .ch-cat span.on {
+  color: var(--gold);
+  background: rgba(255, 207, 74, 0.12);
+}
+/* 空态提示放在 grid 内时跨满整行，避免被三列网格挤成竖条 */
+.phone .grid > .home-loading {
+  grid-column: 1 / -1;
+}
+.phone .res-grid > .home-loading {
+  grid-column: 1 / -1;
+}

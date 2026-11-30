@@ -144,7 +144,6 @@ export function DetailTV({
       window.clearTimeout(t);
       if (raf2) window.cancelAnimationFrame(raf2);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, initialIndex, initialLine, index, seg, returnTick]);
 
   // V4.5.5 #4：取消「进入详情就自动弹网盘授权浮窗」。网盘子站点进入详情不再自动拉起原生登录页；
@@ -323,7 +322,6 @@ export function DetailTV({
       closeDesc();
       return true;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDesc]);
 
   // V4.4.3 #3：简介正文支持遥控器 ↑↓ / PageUp/PageDown 上下滚动（长简介可看全）。

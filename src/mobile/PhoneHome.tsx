@@ -1,12 +1,11 @@
-// 幕海手机端首页：1:1 按定版原型 §7/§8 重写（结构、类名、交互），接真实源数据。
+// 幕海手机端首页内容：1:1 按定版原型 §7/§8（结构、类名、交互），接真实源数据。
+// 外层 .phone/.screen/tabbar/浮层由 PhoneApp 提供；本组件只渲染首页 .page 与站点选择浮层。
 // 数据来自 aggregateHomeCached（用户添加的影视源），不内置任何源；genre 归类到剧集/电影/综艺/动漫。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { aggregateHomeCached, expandSources, type SourceConfig } from '@/engine';
 import type { MediaItem } from '@/engine';
 import { gradientFor, initial } from '@/lib/cover';
-import { useSettings } from '@/lib/settings';
-import { PhoneIcon, PhoneIconDefs } from './icons';
+import { PhoneIcon } from './icons';
 
 const SECTIONS: { key: string; title: string; match: (g: string) => boolean }[] = [
   { key: 'tv', title: '剧集', match: (g) => /剧|连续剧|电视剧|TV|drama|国产|美剧|日剧|韩剧|泰剧/i.test(g) },
@@ -17,7 +16,6 @@ const SECTIONS: { key: string; title: string; match: (g: string) => boolean }[] 
 
 function classify(g: string): string {
   for (const s of SECTIONS) if (s.match(g || '')) return s.key;
-  // 未标注类型的条目按标题兜底归入电影，保证每类都有内容
   return 'movie';
 }
 
@@ -26,8 +24,9 @@ function Poster({ item, onClick }: { item: MediaItem; onClick: () => void }) {
   useEffect(() => {
     let alive = true;
     if (!item.cover) return;
-    invoke<string>('fetchimage', { url: item.cover })
-      .then((d) => alive && setImg(d))
+    import('@tauri-apps/api/core')
+      .then(({ invoke }) => invoke<string>('fetchimage', { url: item.cover! }))
+      .then((d) => alive && d && setImg(d))
       .catch(() => {});
     return () => {
       alive = false;
@@ -47,22 +46,17 @@ function Poster({ item, onClick }: { item: MediaItem; onClick: () => void }) {
   );
 }
 
-export type PhoneTab = 'home' | 'live' | 'history' | 'settings';
-
 export function PhoneHome({
   sources,
   onOpenDetail,
   onSearch,
   onOpenSources,
-  onTab,
 }: {
   sources: SourceConfig[];
   onOpenDetail: (it: MediaItem) => void;
   onSearch: (q: string) => void;
   onOpenSources: () => void;
-  onTab: (t: PhoneTab) => void;
 }) {
-  const { settings } = useSettings();
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -72,7 +66,6 @@ export function PhoneHome({
   const [sheetOpen, setSheetOpen] = useState(false);
   const bannerTimer = useRef<number | null>(null);
 
-  // 热数据：真实源聚合首页
   useEffect(() => {
     let alive = true;
     setLoading(true);
@@ -98,7 +91,6 @@ export function PhoneHome({
     };
   }, [sources]);
 
-  // 站点列表
   useEffect(() => {
     let alive = true;
     if (!sources.length) {
@@ -113,7 +105,6 @@ export function PhoneHome({
     };
   }, [sources]);
 
-  // 四分类（按 activeStation 过滤）
   const groups = useMemo(() => {
     const g: Record<string, MediaItem[]> = { tv: [], movie: [], variety: [], anime: [] };
     const pool = activeStation === 'all' ? items : items.filter((it) => it.sourceId === activeStation);
@@ -124,7 +115,6 @@ export function PhoneHome({
     return g;
   }, [items, activeStation]);
 
-  // banner：取评分最高/有封面的前几部
   const banners = useMemo(() => {
     const withCover = items.filter((it) => it.cover).slice(0, 5);
     return withCover.length ? withCover : items.slice(0, 5);
@@ -142,92 +132,65 @@ export function PhoneHome({
   const banner = banners[bannerIdx];
   const activeStationName =
     activeStation === 'all' ? '全部站点' : (stations.find((s) => s.id === activeStation)?.name ?? '全部站点');
-  const themeClass =
-    settings.themeColor === 'green' ? ' theme-green' : settings.themeColor === 'blue' ? ' theme-blue' : '';
 
   return (
-    <div className={`phone home-phone${themeClass}`}>
-      <PhoneIconDefs />
-      <div className="screen">
-        <div className="page show" id="p-home">
-          <div className="glow" />
-          <div className="hd">
-            <div className="home-logo" title="幕海 · 源管理" onClick={onOpenSources}>
-              <img className="circle-img" src="/circle.apng" alt="幕海" />
-              <span className="circle-ring" />
-            </div>
-            <div className="ht-search" onClick={() => onSearch('')}>
-              <PhoneIcon name="i-search" size={15} />
-              <span className="ph">搜索影片、演员</span>
-            </div>
-            <div className="ht-source" onClick={() => setSheetOpen(true)}>
-              <span className="dot" />
-              <span className="nm">{activeStationName}</span>
-              <PhoneIcon name="i-chev" size={13} />
-            </div>
-          </div>
-
-          {banner && (
-            <div className="banner" onClick={() => onOpenDetail(banner)}>
-              <div className="art" />
-              <div className="in">
-                <span className="tag">官方推荐</span>
-                <div className="title">{banner.title}</div>
-                <div className="sub">{banner.artist || banner.year || '精彩内容 · 立即观看'}</div>
-              </div>
-              <div className="dots">
-                {banners.map((_, i) => (
-                  <i key={i} className={i === bannerIdx ? 'on' : ''} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {loading && <div className="home-loading">正在加载内容…</div>}
-          {failed && <div className="home-loading">内容加载失败，请检查网络或影视源</div>}
-          {!loading && !failed && !items.length && <div className="home-loading">还没有影视源，点左上角图标添加</div>}
-
-          {SECTIONS.map((sec) => (
-            <div key={sec.key}>
-              {groups[sec.key].length > 0 && (
-                <>
-                  <div className="sec">
-                    <h3>{sec.title}</h3>
-                    <span className="more" onClick={() => onSearch(sec.title)}>
-                      更多 <PhoneIcon name="i-chev" size={13} />
-                    </span>
-                  </div>
-                  <div className="grid">
-                    {groups[sec.key].map((it) => (
-                      <Poster key={`${it.sourceId}:${it.id}`} item={it} onClick={() => onOpenDetail(it)} />
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          ))}
+    <>
+      <div className="glow" />
+      <div className="hd">
+        <div className="home-logo" title="幕海 · 源管理" onClick={onOpenSources}>
+          <img className="circle-img" src="/circle.apng" alt="幕海" />
+          <span className="circle-ring" />
+        </div>
+        <div className="ht-search" onClick={() => onSearch('')}>
+          <PhoneIcon name="i-search" size={15} />
+          <span className="ph">搜索影片、演员</span>
+        </div>
+        <div className="ht-source" onClick={() => setSheetOpen(true)}>
+          <span className="dot" />
+          <span className="nm">{activeStationName}</span>
+          <PhoneIcon name="i-chev" size={13} />
         </div>
       </div>
 
-      {/* 底部 Tab（定版 §7：首页/直播/历史/设置，固定紫蓝） */}
-      <div className="tabbar">
-        <button className="on" onClick={() => onTab('home')}>
-          <PhoneIcon name="i-home" />
-          <span>首页</span>
-        </button>
-        <button onClick={() => onTab('live')}>
-          <PhoneIcon name="i-live" />
-          <span>直播</span>
-        </button>
-        <button onClick={() => onTab('history')}>
-          <PhoneIcon name="i-history" />
-          <span>历史</span>
-        </button>
-        <button onClick={() => onTab('settings')}>
-          <PhoneIcon name="i-settings" />
-          <span>设置</span>
-        </button>
-      </div>
+      {banner && (
+        <div className="banner" onClick={() => onOpenDetail(banner)}>
+          <div className="art" />
+          <div className="in">
+            <span className="tag">官方推荐</span>
+            <div className="title">{banner.title}</div>
+            <div className="sub">{banner.artist || banner.year || '精彩内容 · 立即观看'}</div>
+          </div>
+          <div className="dots">
+            {banners.map((_, i) => (
+              <i key={i} className={i === bannerIdx ? 'on' : ''} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {loading && <div className="home-loading">正在加载内容…</div>}
+      {failed && <div className="home-loading">内容加载失败，请检查网络或影视源</div>}
+      {!loading && !failed && !items.length && <div className="home-loading">还没有影视源，点左上角图标添加</div>}
+
+      {SECTIONS.map((sec) => (
+        <div key={sec.key}>
+          {groups[sec.key].length > 0 && (
+            <>
+              <div className="sec">
+                <h3>{sec.title}</h3>
+                <span className="more" onClick={() => onSearch(sec.title)}>
+                  更多 <PhoneIcon name="i-chev" size={13} />
+                </span>
+              </div>
+              <div className="grid">
+                {groups[sec.key].map((it) => (
+                  <Poster key={`${it.sourceId}:${it.id}`} item={it} onClick={() => onOpenDetail(it)} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      ))}
 
       {sheetOpen && (
         <div className="ov show" onClick={() => setSheetOpen(false)}>
@@ -274,6 +237,6 @@ export function PhoneHome({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

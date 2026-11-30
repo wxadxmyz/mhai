@@ -188,7 +188,6 @@ export function TVShell({
       prewarmSuggestIndex(sources).catch(() => {});
     }, 1500);
     return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sources]);
 
   // V4.4.2 #6/#8/#9：分级返回的统一动作。

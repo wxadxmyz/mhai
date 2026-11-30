@@ -210,7 +210,6 @@ export function Live({ sources, onOpenSources }: { sources: SourceConfig[]; onOp
     return () => {
       (window as any).__onPipChanged = undefined;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
   const toggleFullscreen = useCallback(() => {
@@ -372,7 +371,6 @@ export function Live({ sources, onOpenSources }: { sources: SourceConfig[]; onOp
       if (isReplay) setReplayLabel(fmtReplay(end - el.currentTime));
     }, 500);
     return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen, isReplay]);
 
   // 画中画（② 原生系统级：点按钮即退出 App、桌面浮 16:9 小窗）

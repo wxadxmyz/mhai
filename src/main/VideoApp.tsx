@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSources } from '@/lib/store';
 import { useLibrary } from '@/lib/library';
-import { usePlayback } from '@/lib/playback';
 import { usePlayer, player } from '@/lib/playerStore';
 import { useSettings } from '@/lib/settings';
 import { useGlobalShortcuts } from '@/lib/shortcuts';
@@ -12,7 +11,8 @@ import { setNetdiskToken, syncNetdiskTokens, setupNetdiskTokenListener, type Net
 import { SearchView } from '@/features/search/SearchView';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import { VideoPlayer } from '@/features/player/VideoPlayer';
-import { PhoneHome, type PhoneTab } from '@/mobile/PhoneHome';
+import { PhoneHome } from '@/mobile/PhoneHome';
+import { PhoneApp } from '@/mobile/PhoneApp';
 import { CloudBrowse } from '@/features/source/CloudBrowse';
 import { VideoLibrary } from '@/features/library/Library';
 import { Live } from '@/features/live/Live';
@@ -33,7 +33,6 @@ type Tab = 'home' | 'live' | 'history' | 'settings';
 export default function VideoApp() {
   const store = useSources('video');
   const library = useLibrary('video');
-  const playback = usePlayback(store.sources, library);
   const { settings } = useSettings();
   const state = usePlayer();
   useGlobalShortcuts();
@@ -362,13 +361,6 @@ export default function VideoApp() {
   };
 
   const playingVideo = state.current?.mediaType === 'video' && detail;
-  const cloudPayload = () =>
-    JSON.stringify({
-      kind: 'video',
-      favorites: library.lib.favorites,
-      history: library.lib.history,
-      watchProgress: library.lib.watchProgress,
-    });
 
   // 电视形态：整包复用，按 deviceMode 切到独立 Leanback 大屏界面（清单工作二）
   // V4.2.6 Q3：TV 分支也必须渲染免责声明（合规入口）。Disclaimar 内部按 isTV()
@@ -387,6 +379,12 @@ export default function VideoApp() {
   // 该分支整包接管，手机/TV 布局不参与；免责声明由 DesktopApp 内部渲染。
   if (mode === 'desktop') {
     return <DesktopApp />;
+  }
+
+  // 手机形态（定版 §7/§8）：切到独立手机全界面（9 页面 + 横屏 + 真数据源）。
+  // 手机端由 PhoneApp 整包接管；免责声明与启动页由 PhoneApp 内部渲染。
+  if (mode === 'phone') {
+    return <PhoneApp />;
   }
 
   return (
@@ -462,7 +460,6 @@ export default function VideoApp() {
                 onOpenDetail={openDetail}
                 onSearch={goSearch}
                 onOpenSources={openSources}
-                onTab={(t: PhoneTab) => setTab(t)}
               />
             </ErrorBoundary>
           )}
