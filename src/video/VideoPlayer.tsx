@@ -1489,8 +1489,8 @@ export function VideoPlayer({
   }, [landscape]);
 
   // 锁屏（点播）：B 组 8 条模型
-  // 锁定 = 仅留小锁（其余由 .locked CSS 隐藏）、禁手势、视频继续播；小锁 3 秒后自动隐藏；
-  // 锁定态单击只切小锁显隐（onStageTouchEnd 处理）；点锁本身 = 解锁并恢复全部、3 秒后自动隐藏。
+  // 锁定 = 仅留小锁（其余由 .locked CSS 隐藏）、禁手势、视频继续播；小锁 4 秒后自动隐藏（对齐定版原型 lockBtnTimer=4000）；
+  // 锁定态单击只切小锁显隐（onStageTouchEnd 处理）；点锁本身 = 解锁并恢复全部、4 秒后自动隐藏。
   const toggleLock = () => {
     const next = !locked;
     setLocked(next);
@@ -1501,7 +1501,7 @@ export function VideoPlayer({
     if (next) {
       setControlsVisible(true); // 锁定态保持控件层渲染（小锁在 .locked 下始终可见），不被 3 秒隐藏整层
       setLockHidden(false); // 小锁立即出现
-      lockTimer.current = window.setTimeout(() => setLockHidden(true), 3000); // B5：3 秒后自动隐藏
+      lockTimer.current = window.setTimeout(() => setLockHidden(true), 4000); // B5：4 秒后自动隐藏（定版）
     } else {
       setLockHidden(false);
       setControlsVisible(true); // B8：解锁恢复全部控件

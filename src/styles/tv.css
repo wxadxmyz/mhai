@@ -1526,6 +1526,106 @@
   padding-left: 20px;
 }
 
+/* ===== 定版 §添加源：左二维码 + 右「源名称 / 接口地址」双输入框 ===== */
+.tv-src-add-sheet {
+  width: min(1080px, 92vw);
+}
+.tv-src-add-sheet .tv-sheet-body {
+  max-height: none;
+}
+.src-add-wrap {
+  display: flex;
+  gap: 30px;
+  align-items: flex-start;
+}
+.src-add-qr {
+  width: 300px;
+  flex: 0 0 300px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  box-sizing: border-box;
+}
+.src-add-qr .qr {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  background: #fff;
+  border-radius: 12px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.src-add-qr .qr img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.src-add-qr .status {
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 10px;
+  line-height: 1.6;
+}
+/* 内嵌模式：二维码卡片去掉全屏铺高与居中，紧凑贴在左栏 */
+.tv-push-embedded {
+  height: auto !important;
+  justify-content: flex-start !important;
+  gap: 12px !important;
+}
+.tv-push-embedded h2 {
+  font-size: 18px;
+}
+.tv-push-embedded .hint {
+  display: none;
+}
+.src-add-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.src-add-form .fld label {
+  display: block;
+  font-size: 15px;
+  color: var(--accent);
+  font-weight: 800;
+  margin-bottom: 9px;
+}
+.tvin {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel2);
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 16px;
+  padding: 13px 14px;
+  font-family: inherit;
+  outline: none;
+}
+.tvin::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.tvin:focus {
+  border-color: var(--accent);
+}
+.set-cta {
+  align-self: flex-start;
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 26px;
+  font-size: 16px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 /* ---------- TV 浮层（焦点陷阱）V4.4.0 #14：五类弹窗统一样式，向影视仓靠拢 ---------- */
 .tv-overlay {
   position: fixed;

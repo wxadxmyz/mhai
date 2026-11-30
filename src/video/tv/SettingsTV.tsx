@@ -101,6 +101,9 @@ export function SettingsTV({ onReset, onAdded }: { onReset: () => void; onAdded?
   const [appVersion, setAppVersion] = useState('…');
   const [cacheMsg, setCacheMsg] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  // 定版 §添加源：手动填写「源名称 + 接口地址」双输入框（与左侧扫码二维码并排）
+  const [srcName, setSrcName] = useState('');
+  const [srcUrl, setSrcUrl] = useState('');
 
   useEffect(() => {
     getVersion()
@@ -321,18 +324,76 @@ export function SettingsTV({ onReset, onAdded }: { onReset: () => void; onAdded?
         </div>
       )}
 
-      {/* 添加源：TV 下用扫码远程推送（清单 §3.8），复用 RemotePushTV。
-          V4.4.1 H1：收到源成功后 onDone → 关面板 + 刷新回首页，不再要求手动点关闭。 */}
+      {/* 添加源（定版 §添加源）：左侧扫码二维码 + 右侧「源名称 / 接口地址」双输入框。
+          扫码复用 RemotePushTV 内嵌模式；手动填表走与 AddSourceModal 相同的 srcStore.add，
+          二者成功后都关面板 + 刷新回首页。 */}
       {panel === 'source' && (
         <div className="tv-overlay" data-focus-root>
-          <RemotePushTV
-            onClose={() => closePanel()}
-            mode="source"
-            onDone={() => {
-              setPanel(null);
-              onAdded?.();
-            }}
-          />
+          <div className="tv-sheet tv-src-add-sheet">
+            <div className="tv-sheet-head">
+              <h3>添加源</h3>
+              <button className="tv-action-btn" data-focusable="" data-autofocus="" onClick={() => closePanel()}>
+                关闭
+              </button>
+            </div>
+            <div className="tv-sheet-body">
+              <div className="src-add-wrap">
+                <div className="src-add-qr">
+                  <RemotePushTV
+                    embedded
+                    onClose={() => closePanel()}
+                    mode="source"
+                    onDone={() => {
+                      setPanel(null);
+                      onAdded?.();
+                    }}
+                  />
+                </div>
+                <div className="src-add-form">
+                  <div className="fld">
+                    <label>源名称</label>
+                    <input
+                      className="tvin"
+                      data-focusable=""
+                      value={srcName}
+                      onChange={(e) => setSrcName(e.target.value)}
+                      placeholder="如：热播线路 · 多线"
+                    />
+                  </div>
+                  <div className="fld">
+                    <label>接口地址</label>
+                    <input
+                      className="tvin"
+                      data-focusable=""
+                      value={srcUrl}
+                      onChange={(e) => setSrcUrl(e.target.value)}
+                      placeholder="https://api.example.com/"
+                    />
+                  </div>
+                  <button
+                    className="set-cta"
+                    data-focusable=""
+                    onClick={() => {
+                      const n = srcName.trim();
+                      const u = srcUrl.trim();
+                      if (!n || !u) {
+                        toast('请填写源名称和接口地址', 'err');
+                        return;
+                      }
+                      srcStore.add({ name: n, type: 'tvbox', baseUrl: u });
+                      toast(`已添加源：${n}`);
+                      setSrcName('');
+                      setSrcUrl('');
+                      setPanel(null);
+                      onAdded?.();
+                    }}
+                  >
+                    保存添加
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

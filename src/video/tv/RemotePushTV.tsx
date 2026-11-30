@@ -29,11 +29,14 @@ export function RemotePushTV({
   onDone,
   mode = 'source',
   onSearch,
+  embedded = false,
 }: {
   onClose?: () => void;
   onDone?: () => void;
   mode?: 'source' | 'search';
   onSearch?: (q: string) => void;
+  /** 内嵌模式：去掉全屏自适应高度，供设置页「左二维码 + 右表单」并排布局复用。 */
+  embedded?: boolean;
 }) {
   const store = useSources('video');
   const [status, setStatus] = useState<Status>('loading');
@@ -174,7 +177,7 @@ export function RemotePushTV({
   }
 
   return (
-    <div className="tv-push">
+    <div className={embedded ? 'tv-push tv-push-embedded' : 'tv-push'}>
       <h2>{mode === 'source' ? '扫码添加影视源' : '远程搜索'}</h2>
       {status === 'loading' && <div className="status">正在启动局域网接收…</div>}
 
