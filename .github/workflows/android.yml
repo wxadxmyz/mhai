@@ -7,7 +7,7 @@ on:
       version:
         description: 'Release version tag to upload the APK to'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.0.0'
 
 name: Android Build
 
