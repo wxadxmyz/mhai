@@ -3045,3 +3045,177 @@
 .phone .res-grid > .home-loading {
   grid-column: 1 / -1;
 }
+
+/* ============================================================
+   第8条原型：无源整页引导（照《8-幕海首页-无源与有源对比.html》.empty）
+   ============================================================ */
+.phone .empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 34px;
+  text-align: center;
+  min-height: 560px;
+}
+.phone .empty .eart {
+  width: 118px;
+  height: 118px;
+  border-radius: 30px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, rgba(124, 108, 255, 0.22), rgba(90, 141, 255, 0.12));
+  border: 1px solid rgba(124, 108, 255, 0.35);
+  margin-bottom: 24px;
+  position: relative;
+}
+.phone .empty .eart > .i {
+  width: 56px;
+  height: 56px;
+  color: var(--accent);
+  stroke-width: 1.5;
+}
+.phone .empty .eart .plus {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--bg);
+}
+.phone .empty .eart .plus .i {
+  width: 17px;
+  height: 17px;
+  color: #fff;
+  stroke-width: 2.5;
+}
+.phone .empty h2 {
+  font-size: 19px;
+  margin: 0 0 10px;
+  font-weight: 800;
+  color: var(--text);
+}
+.phone .empty p {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  margin: 0 0 26px;
+}
+.phone .empty .primary {
+  width: 100%;
+  border: 0;
+  border-radius: 13px;
+  padding: 15px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  box-shadow: 0 8px 24px rgba(124, 108, 255, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.phone .empty .primary .i {
+  width: 18px;
+  height: 18px;
+}
+.phone .empty .ghost {
+  margin-top: 12px;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--text2);
+  border-radius: 13px;
+  padding: 13px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.phone .empty .tip {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 20px;
+  line-height: 1.6;
+}
+
+/* 轻量空态（直播/历史无源）：纯背景色，不用实心方块 */
+.phone .empty-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 70px 34px 24px;
+}
+.phone .empty-compact .eart-sm {
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--accent);
+  margin-bottom: 18px;
+}
+.phone .empty-compact .ec-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.phone .empty-compact .ec-desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.7;
+  max-width: 260px;
+}
+.phone .empty-compact .primary {
+  margin-top: 22px;
+  width: 200px;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.phone .empty-compact .primary .i {
+  width: 16px;
+  height: 16px;
+}
+
+/* 添加源弹窗：文件导入 / 扫码入口 */
+.phone .cbox .addsrc-extra {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.phone .cbox .addsrc-extra button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--text2);
+  border-radius: 10px;
+  padding: 10px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}

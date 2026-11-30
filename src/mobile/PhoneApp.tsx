@@ -41,6 +41,49 @@ export function PhoneApp() {
   const [toastMsg, setToastMsg] = useState('');
   const [toastOn, setToastOn] = useState(false);
 
+  // 第8条原型：添加 JSON 源 —— 手动粘贴（源名称 + 接口地址）/ 文件导入 / 扫码推送
+  const [addOpen, setAddOpen] = useState(false);
+  const [srcName, setSrcName] = useState('');
+  const [srcUrl, setSrcUrl] = useState('');
+  const fileRef = useRef<HTMLInputElement | null>(null);
+
+  const guessType = (url: string): 'tvbox' | 'normal' => {
+    const u = url.toLowerCase();
+    if (u.includes('.json') || u.includes('tvbox') || u.includes('config') || u.includes('source')) return 'tvbox';
+    return 'tvbox'; // 影视仓/订阅类统一按 tvbox（JSON 配置）处理，适配器会兼容 m3u
+  };
+
+  const doAddSource = () => {
+    const name = srcName.trim();
+    const url = srcUrl.trim();
+    if (!name || !url) return toast('请填写源名称和接口地址');
+    if (!/^https?:\/\//i.test(url)) return toast('接口地址需以 http(s):// 开头');
+    store.add({ name, type: guessType(url), baseUrl: url });
+    setAddOpen(false);
+    setSrcName('');
+    setSrcUrl('');
+    toast(`已添加「${name}」，正在聚合…`);
+  };
+
+  const doImportFile = async (file?: File) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = store.importSources(text);
+      setAddOpen(false);
+      if (res.added > 0) toast(`已导入 ${res.added} 个源${res.errors.length ? '（' + res.errors.join('，') + '）' : ''}`);
+      else toast(res.errors[0] || '文件里没有可导入的源');
+    } catch {
+      toast('文件读取失败，请确认是 JSON 源文件');
+    }
+  };
+
+  const openAdd = () => {
+    setSrcName('');
+    setSrcUrl('');
+    setAddOpen(true);
+  };
+
   useEffect(() => {
     getVersion()
       .then(setAppVersion)
@@ -135,6 +178,10 @@ export function PhoneApp() {
         setLandscape(false);
         return false;
       }
+      if (addOpen) {
+        setAddOpen(false);
+        return false;
+      }
       if (sheet || center) {
         closeOv();
         return false;
@@ -162,7 +209,7 @@ export function PhoneApp() {
     return () => {
       delete (window as any).__onAndroidBack;
     };
-  }, [landscape, sheet, center, screen, tab, closeOv]);
+  }, [landscape, addOpen, sheet, center, screen, tab, closeOv]);
 
   const isTabBarVisible =
     ['home', 'live', 'history', 'settings'].includes(screen) && !(screen === 'settings' && settingsInSub);
@@ -184,6 +231,8 @@ export function PhoneApp() {
                 onSearch={openSearch}
                 onOpenDetail={openDetail}
                 onOpenSources={() => switchTab('settings')}
+                onAddSource={openAdd}
+                onImportSource={() => fileRef.current?.click()}
               />
             </div>
           )}
@@ -217,6 +266,7 @@ export function PhoneApp() {
                 setLandscape(true);
               }}
               toast={toast}
+              onAddSource={openAdd}
             />
           )}
           {screen === 'history' && (
@@ -239,14 +289,7 @@ export function PhoneApp() {
               settings={settings}
               sources={store.sources}
               appVersion={appVersion}
-              onAddSource={() =>
-                openSheet(
-                  '添加影视源',
-                  <>
-                    <div className="home-loading">请在电脑端扫码推送影视源，或使用设置里的源管理添加。</div>
-                  </>,
-                )
-              }
+              onAddSource={openAdd}
               onClearCache={() => toast('缓存已清除')}
               onSubChange={setSettingsInSub}
               onReset={() =>
@@ -342,6 +385,58 @@ export function PhoneApp() {
               <div className="cbox">{center}</div>
             </div>
           )}
+
+          {/* 第8条原型：添加 JSON 源弹窗（手动粘贴 + 文件导入 + 扫码） */}
+          {addOpen && (
+            <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setAddOpen(false)}>
+              <div className="cbox">
+                <h4>添加 JSON 源</h4>
+                <p>填入源名称与接口地址，添加后首页将自动聚合该源内容。</p>
+                <input
+                  value={srcName}
+                  onChange={(e) => setSrcName(e.target.value)}
+                  placeholder="源名称，如：影视仓"
+                />
+                <input
+                  value={srcUrl}
+                  onChange={(e) => setSrcUrl(e.target.value)}
+                  placeholder="JSON 接口地址 https://..."
+                />
+                <div className="btns">
+                  <button className="btn ghost" onClick={() => setAddOpen(false)}>
+                    取消
+                  </button>
+                  <button className="btn" onClick={doAddSource}>
+                    确定添加
+                  </button>
+                </div>
+                <div className="addsrc-extra">
+                  <button onClick={() => fileRef.current?.click()}>
+                    <PhoneIcon name="i-folder" size={15} /> 从文件导入 JSON
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAddOpen(false);
+                      openSheet(
+                        '扫码推送源',
+                        <>请在电脑端打开幕海，用「扫码推送」功能把源推送到本机。</>,
+                      );
+                    }}
+                  >
+                    <PhoneIcon name="i-cast" size={15} /> 扫码推送
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json,.m3u,text/plain"
+            style={{ display: 'none' }}
+            onChange={(e) => doImportFile(e.target.files?.[0])}
+          />
+
           <div className={`toast${toastOn ? ' show' : ''}`}>{toastMsg}</div>
         </div>
       </div>

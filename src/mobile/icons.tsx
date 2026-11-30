@@ -154,6 +154,17 @@ export function PhoneIconDefs() {
         <path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1" />
         <path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1" />
       </symbol>
+      {/* 第8条原型无源引导：立方体盒子 + 加号 + 勾选 */}
+      <symbol id="i-box" viewBox="0 0 24 24">
+        <path d="M3 8l9-5 9 5v8l-9 5-9-5z" />
+        <path d="M3 8l9 5 9-5M12 13v8" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M4 12l5 5L20 6" />
+      </symbol>
     </svg>
   );
 }

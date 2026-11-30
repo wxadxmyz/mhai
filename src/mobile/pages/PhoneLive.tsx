@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { PhoneIcon } from '../icons';
+import { PhoneEmptyCompact } from '../PhoneEmpty';
 
 interface Group {
   sourceId: string;
@@ -14,10 +15,12 @@ export function PhoneLive({
   sources,
   onLandscape,
   toast,
+  onAddSource,
 }: {
   sources: SourceConfig[];
   onLandscape: (ch: LiveChannelSource) => void;
   toast: (m: string) => void;
+  onAddSource: () => void;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [inRoom, setInRoom] = useState(false);
@@ -69,12 +72,19 @@ export function PhoneLive({
         <div className="sec" style={{ marginTop: 10 }}>
           <h3 style={{ fontSize: 18 }}>直播</h3>
         </div>
-        <div className="live-hint">选择直播线路进入播放室</div>
-        {loading && <div className="home-loading">正在加载频道列表…</div>}
-        {!loading && groups.length === 0 && (
-          <div className="home-loading">
-            没有检测到直播源，请在设置里添加带直播的影视源（如含 lives[] 的影视仓配置或 m3u 订阅地址）
-          </div>
+        {loading ? (
+          <div className="live-hint">正在加载频道列表…</div>
+        ) : groups.length === 0 ? (
+          // 无直播源：轻量空态，纯背景色，不用实心方块
+          <PhoneEmptyCompact
+            icon="i-tv"
+            title="暂无直播源"
+            desc="添加含直播的影视源或 m3u 订阅后，这里会显示频道列表"
+            action="添加影视源"
+            onAction={onAddSource}
+          />
+        ) : (
+          <div className="live-hint">选择直播线路进入播放室</div>
         )}
         {groups.map((g, i) => (
           <div

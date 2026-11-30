@@ -6,6 +6,7 @@ import { aggregateHomeCached, expandSources, type SourceConfig } from '@/engine'
 import type { MediaItem } from '@/engine';
 import { gradientFor, initial } from '@/lib/cover';
 import { PhoneIcon } from './icons';
+import { PhoneEmptyFull } from './PhoneEmpty';
 
 const SECTIONS: { key: string; title: string; match: (g: string) => boolean }[] = [
   { key: 'tv', title: '剧集', match: (g) => /剧|连续剧|电视剧|TV|drama|国产|美剧|日剧|韩剧|泰剧/i.test(g) },
@@ -51,11 +52,15 @@ export function PhoneHome({
   onOpenDetail,
   onSearch,
   onOpenSources,
+  onAddSource,
+  onImportSource,
 }: {
   sources: SourceConfig[];
   onOpenDetail: (it: MediaItem) => void;
   onSearch: (q: string) => void;
   onOpenSources: () => void;
+  onAddSource: () => void;
+  onImportSource: () => void;
 }) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -168,9 +173,18 @@ export function PhoneHome({
         </div>
       )}
 
-      {loading && <div className="home-loading">正在加载内容…</div>}
-      {failed && <div className="home-loading">内容加载失败，请检查网络或影视源</div>}
-      {!loading && !failed && !items.length && <div className="home-loading">还没有影视源，点左上角图标添加</div>}
+      {!sources.length ? (
+        // 第8条原型：无源 = 整页引导，没有卡片、没有方块
+        <PhoneEmptyFull onAdd={onAddSource} onImport={onImportSource} />
+      ) : (
+        <>
+          {loading && <div className="home-loading">正在加载内容…</div>}
+          {failed && <div className="home-loading">内容加载失败，请检查网络或影视源</div>}
+          {!loading && !failed && !items.length && (
+            <div className="home-loading">该源暂时没有聚合到内容，换个源或稍后重试</div>
+          )}
+        </>
+      )}
 
       {SECTIONS.map((sec) => (
         <div key={sec.key}>

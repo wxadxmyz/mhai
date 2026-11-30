@@ -456,6 +456,8 @@ export default function VideoApp() {
                 onOpenDetail={openDetail}
                 onSearch={goSearch}
                 onOpenSources={openSources}
+                onAddSource={openSources}
+                onImportSource={openSources}
               />
             </ErrorBoundary>
           )}

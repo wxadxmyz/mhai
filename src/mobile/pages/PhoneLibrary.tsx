@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import type { MediaItem } from '@/engine';
 import { coverStyle, useRemoteImg } from '../common';
+import { PhoneEmptyCompact } from '../PhoneEmpty';
 
 function LibPoster({
   item,
@@ -108,23 +109,31 @@ export function PhoneLibrary({
           我的收藏
         </button>
       </div>
-      <div className="grid" id="libList">
-        {list.map((it, i) => (
-          <LibPoster
-            key={`${it.sourceId}:${it.id}:${i}`}
-            item={it}
-            which={which}
-            progress={progressOf(it)}
-            onOpen={() => onOpenDetail(it)}
-            onDelete={() => {
-              if (which === 'hist') onRemoveHistory(it);
-              else onToggleFavorite(it);
-              toast(`已删除：${it.title}`);
-            }}
-          />
-        ))}
-        {!list.length && <div className="home-loading">{which === 'hist' ? '还没有观看记录' : '还没有收藏'}</div>}
-      </div>
+      {list.length ? (
+        <div className="grid" id="libList">
+          {list.map((it, i) => (
+            <LibPoster
+              key={`${it.sourceId}:${it.id}:${i}`}
+              item={it}
+              which={which}
+              progress={progressOf(it)}
+              onOpen={() => onOpenDetail(it)}
+              onDelete={() => {
+                if (which === 'hist') onRemoveHistory(it);
+                else onToggleFavorite(it);
+                toast(`已删除：${it.title}`);
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        // 无记录：轻量空态，纯背景色，不用实心方块
+        <PhoneEmptyCompact
+          icon={which === 'hist' ? 'i-history' : 'i-star'}
+          title={which === 'hist' ? '还没有观看记录' : '还没有收藏'}
+          desc={which === 'hist' ? '看过的影片会在这里留下记录' : '点影片详情页的收藏即可加入'}
+        />
+      )}
     </div>
   );
 }
