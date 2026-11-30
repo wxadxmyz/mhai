@@ -1,7 +1,7 @@
 // 桌面端直播页（定版 §11）：左侧播放舞台 + 右侧频道列表（分组 + 电网格）。
-// 接真实 aggregateLives（来自 tvbox 源 lives）；点频道用真实 m3u 地址播放。
+// 接真实 aggregateLivesExpanded（tvbox lives[] 的 m3u 订阅已展开为真实频道）；点频道用真实地址播放。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aggregateLives, LiveChannelSource, SourceConfig } from '@/engine';
+import { aggregateLivesExpanded, LiveChannelSource, SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 
 export function LiveView({ sources }: { sources: SourceConfig[] }) {
@@ -15,13 +15,13 @@ export function LiveView({ sources }: { sources: SourceConfig[] }) {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    aggregateLives(sources)
+    aggregateLivesExpanded(sources)
       .then((r) => {
         if (!alive) return;
         const g: Record<string, LiveChannelSource[]> = {};
         for (const grp of r.groups) {
           for (const ch of grp.channels) {
-            const key = (ch as any).group || grp.sourceName || '频道';
+            const key = ch.group || ch.lineName || grp.sourceName || '频道';
             (g[key] ||= []).push(ch);
           }
         }
@@ -42,6 +42,7 @@ export function LiveView({ sources }: { sources: SourceConfig[] }) {
     if (!v || !curCh?.url) return;
     setErr('');
     attachHlsWithBackend(v, curCh.url, {
+      headers: curCh.headers,
       onError: () => setErr('直播线路不可播，请换一个频道'),
     });
     v.play().catch(() => {});

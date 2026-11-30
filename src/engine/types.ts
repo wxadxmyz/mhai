@@ -89,7 +89,7 @@ export interface MediaSource {
   lives?(): Promise<LiveChannelSource[]>;
 }
 
-// 直播线路（来自 tvbox 配置的 lives[]）
+// 直播线路（来自 tvbox 配置的 lives[]，或由 m3u 订阅展开出的真实频道）
 export interface LiveChannelSource {
   name: string;
   url: string;
@@ -97,6 +97,14 @@ export interface LiveChannelSource {
   playerType?: number | string;
   epg?: string;
   logo?: string;
+  /** m3u #EXTINF 里的 group-title，或订阅线路名；用于频道分组展示 */
+  group?: string;
+  /** 频道/订阅自带的请求头（User-Agent / Referer / Origin），播放时必须透传给 HLS 后端 */
+  headers?: Record<string, string>;
+  /** 这条真实频道来自哪条订阅线路（lives[].name），保留二级层级语义 */
+  lineName?: string;
+  /** 同名频道的多条备用地址（换源）；url 始终是主地址 */
+  sources?: string[];
 }
 
 export const SOURCE_TYPES: { value: SourceType; label: string; desc: string }[] = [

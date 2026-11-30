@@ -358,11 +358,24 @@ export function createTvboxSource(cfg: SourceConfig): MediaSource {
       return items;
     },
 
-    // 直播源：返回配置中的 lives[]
+    // 直播源：返回配置中的 lives[]（订阅地址，由 engine/live 展开成真实频道）
+    // 兼容带行注释的 TVBox 配置，并透传每条订阅自带的 ua（虎牙等源要求 okHttp UA）。
     async lives(): Promise<LiveChannelSource[]> {
       try {
-        const data = JSON.parse(await fetchText(cfg.baseUrl));
-        return Array.isArray(data?.lives) ? data.lives : [];
+        const data = JSON.parse(stripJsonComments(await fetchText(cfg.baseUrl)));
+        const arr = Array.isArray(data?.lives) ? data.lives : Array.isArray(data) ? data : [];
+        return arr
+          .filter((x: any) => x && typeof x.url === 'string' && x.url)
+          .map((x: any) => ({
+            name: String(x.name ?? '未命名'),
+            url: String(x.url),
+            type: x.type,
+            playerType: x.playerType,
+            epg: x.epg,
+            logo: x.logo,
+            ...(x.ua ? { ua: String(x.ua) } : {}),
+            ...(x.headers && typeof x.headers === 'object' ? { headers: x.headers } : {}),
+          })) as LiveChannelSource[];
       } catch {
         return [];
       }

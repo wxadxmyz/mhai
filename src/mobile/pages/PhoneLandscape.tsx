@@ -66,7 +66,10 @@ export function PhoneLandscape({
         }
         const v = videoRef.current;
         if (!alive || !v || !url) return;
-        attachHlsWithBackend(v, url, { onError: () => toast('该线路无法播放') });
+        attachHlsWithBackend(v, url, {
+          headers: mode === 'live' ? channel?.headers : undefined,
+          onError: () => toast('该线路无法播放'),
+        });
         v.play().catch(() => {});
       } catch {
         /* 忽略 */

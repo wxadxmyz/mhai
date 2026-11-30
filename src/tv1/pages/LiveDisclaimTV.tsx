@@ -1,6 +1,6 @@
 // TV 直播（大屏+调台抽屉）+ 免责：1:1 原型 §9。真频道来自 aggregateLives。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aggregateLives, type LiveChannelSource, type SourceConfig } from '@/engine';
+import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 
 export function TVLive({ sources, toast }: { sources: SourceConfig[]; toast: (m: string) => void }) {
@@ -12,7 +12,7 @@ export function TVLive({ sources, toast }: { sources: SourceConfig[]; toast: (m:
 
   useEffect(() => {
     let alive = true;
-    aggregateLives(sources)
+    aggregateLivesExpanded(sources)
       .then((r) => alive && setGroups(r.groups))
       .catch(() => {});
     return () => {
@@ -26,7 +26,10 @@ export function TVLive({ sources, toast }: { sources: SourceConfig[]; toast: (m:
   useEffect(() => {
     const videoEl = videoRef.current;
     if (current?.url && videoEl) {
-      attachHlsWithBackend(videoEl, current.url, { onError: () => toast('该频道无法播放') });
+      attachHlsWithBackend(videoEl, current.url, {
+        headers: current.headers,
+        onError: () => toast('该频道无法播放'),
+      });
       videoEl.play().catch(() => {});
     }
     return () => {

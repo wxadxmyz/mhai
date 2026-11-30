@@ -4,12 +4,16 @@ import { createMockSource } from '@/engine/adapters/mock';
 import { createTvboxSource, expandTvboxSpiders, findSubConfigById } from '@/engine/adapters/tvbox';
 import { createJsSource } from '@/engine/adapters/js';
 import { createNormalSource } from '@/engine/adapters/normal';
+import { expandLiveLine, type LiveGroup } from '@/engine/live';
 import { withTimeout } from '@/engine/http';
 // V4.5.8 #16：弹幕自动注入包装层依赖
 import { fetchDanmaku, getDanmakuConfig } from '@/engine/danmaku';
 import { LiveChannelSource, MediaItem, MediaSource, SourceConfig, MediaType } from '@/engine/types';
 
 export * from '@/engine/types';
+// 直播解析：订阅 m3u/txt → 真实频道（三端播放器统一入口）。
+export { parseLiveText, expandLiveLine, isDirectPlayableUrl } from '@/engine/live';
+export type { LiveGroup } from '@/engine/live';
 // 弹幕（重写版）：导出抓取与配置，供播放器 useDanmaku hook 按片名主动拉取。
 export { fetchDanmaku, getDanmakuConfig, setDanmakuConfig, DEFAULT_DANMAKU_CONFIG } from '@/engine/danmaku';
 export type { DanmakuConfig } from '@/engine/danmaku';
@@ -344,34 +348,55 @@ export async function aggregateHomeCached(
   return { ...r, fromCache: false };
 }
 
-// 直播源聚合：收集所有启用 tvbox 源的 lives[]
+// 直播源聚合：收集所有启用源的 lives[]（tvbox 聚合源 + lives-direct 直连订阅源）
 // 问题 #3 修复：直播源聚合结果模块级缓存，避免 Live 组件每次 mount 重复拉取
 // （切 Tab 出去再回来会重新挂载，无缓存则又要等几秒才出源列表）。
-// key 用"生效 tvbox 源 id 升序拼接"，源变化即失效。
-let _livesCache: { key: string; data: { groups: any[]; errors: string[] } } | null = null;
+// key 用"生效直播源 id 升序拼接"，源变化即失效。
+let _livesCache: { key: string; data: { groups: LiveGroup[]; errors: string[] } } | null = null;
 function livesCacheKey(sources: SourceConfig[]): string {
   return sources
-    .filter((s) => s.enabled && s.type === 'tvbox')
+    .filter((s) => s.enabled && (s.type === 'tvbox' || s.type === 'lives-direct'))
     .sort((a, b) => a.priority - b.priority)
     .map((s) => s.id)
     .join('|');
 }
 
+/** 直播源类型：tvbox 聚合配置 + lives-direct 直连订阅地址。 */
+function isLiveSource(s: SourceConfig): boolean {
+  return s.enabled && (s.type === 'tvbox' || s.type === 'lives-direct');
+}
+
+// lives-direct：baseUrl 本身就是一条 m3u/txt 订阅地址，包装成 MediaSource.lives()
+function createLivesDirectSource(cfg: SourceConfig): MediaSource {
+  return {
+    async search() {
+      return [];
+    },
+    async getPlayUrl() {
+      return { url: '' };
+    },
+    async test() {
+      return true;
+    },
+    async lives() {
+      return [{ name: cfg.name, url: cfg.baseUrl }];
+    },
+  };
+}
+
 export async function aggregateLives(
   sources: SourceConfig[],
   opts: { force?: boolean } = {},
-): Promise<{ groups: { sourceId: string; sourceName: string; channels: LiveChannelSource[] }[]; errors: string[] }> {
+): Promise<{ groups: LiveGroup[]; errors: string[] }> {
   const key = livesCacheKey(sources);
-  if (!opts.force && _livesCache && _livesCache.key === key) {
-    return _livesCache.data as any;
-  }
-  const active = sources.filter((s) => s.enabled && s.type === 'tvbox').sort((a, b) => a.priority - b.priority);
-  const groups: { sourceId: string; sourceName: string; channels: LiveChannelSource[] }[] = [];
+  if (!opts.force && _livesCache && _livesCache.key === key) return _livesCache.data;
+  const active = sources.filter(isLiveSource).sort((a, b) => a.priority - b.priority);
+  const groups: LiveGroup[] = [];
   const errors: string[] = [];
   await Promise.all(
     active.map(async (s) => {
       try {
-        const src = createSource(s);
+        const src = s.type === 'lives-direct' ? createLivesDirectSource(s) : createSource(s);
         if (!src.lives) return;
         const channels = await src.lives();
         if (channels.length) groups.push({ sourceId: s.id, sourceName: s.name, channels });
@@ -382,6 +407,51 @@ export async function aggregateLives(
   );
   const data = { groups, errors };
   _livesCache = { key, data };
+  return data;
+}
+
+// ─────────────────────────────────────────────────────────────
+// 三端统一直播聚合入口：拿 lives[]（订阅地址）→ 展开每条订阅 → 真实频道。
+// 老代码把 .m3u 订阅地址直接当流播放 → 黑屏；这里补上丢失的展开层。
+// 独立缓存：key 用生效直播源 id + baseUrl，源变化或 force 时重新展开。
+// ─────────────────────────────────────────────────────────────
+let _expandedCache: { key: string; data: { groups: LiveGroup[]; errors: string[] } } | null = null;
+function expandedCacheKey(sources: SourceConfig[]): string {
+  return sources
+    .filter(isLiveSource)
+    .sort((a, b) => a.priority - b.priority)
+    .map((s) => `${s.id}:${s.baseUrl}`)
+    .join('|');
+}
+
+export async function aggregateLivesExpanded(
+  sources: SourceConfig[],
+  opts: { force?: boolean } = {},
+): Promise<{ groups: LiveGroup[]; errors: string[] }> {
+  const key = expandedCacheKey(sources);
+  if (!opts.force && _expandedCache && _expandedCache.key === key) return _expandedCache.data;
+
+  const base = await aggregateLives(sources, opts);
+  const groups: LiveGroup[] = [];
+  const errors: string[] = [...base.errors];
+
+  await Promise.all(
+    base.groups.map(async (g) => {
+      const expanded: LiveChannelSource[] = [];
+      const results = await Promise.all(
+        g.channels.map((line) =>
+          expandLiveLine(line).catch((e: any) => {
+            errors.push(`${g.sourceName} / ${line.name}：${e?.message ?? '订阅加载失败'}`);
+            return [] as LiveChannelSource[];
+          }),
+        ),
+      );
+      for (const r of results) expanded.push(...r);
+      if (expanded.length) groups.push({ sourceId: g.sourceId, sourceName: g.sourceName, channels: expanded });
+    }),
+  );
+  const data = { groups, errors };
+  _expandedCache = { key, data };
   return data;
 }
 

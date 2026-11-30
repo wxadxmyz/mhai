@@ -1,6 +1,6 @@
 // 手机端直播：1:1 原型 §7 p-live + p-live-room。真实频道来自 aggregateLives，播放用 HLS 后端。
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aggregateLives, type LiveChannelSource, type SourceConfig } from '@/engine';
+import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { PhoneIcon } from '../icons';
 
@@ -25,13 +25,16 @@ export function PhoneLive({
   const [activeCh, setActiveCh] = useState<LiveChannelSource | null>(null);
   const [playing, setPlaying] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [loading, setLoading] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     let alive = true;
-    aggregateLives(sources)
+    setLoading(true);
+    aggregateLivesExpanded(sources)
       .then((r) => alive && setGroups(r.groups))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
@@ -45,6 +48,7 @@ export function PhoneLive({
     const v = videoRef.current;
     if (v && ch.url) {
       attachHlsWithBackend(v, ch.url, {
+        headers: ch.headers,
         onError: () => toast('该频道无法播放，请换一个'),
       });
       v.play().catch(() => {});
@@ -66,7 +70,12 @@ export function PhoneLive({
           <h3 style={{ fontSize: 18 }}>直播</h3>
         </div>
         <div className="live-hint">选择直播线路进入播放室</div>
-        {groups.length === 0 && <div className="home-loading">没有检测到直播源，请在设置里添加带直播的影视源</div>}
+        {loading && <div className="home-loading">正在加载频道列表…</div>}
+        {!loading && groups.length === 0 && (
+          <div className="home-loading">
+            没有检测到直播源，请在设置里添加带直播的影视源（如含 lives[] 的影视仓配置或 m3u 订阅地址）
+          </div>
+        )}
         {groups.map((g, i) => (
           <div
             key={g.sourceId}
