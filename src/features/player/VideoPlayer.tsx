@@ -23,6 +23,7 @@ import { pushBackHandler } from '@/lib/backStack';
 import { useBuffering } from '@/features/player/useBuffering';
 import { getMiniVideo } from '@/tv/miniVideoBus';
 import { lineDisplayName } from '@/lib/lineName';
+import { useDanmakuText } from '@/lib/useDanmaku';
 
 // V3.3.6 八·二：子站无 logo 时的六边形兜底图案（白色描边六边形 + 源名 hash 固定配色，同源同色）
 const SUBSITE_PALETTE: [string, string][] = [
@@ -188,6 +189,9 @@ export function VideoPlayer({
   const [lockHidden, setLockHidden] = useState(false);
   const lockTimer = useRef<number | undefined>(undefined);
   const [danmaku, setDanmaku] = useState<boolean>(!!settings.enableDanmaku);
+  // 弹幕（重写）：播放器主动按片名拉取，不依赖详情页是否带弹幕字段。
+  // detail 自带的弹幕（来自源 API）优先；为空时用主动拉取的结果。
+  const { items: fetchedDanmaku } = useDanmakuText(detail?.title, danmaku && !!detail);
   // 控件显隐：单击切换、播放态 3s 自动隐藏、锁屏强制常显（竖屏/横屏通用）
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimer = useRef<number | undefined>(undefined);
@@ -2255,12 +2259,12 @@ export function VideoPlayer({
             </div>
           )}
 
-          {/* 弹幕层 */}
-          {danmaku && detail.danmaku && detail.danmaku.length > 0 && (
+          {/* 弹幕层（重写：源自带弹幕优先，否则用主动拉取的 B站弹幕） */}
+          {danmaku && (detail.danmaku?.length ? detail.danmaku : fetchedDanmaku).length > 0 && (
             <Danmaku
               active={state.isPlaying}
               seed={detail.id + episodeIndex}
-              items={detail.danmaku}
+              items={detail.danmaku?.length ? detail.danmaku : fetchedDanmaku}
               style={settings.danmakuStyle}
             />
           )}

@@ -5,6 +5,8 @@ import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { fmtClock } from '@/mobile/common';
 import { focusEl } from '../focus';
+import { useDanmakuText } from '@/lib/useDanmaku';
+import { DanmakuLayer } from '@/shared/components/Danmaku';
 
 const SPEEDS = ['0.75', '1.0', '1.25', '1.5', '2.0'];
 const SIZES = ['默认', '16:9', '4:3', '填充', '原始'];
@@ -148,10 +150,13 @@ export function TVDetail({
 }
 
 export function TVLoading({ onDone }: { onDone: () => void }) {
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   useEffect(() => {
-    const t = window.setTimeout(onDone, 1200);
+    // 用 ref 固定回调：TVApp 时钟每秒重渲染会重建 onDone 引用，若作为依赖会不断重置定时器导致永远卡在加载页。
+    const t = window.setTimeout(() => doneRef.current(), 1200);
     return () => window.clearTimeout(t);
-  }, [onDone]);
+  }, []);
   return (
     <div className="page show" id="p-loading">
       <div className="loading-wrap">
@@ -179,6 +184,7 @@ export function TVPlay({
   const [speedIdx, setSpeedIdx] = useState(1);
   const [sizeIdx, setSizeIdx] = useState(0);
   const [danmuOn, setDanmuOn] = useState(true);
+  const { items: danmuItems } = useDanmakuText(item.title, danmuOn);
   const [headMark, setHeadMark] = useState(false);
   const [tailMark, setTailMark] = useState(false);
   const [epsOpen, setEpsOpen] = useState(false);
@@ -327,6 +333,14 @@ export function TVPlay({
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
         />
         <div className="big-title">{item.title}</div>
+        {danmuOn && danmuItems.length > 0 && (
+          <DanmakuLayer
+            active={playing}
+            seed={item.id}
+            items={danmuItems}
+            style={{ size: 24, color: '#fff', opacity: 100, speed: 5, area: 'full', outline: true }}
+          />
+        )}
         <div className="play-center-ico" id="playCenterIco" style={{ opacity: playing ? 0 : 1 }}>
           ▶
         </div>

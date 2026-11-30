@@ -10,6 +10,9 @@ import { fetchDanmaku, getDanmakuConfig } from '@/engine/danmaku';
 import { LiveChannelSource, MediaItem, MediaSource, SourceConfig, MediaType } from '@/engine/types';
 
 export * from '@/engine/types';
+// 弹幕（重写版）：导出抓取与配置，供播放器 useDanmaku hook 按片名主动拉取。
+export { fetchDanmaku, getDanmakuConfig, setDanmakuConfig, DEFAULT_DANMAKU_CONFIG } from '@/engine/danmaku';
+export type { DanmakuConfig } from '@/engine/danmaku';
 
 // ===== V3.6.5 源健康记忆（搜索体感 #149）=====
 // 用 localStorage 记每个源的「连续失败次数」，让反复验证不可达的死源在后续搜索里

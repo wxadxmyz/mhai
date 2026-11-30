@@ -46,14 +46,28 @@ export function setDanmakuConfig(cfg: DanmakuConfig) {
   }
 }
 
-export function getDanmakuConfig(): DanmakuConfig | null {
+export function getDanmakuConfig(): DanmakuConfig {
   try {
     const raw = localStorage.getItem(DM_KEY);
-    return raw ? (JSON.parse(raw) as DanmakuConfig) : null;
+    return raw ? { ...DEFAULT_DANMAKU_CONFIG, ...(JSON.parse(raw) as DanmakuConfig) } : { ...DEFAULT_DANMAKU_CONFIG };
   } catch {
-    return null;
+    return { ...DEFAULT_DANMAKU_CONFIG };
   }
 }
+
+/**
+ * 默认弹幕配置（重写版）：不依赖任何影视源 / all-sources.json。
+ * 老实现仅从 all-sources.json 的 danmaku 字段写入配置，新仓库不内置任何源，
+ * 导致 getDanmakuConfig() 永远为 null、弹幕永不拉取——这是「视频里根本没弹幕」的根因。
+ * 重写后默认启用，用户可在设置里关闭。
+ */
+export const DEFAULT_DANMAKU_CONFIG: DanmakuConfig = {
+  enabled: true,
+  provider: 'bilibili',
+  maxCount: 300,
+  minSimilarity: 0.2,
+  cacheHours: 24,
+};
 
 /** 生成一个随机 buvid3（B站搜索接口风控需要带 cookie，否则 412） */
 function randomBuvid(): string {
@@ -91,18 +105,44 @@ function similarity(a: string, b: string): number {
 
 // ---------- 内存缓存（避免同一片名反复请求触发 B站风控） ----------
 const dmCache = new Map<string, { ts: number; items: string[] }>();
+const DM_CACHE_KEY = 'mps_danmaku_cache';
 
 function cacheGet(key: string, hours: number): string[] | null {
   const v = dmCache.get(key);
-  if (!v) return null;
-  if (Date.now() - v.ts > hours * 3600 * 1000) {
-    dmCache.delete(key);
-    return null;
+  if (v && Date.now() - v.ts <= hours * 3600 * 1000) return v.items;
+  // 内存未命中 → 读 localStorage 持久化缓存（重写：重启 App 后仍可用，避免每次都打 B站接口触发风控）
+  try {
+    const raw = localStorage.getItem(DM_CACHE_KEY);
+    if (raw) {
+      const all = JSON.parse(raw) as Record<string, { ts: number; items: string[] }>;
+      const hit = all[key];
+      if (hit && Date.now() - hit.ts <= hours * 3600 * 1000) {
+        dmCache.set(key, hit);
+        return hit.items;
+      }
+    }
+  } catch {
+    /* ignore */
   }
-  return v.items;
+  return null;
 }
 function cacheSet(key: string, items: string[], hours: number) {
-  dmCache.set(key, { ts: Date.now(), items });
+  const v = { ts: Date.now(), items };
+  dmCache.set(key, v);
+  try {
+    const raw = localStorage.getItem(DM_CACHE_KEY);
+    const all = raw ? (JSON.parse(raw) as Record<string, { ts: number; items: string[] }>) : {};
+    all[key] = v;
+    // 只保留最近 60 部，避免 localStorage 膨胀
+    const keys = Object.keys(all)
+      .sort((a, b) => all[b].ts - all[a].ts)
+      .slice(0, 60);
+    const trimmed: typeof all = {};
+    keys.forEach((k) => (trimmed[k] = all[k]));
+    localStorage.setItem(DM_CACHE_KEY, JSON.stringify(trimmed));
+  } catch {
+    /* ignore */
+  }
 }
 
 /** 把后端 fetchmedia 返回的 base64（{data,url} JSON 或纯字符串）解成 UTF-8 文本 */
@@ -178,10 +218,10 @@ async function fetchText(url: string, headers: Record<string, string>, timeout =
  * @param cfg 弹幕配置
  * @returns 弹幕文本数组；失败返回空数组（静默降级，不影响播放）
  */
-export async function fetchDanmaku(title: string, cfg: DanmakuConfig): Promise<string[]> {
+export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmakuConfig()): Promise<string[]> {
   if (!cfg?.enabled || !title) return [];
   const maxCount = cfg.maxCount ?? 300;
-  const minSim = cfg.minSimilarity ?? 0.3;
+  const minSim = cfg.minSimilarity ?? 0.2;
   const cacheHours = cfg.cacheHours ?? 24;
 
   const cached = cacheGet(title, cacheHours);

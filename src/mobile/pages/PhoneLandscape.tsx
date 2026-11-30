@@ -5,6 +5,8 @@ import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { fmtClock, lineGroupsOf } from '../common';
 import { PhoneIcon } from '../icons';
+import { useDanmakuText } from '@/lib/useDanmaku';
+import { DanmakuLayer } from '@/shared/components/Danmaku';
 
 const QUALITIES = ['4K', '1080P', '720P', '480P', '360P'];
 const SPEEDS = ['1.0x', '1.5x', '2.0x', '0.5x'];
@@ -39,6 +41,7 @@ export function PhoneLandscape({
   const [speed, setSpeed] = useState(0);
   const [size, setSize] = useState(0);
   const [danmu, setDanmu] = useState(false);
+  const { items: danmuItems } = useDanmakuText(item?.title, danmu && mode === 'vod');
   const [markHead, setMarkHead] = useState<number | null>(null);
   const [markTail, setMarkTail] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ title: string; body: 'eps' | 'set' | 'channel' | 'cast' } | null>(null);
@@ -185,6 +188,14 @@ export function PhoneLandscape({
               <br />
               双击播放 / 暂停
             </div>
+            {danmu && danmuItems.length > 0 && (
+              <DanmakuLayer
+                active={play}
+                seed={`${item?.id || ''}-${ep}`}
+                items={danmuItems}
+                style={{ size: 18, color: '#fff', opacity: 100, speed: 5, area: 'full', outline: true }}
+              />
+            )}
           </div>
 
           {/* 直播横屏专用 */}

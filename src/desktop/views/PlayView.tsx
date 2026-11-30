@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
+import { useDanmakuText } from '@/lib/useDanmaku';
+import { DanmakuLayer } from '@/shared/components/Danmaku';
 
 export function PlayView({
   detail,
@@ -113,6 +115,7 @@ export function PlayView({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
         />
+        <DesktopDanmaku title={detail.title} seed={detail.id} playing={playing} />
         <div className="d-vtitle">
           {detail.title} · {epLabel}
         </div>
@@ -188,5 +191,19 @@ export function PlayView({
         </div>
       </div>
     </div>
+  );
+}
+
+/** 桌面播放页弹幕层：按片名拉取 B站弹幕并飘屏（重写版，三端一致）。 */
+function DesktopDanmaku({ title, seed, playing }: { title: string; seed: string; playing: boolean }) {
+  const { items } = useDanmakuText(title, true);
+  if (!items.length) return null;
+  return (
+    <DanmakuLayer
+      active={playing}
+      seed={seed}
+      items={items}
+      style={{ size: 22, color: '#fff', opacity: 100, speed: 5, area: 'full', outline: true }}
+    />
   );
 }
