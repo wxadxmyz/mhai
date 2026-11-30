@@ -452,6 +452,13 @@
   font-size: 12px;
   margin: 0 6px 7px 0;
 }
+.tv-root .wall-empty {
+  display: block;
+  color: #7b8399;
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 8px 2px;
+}
 
 /* ===== 搜索结果：左子站 + 右5列卡片 ===== */
 .result-wrap {

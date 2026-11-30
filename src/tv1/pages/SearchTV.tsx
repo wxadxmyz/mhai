@@ -2,6 +2,7 @@
 // 热门墙词库来自云端（hot.json?suggest=1，每日更新），失败用内置经典片名兜底。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateSearch, expandSources, type MediaItem, type SourceConfig } from '@/engine';
+import { buildPinyinIndex, matchPinyin } from '@/lib/pinyinSearch';
 import { fetchCloudSuggestNames } from '@/lib/suggestIndex';
 import { UniCard } from '../common';
 
@@ -34,14 +35,15 @@ export function TVSearch({
   onRemoteSearch: () => void;
 }) {
   const [value, setValue] = useState('');
-  const [wallWords, setWallWords] = useState<string[]>(HOT);
+  const [allNames, setAllNames] = useState<string[]>(HOT);
   const keys = [...LETTERS, ...DIGITS];
-  // 云端热门词库（12h 缓存）异步加载，失败保留内置热门词。
+  // 云端词库（12h 缓存）异步加载，失败用内置热门词兜底；同时并入搜索历史。
   useEffect(() => {
     let alive = true;
     fetchCloudSuggestNames()
       .then((names) => {
-        if (alive && names.length) setWallWords(names.slice(0, 12));
+        if (!alive) return;
+        setAllNames(names.length ? Array.from(new Set([...names, ...HOT])) : HOT);
       })
       .catch(() => {
         /* 保留内置 HOT */
@@ -50,6 +52,15 @@ export function TVSearch({
       alive = false;
     };
   }, []);
+
+  // 右侧墙：无输入显示热门词；输入字母/数字时按拼音首字母/名称/子序列实时联想。
+  const pinyinIndex = useMemo(() => buildPinyinIndex(allNames), [allNames]);
+  const wallWords = useMemo(() => {
+    const q = value.trim();
+    if (!q) return allNames.slice(0, 12);
+    return matchPinyin(q, pinyinIndex).slice(0, 12);
+  }, [value, allNames, pinyinIndex]);
+  const wallTitle = value.trim() ? `相关推荐（${value.trim()}）` : '热门搜索';
   const press = (k: string) => {
     if (k === '搜索') {
       if (!value.trim()) return;
@@ -115,14 +126,18 @@ export function TVSearch({
           </div>
           <div className="sc-col sc-right">
             <div className="sc-title">
-              <span id="wallTitle">热门搜索</span>
+              <span id="wallTitle">{wallTitle}</span>
             </div>
             <div id="wallTags">
-              {wallWords.map((h) => (
-                <span key={h} className="walltag" data-f onClick={() => onSearch(h)}>
-                  {h}
-                </span>
-              ))}
+              {wallWords.length ? (
+                wallWords.map((h) => (
+                  <span key={h} className="walltag" data-f onClick={() => onSearch(h)}>
+                    {h}
+                  </span>
+                ))
+              ) : (
+                <span className="wall-empty">无匹配片名，按「搜索」全站查找</span>
+              )}
             </div>
           </div>
         </div>
