@@ -1,0 +1,70 @@
+[package]
+name = "muhai"
+version = "1.0.0"
+description = "幕海 - 可自定义 API 源与云盘的影视播放器"
+authors = ["MuHai Contributors"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# charset：drpy3 的 req 契约要求按响应头 charset 解码（gbk 等中文站点），需 encoding_rs。
+# V4.5.9 #弹幕：启用压缩解压——B站 comment XML 接口无条件返回 Content-Encoding: deflate，
+# 后端代理需能自动解压，否则回传前端的是压缩乱码，正则匹配不到 <d> 弹幕节点。
+# gzip/deflate/brotli 全开，覆盖各站点常见压缩编码；charset 保留给 gb2312 中文源。
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking", "charset", "stream", "gzip", "deflate", "brotli"] }
+# V4.5.10 #弹幕：手动解压 B站 raw deflate（reqwest 的 ZlibDecoder 只认带 zlib 头的标准 deflate，
+# 解不开 B站无头 raw deflate）。flate2 用 miniz_oxide 纯 Rust 后端，DeflateDecoder 即 raw deflate。
+flate2 = "1"
+url = "2"
+# 投屏（DLNA/SSDP）：局域网设备发现 + 推送播放 URL
+tokio = { version = "1", features = ["rt", "net", "time", "sync"] }
+# V3.6.5：本地流式媒体代理（根治播放卡顿/转圈）—— hyper 1.x server + tokio io + futures stream
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["server", "tokio"] }
+http-body-util = "0.1"
+http-body = "1"
+bytes = "1"
+futures-util = "0.3"
+quick-xml = "0.36"
+# 统一 JS 沙箱引擎（v2.3.0）：QuickJS 运行时，幕海/律云共用
+# 启用 bindgen：rquickjs-sys 0.6.2 未预生成 aarch64-linux-android 等 Android 绑定，
+# 必须由 libclang 在编译期生成（CI 需在 android.yml / release.yml 安装 clang/libclang-dev）。
+rquickjs = { version = "0.6", features = ["bindgen"] }
+base64 = "0.22"
+md-5 = "0.10"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"
+# 网盘登录 token URL 编码（ndtok=provider:token 中的 token 可能含特殊字符）
+urlencoding = "2"
+
+# Android 网盘登录：JNI 改 WebView UA 需要 jni crate（与 wry 使用的 0.21.1 同版本，类型才能匹配）。
+# 锁死 =0.21.1：避免 Cargo 在 0.21/0.22 间非确定性解析导致 API 差异（to_str 的 ? 转换在 0.22 也会报错）。
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.21.1"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "muhai"
+path = "src/main.rs"
+
+# ===== 体积优化：release 编译配置（V3.8.4） =====
+# 最小体积优先 + 链接时优化 + 去符号表，单份 libapp_lib.so 约降 20%~25%。
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

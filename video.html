@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <title>幕海</title>
+    <!-- V4.5.2 #7：背景交给主题变量（theme.tsx 启动时写 --bg），原生层 setNavBarColor
+         同步 window/WebView 背景，消除启动/退出白屏；--bg 未就绪时用深色兜底防首帧白屏。 -->
+    <style>html,body{width:100%;height:100%;margin:0;background:var(--bg,#0d0f14);}</style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/video/main.tsx"></script>
+  </body>
+</html>

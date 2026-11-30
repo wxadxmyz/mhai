@@ -1,0 +1,51 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build output
+dist
+dist-ssr
+*.local
+
+# Rust / Tauri
+/src-tauri/target
+**/target
+**/*.rs.bk
+.cargo/
+# Tauri 自动生成的安卓/iOS 工程（含版本号，禁止提交，由 CI 重新生成）
+/src-tauri/gen/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editor / OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.swp
+
+# 本地出包监控临时脚本 / 结果（不进仓库）
+ci_watch*.sh
+V3.*出包结果.md
+
+# 本地 UI 验证探针（只用于 dev 渲染测试，不进仓库）
+public/_probe/
+
+# 规范化出包目录（构建产物，不进仓库；文件名含版本号）
+/release/
+
+# 敏感信息：令牌 / 密钥 / 凭证（绝不进仓库）
+*token*.txt
+*令牌*
+*.pem
+*.key
+.env
+.env.*

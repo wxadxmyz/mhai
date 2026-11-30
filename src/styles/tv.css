@@ -1,0 +1,933 @@
+/* ============================================================================
+   电视端（Android TV / Leanback）专属样式
+   仅作用于 .tv 容器，对手机/平板/桌面完全无副作用（清单 §3.10 / §3.11）。
+   设计要点：48px 过扫描安全边距、10 英尺大密度、焦点环替代 hover。
+   ============================================================================ */
+
+.tv {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  /* §3.10 过扫描：电视约 5% 过扫描，env(safe-area-inset-*) 在电视上常为 0，
+     固定 48px 安全边距，保证内容不被屏幕切边裁掉。 */
+  /* V4.4.3 #10：过扫描安全边距 48px → 34px（用户反馈离屏幕边缘留白偏大），仍保留防切边余量 */
+  --tv-safe: 34px;
+}
+
+/* ---------- 顶部导航（首页/搜索/直播/历史/设置）居中 ---------- */
+/* V4.3.4：由原先左竖导航重构为顶部栏（左品牌 / 中 5 个 tab 居中 / 右带秒时钟）。 */
+.tv-topnav {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 24px;
+  /* V4.4.1 I1：顶栏 96px → 68px（对齐 UI 定稿，给内容区更多高度） */
+  height: 68px; padding: 0 40px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.tv-topnav .brand {
+  display: flex; align-items: center; gap: 10px; flex: 0 0 auto;
+  /* V4.4.4：品牌块与 tab 框等高、垂直中心对齐（上下对称），1:1 对齐 UI .brand */
+  height: 44px; box-sizing: border-box;
+}
+/* V4.3.1：品牌图标 = 安卓同款 circle.apng 动态圆圈 */
+.tv-topnav .brand .brand-logo {
+  /* V4.4.4：logo 34 → 38px，1:1 对齐 UI .brand .ring{width:38px;height:38px} */
+  width: 38px; height: 38px; border-radius: 50%; object-fit: cover; display: block;
+  flex: 0 0 38px;
+}
+/* V4.4.4：品牌名 20 → 23px + 主题色渐变字，1:1 对齐 UI .brand .nm */
+.tv-topnav .brand .brand-txt {
+  font-size: 23px; font-weight: 900; letter-spacing: 1px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.tv-tabs {
+  flex: 1 1 auto; display: flex; justify-content: center; gap: 16px;
+}
+.tv-tabs .tab {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  /* V4.4.3：tab 固定高度 44px，与左侧品牌块等高（上下对称）；padding 只控左右 */
+  height: 44px; box-sizing: border-box;
+  padding: 0 24px; border-radius: 4px; color: var(--text2);
+  background: transparent; border: 2px solid transparent; cursor: pointer;
+  font-size: 19px; font-weight: 700; transition: .15s var(--ease);
+}
+.tv-tabs .tab svg { width: 22px; height: 22px; }
+.tv-tabs .tab.active {
+  color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border-color: transparent;
+}
+
+/* ---------- 内容区 ---------- */
+.tv-main {
+  flex: 1; min-width: 0; position: relative;
+  padding: var(--tv-safe);
+  box-sizing: border-box;
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+/* V4.5.7 #18：直播/历史/设置页负 margin 抵消 .tv-main 顶部内边距，顶部间距缩到与搜索页一致。
+   与 .tv-search 的写法相同：负 margin-top 上提 + 高度补回，只影响顶部，不改左右。 */
+.tv-flush-top {
+  margin-top: calc(-1 * var(--tv-safe) + 10px);
+  height: calc(100% + var(--tv-safe) - 10px);
+}
+.tv-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  box-sizing: border-box;
+}
+/* V4.3.1：首页右上角实时时钟（绝对定位于内容区右上角，不随内容滚动，不参与焦点导航） */
+.tv-clock {
+  position: absolute; top: var(--tv-safe); right: var(--tv-safe);
+  text-align: right; line-height: 1.25; z-index: 6; pointer-events: none;
+}
+.tv-clock-date { font-size: 18px; color: var(--muted); letter-spacing: 1px; }
+.tv-clock-time {
+  font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+/* V4.4.0 #4/#6：播放页右上角影视仓时钟——大字时间 + 网速，数秒淡出、按键再现。
+   独立于播放器 overlay 置顶，不挡操作；播放器自身顶栏小时钟隐藏避免重复。 */
+.tv-clock.tv-player-clock {
+  z-index: 200; top: 30px; right: 42px; text-align: right;
+  transition: opacity .5s var(--ease); opacity: 1;
+}
+.tv-clock.tv-player-clock.faded { opacity: 0; }
+.tv-player-clock .pc-time {
+  font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 10px rgba(0,0,0,.7); letter-spacing: 1px;
+}
+.tv-player-clock .pc-net {
+  font-size: 16px; color: var(--gold); margin-top: 4px; text-shadow: 0 2px 8px rgba(0,0,0,.7);
+}
+/* 播放器内部顶栏小时钟与侧栏重复，TV 下隐藏，统一用上面的影视仓时钟 */
+.tv .land-top .clock { display: none !important; }
+/* V4.3.4：顶栏常驻时钟（行内布局，不绝对定位） */
+.tv-clock.inline { position: static; text-align: right; line-height: 1.25; pointer-events: none; }
+/* V4.3.3：电视端隐藏滚动条（不参与遥控器导航，显示反而碍眼）；手机/桌面端不受影响 */
+.tv .tv-scroll::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.tv .tv-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+
+/* ---------- 焦点环（替代 hover，电视无鼠标） ---------- */
+/* V4.4.3 #13：严格对齐 V4.4.1UI 设计稿的焦点环方案——
+   ::after 纯边框 + border-radius:inherit（圆角跟随元素自身），颜色取主题色 var(--accent)。
+   · 不用白色 outline：白底皮肤下白框看不清（用户 #13）；accent 在深/浅皮肤都是高对比色。
+   · 不恢复 V4.4.0 的 box-shadow 外发光 / filter 过渡：那正是「整屏闪放大紫框」的根因。
+   · 只有顶栏 tab 是直角（设计稿 .fm.sq），其余卡片/胶囊/按钮全部圆角跟随。 */
+/* V4.4.4：焦点环定位基准——原 :where([data-focusable]) 在老电视 WebView 不被支持，
+   整条规则被丢弃后，可聚焦元素失去 position:relative，::after 的 inset:0 贴到祖先容器，
+   导致焦点框画成「推荐+卡片外圈」甚至「整个屏幕边缘」。改用直接属性选择器（老 WebView 全支持），
+   与 UI 原型 .fm{position:relative} 写法一致，焦点环严格贴着元素自身。 */
+.tv [data-focusable] { position: relative; }
+.tv [data-focusable]:focus,
+.tv [data-focusable].tv-focus {
+  outline: none;
+  z-index: 3;
+}
+.tv [data-focusable]:focus::after,
+.tv [data-focusable].tv-focus::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 9;
+}
+/* 顶栏 tab（以及显式方角元素）保持直角焦点环，对齐设计稿 .fm.sq */
+.tv .tv-tabs .tab:focus::after,
+.tv .tv-tabs .tab.tv-focus::after { border-radius: 0; }
+/* 影视仓金色评分 / 青色年份角标变量兜底（深浅皮肤共用） */
+.tv { --gold: #ffcf4a; --cyan: #19c2d6; }
+
+/* ---------- 通用 TV 卡片 / 海报 ---------- */
+/* V4.5.2 #5：三页卡片统一竖版（高宽比≈1.3:1），按屏幕占比用相对单位，自动适配 4K/1080 的 CSS 视口。
+   65寸电视实测：卡片宽≈屏宽16.3%、高≈屏高37.7%（物理 23.5×30.5cm）。 */
+.tv {
+  --card-w: 16.3vw;
+  --card-h: 37.7vh;
+}
+.tv-poster {
+  position: relative; border-radius: 12px; overflow: hidden; background: var(--panel2);
+  aspect-ratio: 3 / 4; cursor: pointer; flex: 0 0 auto;
+}
+.tv-poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tv-poster .ph-big {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 30px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #2a2f3a, #1a1d24);
+}
+.tv-poster .tv-pname {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 12px;
+  font-size: 15px; font-weight: 600; line-height: 1.3; color: #fff;
+  background: linear-gradient(180deg, transparent 0%, rgba(0,0,0,.55) 42%, rgba(0,0,0,.9) 100%);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* V4.4.0 #10：影视仓角标——左上青色年份 / 右上金色评分 / 左下类型 */
+.tv-poster .tv-tag {
+  position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 8px;
+  font-size: 12px; font-weight: 700; background: rgba(0,0,0,.62); color: #fff;
+}
+.tv-poster .tv-score {
+  position: absolute; top: 8px; right: 8px; padding: 3px 9px; border-radius: 8px;
+  font-size: 13px; font-weight: 800; background: rgba(0,0,0,.62); color: var(--gold);
+}
+/* 年份角标：左上（有类型时下移一行避免重叠） */
+.tv-poster .tv-year {
+  position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 8px;
+  font-size: 13px; font-weight: 800; background: rgba(0,0,0,.62); color: var(--cyan);
+}
+.tv-poster .tv-tag + .tv-year, .tv-poster .tv-year.has-type { top: 40px; }
+/* 标题渐变见上方 .tv-poster .tv-pname（V4.4.0 已就地增强） */
+
+/* ---------- 首页 TV ---------- */
+/* V4.3.3：分类标签栏从滚动区拎出，做成固定顶栏（与右上角时钟同层）；
+   卡片只在下方 .tv-home-body 内滚动，不会钻到顶栏底下。 */
+/* V4.4.4：首页布局 1:1 对齐 UI 原型——
+   UI 结构：顶栏(.topbar 68px) → 分类栏(.cats 独立 64px 横条, panel2 底 + 下边框, 紧贴顶栏) → 卡片区(homebody padding 10px 40px)。
+   源码原本把分类标签塞在 .tv-main(padding 34px) 里，导致顶栏与推荐栏之间多出 34px 空隙（UI 里没有）。
+   用负 margin 抵消 .tv-main 的 padding，让首页自带 40px 内边距（与顶栏 40px 左对齐），分类栏紧贴顶栏。 */
+.tv-home {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  margin: calc(-1 * var(--tv-safe));
+}
+.tv-home-head {
+  flex: 0 0 64px; height: 64px;
+  padding: 0 40px; box-sizing: border-box;
+  display: flex; align-items: center;
+  background: var(--panel2);
+  border-bottom: 1px solid var(--border);
+}
+/* V4.5.8 #1：撤销 V4.5.7 的首页单独变矮覆盖——首页卡片大小必须与搜索结果页一致，
+   统一回到全局 --card-h(37.7vh)。结果页/历史页本就用全局值，三者重新统一。 */
+.tv-home-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 10px 40px 0; }
+.tv-home-body .tv-row-title { margin: 2px 0 6px; }
+.tv-home-cats {
+  display: flex; gap: 12px; flex-wrap: nowrap;
+}
+.tv-cat {
+  padding: 10px 20px; border-radius: 10px; background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border); cursor: pointer; font-size: 16px; white-space: nowrap;
+}
+.tv-cat.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
+
+/* V4.4.3 #14：标题与卡片间距 14px → 8px（设计稿 .sec h3{margin-bottom:12px} 观感，更紧凑） */
+.tv-row-title { font-size: 20px; font-weight: 700; margin: 2px 0 8px; }
+.tv-corridor {
+  display: flex; gap: 28px; overflow-x: auto; overflow-y: hidden; padding-bottom: 14px;
+  scroll-snap-type: x proximity;
+}
+.tv-corridor .tv-poster { width: 168px; scroll-snap-align: start; }
+/* V4.4.5：首页卡片行高 420px → 320px，与历史页 .tv-history-grid 统一（用户要求三处卡片一致）。 */
+/* V4.5.2 #5：三页卡片统一竖版 1.3:1，固定列宽/行高，一行 5 个 */
+/* V4.5.3 #2：固定列宽左对齐 → minmax(0,1fr) 均分铺满，左右到屏幕边缘空隙一致（影视仓真实效果） */
+.tv-corridor.tv-grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: var(--card-h); gap: 12px 18px; overflow: visible; padding-bottom: 6px; scroll-snap-type: none;
+}
+.tv-corridor.tv-grid .tv-poster { width: 100%; height: var(--card-h); aspect-ratio: auto; scroll-snap-align: unset; border-radius: 14px; }
+/* V4.3.3：选中不再放大，避免相邻卡片被挤出；选中态清晰度靠焦点环保证（见上） */
+.tv-corridor .tv-poster:focus { transform: none; }
+
+/* ---------- 搜索 TV（V4.4.3 #11：三列布局——历史列 / 键盘列 / 联想墙，对齐设计稿） ---------- */
+/* V4.5.5 #3：搜索页顶部导航与输入区之间的缝隙缩小——负 margin-top 抵消 tv-main 的 34px 内边距，
+   高度相应加回，输入框整体上移贴近导航（顶部留约 10px）。 */
+.tv-search {
+  display: flex; gap: 22px; min-height: 0; padding: 0;
+  height: calc(100% + var(--tv-safe) - 10px);
+  margin-top: calc(-1 * var(--tv-safe) + 10px);
+}
+/* 最左列：搜索历史（独立成列，不再压在键盘上方） */
+.tv-histcol {
+  width: 300px; flex: 0 0 300px; display: flex; flex-direction: column; gap: 12px;
+  /* V4.5.4 #20：去掉白色背景块和边框，与整个界面背景一致
+     V4.5.7 #8：去掉顶部 padding，让「搜索历史」标题与中间列输入框顶部平齐 */
+  background: transparent; border: 0; border-radius: 0; padding: 0;
+}
+/* V4.5.7 #8：标题与输入框顶部平齐、字号加大；清空框与输入框同高、框内字加大。 */
+.tv-histbox-head { display: flex; align-items: center; justify-content: space-between; font-size: 22px; font-weight: 700; color: var(--text); line-height: 1.3; min-height: 54px; }
+.tv-histbox-clear { font-size: 19px; color: var(--danger); font-weight: 600; cursor: pointer; padding: 10px 18px; min-height: 54px; border: 1px solid rgba(255, 91, 110, .45); border-radius: 12px; background: var(--panel2); }
+.tv-histwrap { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; }
+.tv-keyboard-wrap { width: 460px; flex: 0 0 460px; display: flex; flex-direction: column; gap: 12px; }
+/* V4.5.7 #7：历史词框尺寸对齐右侧推荐标签墙 .tv-wall-tag（字号17 / padding11×18 / 圆角12），
+   仍保持 flex-wrap 自然排布，词多自动换行、超出上滚，不按每行固定个数。 */
+.tv-histag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 11px 18px; border-radius: 12px;
+  background: var(--panel2); border: 1px solid var(--border); font-size: 17px; cursor: pointer; white-space: nowrap;
+}
+.tv-tag-x { color: var(--muted); font-size: 15px; line-height: 1; }
+.tv-kb-text {
+  min-height: 54px; background: var(--panel2); border: 1px solid var(--border); border-radius: 12px;
+  padding: 10px 16px; font-size: 24px; line-height: 1.3; word-break: break-all;
+}
+.tv-kb-text .caret { display: inline-block; width: 2px; height: 24px; background: var(--accent); vertical-align: middle; animation: tvblink 1s steps(2) infinite; }
+@keyframes tvblink { 0%,50% { opacity: 1; } 50.01%,100% { opacity: 0; } }
+.tv-kb-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.tv-key {
+  height: 50px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border);
+  color: var(--text); font-size: 21px; font-weight: 700; cursor: pointer; display: grid; place-items: center;
+}
+/* V4.5.4 #19：字母/数字键改成正方形。键盘列宽 460、6 列 gap 8 → 每列约 70px；
+   写死 70px 宽高（不用 aspect-ratio，老电视 WebView 兼容差），grid 单元居中。 */
+.tv-kb-grid .tv-key { width: 70px; height: 70px; justify-self: center; font-size: 24px; }
+/* #15：4 个功能键 2×2 大按钮，键盘下方独立成组（影视仓式，完整落屏不被裁） */
+.tv-kb-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.tv-key.fn { font-size: 19px; height: 54px; background: var(--panel); white-space: nowrap; }
+.tv-key.danger { color: var(--danger); }
+.tv-key.primary { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; }
+
+.tv-search-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.tv-chips { display: flex; gap: 10px; flex-wrap: wrap; }
+.tv-chip { padding: 8px 16px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); font-size: 14px; cursor: pointer; }
+.tv-chip.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; }
+/* 影视仓式标签墙——自适应换行铺满，每个词一个圆角胶囊，密度高 */
+.tv-tagwall {
+  flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap;
+  align-content: flex-start; gap: 12px; padding-right: 6px;
+}
+.tv-wall-tag {
+  padding: 11px 18px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--border);
+  font-size: 17px; cursor: pointer; white-space: nowrap;
+}
+
+/* ---------- 搜索结果 TV ---------- */
+/* V4.4.0 #10/#11：影视仓式——左侧源栏「左竖条+文字高亮」选中态（去掉整块渐变底）；
+   右侧固定 5 列 + 3:4 圆角竖版海报。行高固定（不用 aspect-ratio，避免与 grid 固定高度冲突压盖），
+   统计文字单独占一行（grid-template-rows:24px），海报行 408px（≈列宽 ×4/3）。 */
+/* V4.5.2 #2/#3：改两行 grid（统计行 + 源栏/网格内容行）；负 margin 只左右抵消 .tv-main
+   内边距，上下不动——修掉原来四边负 margin 导致底部溢出被裁、「白条盖住源栏+最后源按不到」。 */
+.tv-result {
+  --src-w: 12.5vw; /* V4.5.2 #5：源栏加宽到屏宽12.5%（物理18cm），原来96px偏窄 */
+  display: grid;
+  grid-template-columns: var(--src-w) minmax(0, 1fr);
+  grid-template-rows: 30px minmax(0, 1fr);
+  column-gap: 8px; row-gap: 0;
+  /* V4.5.3 #7：四边负 margin 抵消 .tv-main 的 34px 内边距——上边距变小、底部贴屏幕不留空隙。
+     同步把高度补回 2×safe，保证内部 grid 仍精确撑满、不溢出（避免 V4.5.2 底部白条回潮）。 */
+  height: calc(100% + 2 * var(--tv-safe)); min-height: 0;
+  margin: calc(-1 * var(--tv-safe));
+  padding: 0 8px; box-sizing: border-box;
+}
+.tv-result-srcs { grid-column: 1; grid-row: 2; width: var(--src-w); min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 8px; }
+.tv-result-srcs .src-title { color: var(--muted); font-size: 13px; padding: 2px 4px 6px; text-align: center; }
+/* V4.5.2 #1：源栏名字恢复单行居中、去掉命中数（用户反馈名字被拆成两排且数字多余） */
+.tv-result-src {
+  display: flex; flex-direction: row; align-items: center; justify-content: center;
+  min-height: 49px; /* V4.5.3 #6：源栏单项高度减1/3（73→49px） */
+  padding: 4px 6px; border-radius: 10px;
+  background: var(--panel2); border: 1px solid var(--border);
+  font-size: 14px; cursor: pointer; flex: 0 0 auto; color: var(--text);
+  min-width: 0; text-align: center;
+}
+.tv-result-src .nm {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* V4.4.1：选中态改整块描边高亮，去掉左竖条（用户明确「紫竖条去掉」） */
+.tv-result-src.active { border-color: var(--accent); color: var(--accent); font-weight: 800; background: var(--panel3); }
+.tv-result-src .cnt { display: none; } /* V4.5.2 #1：不显示命中数 */
+/* V4.4.3 #9/#10：结果卡片行高 320→280px（用户仍觉得偏高）；源栏 210→180px，gap 20→14px，
+   grid 铺满整行、列宽均分，配合 --tv-safe 34px 消除左右两侧留白。 */
+/* V4.5.1 #2：结果页间距压到最小（源栏↔卡片 8px 已在上方 .tv-result 设置） */
+/* V4.5.3 #5：固定列宽左对齐导致第5张溢出被右侧盖住 → minmax(0,1fr) 均分 + 横向gap 18→10，卡片不再被裁 */
+.tv-result-grid {
+  grid-column: 2; grid-row: 2;
+  min-width: 0; width: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: var(--card-h);
+  gap: 12px 10px; align-content: start; align-items: start; justify-content: stretch;
+}
+/* V4.5.2 #2：统计条跨两列、左对齐，与左侧源栏同一左起点 */
+.tv-result-summary { grid-column: 1 / -1; grid-row: 1; color: var(--muted); font-size: 15px; text-align: left; align-self: center; }
+/* 3:4 竖版：填满行高，圆角跟随 */
+.tv-result-grid .tv-poster { width: 100%; height: var(--card-h); aspect-ratio: auto; flex: 0 0 auto; border-radius: 14px; }
+.tv-empty { grid-column: 1 / -1; color: var(--muted); font-size: 18px; padding: 40px; text-align: center; }
+
+/* ---------- 详情 TV（V4.4.1：上排播放小窗+信息/胶囊，下排线路+选集） ---------- */
+/* V4.5.2 #11/#10：详情页上下留白缩小（负 margin 抵消 tv-main 的 34px 上下内边距），
+   整页不再滚动（overflow:hidden），改由上固定区 + 下独立滚动的选集区组成。 */
+.tv-detail {
+  display: flex; flex-direction: column; gap: 14px; min-height: 0;
+  overflow: hidden; padding-right: 8px;
+  /* V4.5.5 #5：修正 V4.5.4 的无效写法。旧版 height:100%（相对 tv-main 减掉上下各 34px 的内容区）
+     配上 margin-top:-16px 把整块上移、高度却没补回，底部反而多空出约 16px；当时用负 margin-bottom
+     想「让页面更高」——但负 margin-bottom 对单个固定高度元素不改变其自身位置/高度，等于没改，用户才会说
+     「为什么没给我改」。现在直接把 height 加大到覆盖 tv-main 底部安全区、只留 8px 缝，底部空隙缩到最小，
+     多出的高度给选集滚动区显示更多集数（不动行高 58px / gap 9px）。 */
+  height: calc(100% + var(--tv-safe) + 8px);
+  margin-top: calc(-1 * var(--tv-safe) + 18px); margin-bottom: 0;
+}
+/* 上固定区：小窗 + 详情 + 线路 + 分段，不随选集滚动
+   V4.5.5 #8：小窗底部到线路标签之间加一点空隙（margin-top 写死，不动 .tv-detail 的 gap 以免影响别处）；
+   V4.5.5 #9：线路行与分段行之间间距调小（gap 14→8）。 */
+.dt-fixed { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+/* 下独立滚动区：只有选集网格滚动，上面全部固定 */
+.dt-ep-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* V4.5.3 #11：无分段标签行时，选集区补 16px 上间距，集数不再贴着小窗/线路行 */
+.dt-ep-scroll.no-segs { padding-top: 16px; }
+/* V4.4.5 #6：小窗与右侧详情间距改用 margin-right（老 WebView 对 flex gap 支持不稳，
+   用 margin 写死更可靠）；#5 小窗由圆角改直角。 */
+.dt-top { display: flex; gap: 0; flex: 0 0 auto; align-items: flex-start; }
+.dt-bottom { display: flex; flex-direction: column; gap: 6px; flex: 0 0 auto; border-top: 1px solid var(--border); padding-top: 16px; }
+/* V4.4.3 #1：小窗放大 400×250 → 520×325（仍锁 16:10）。
+   继续写死宽高、不用 aspect-ratio —— 老电视 WebView 不支持该属性，高度会塌缩、被竖版封面撑成竖窗。
+   写死 height 后任何 WebView 都稳定横版；同时满足用户「窗口稍大一点」的诉求。 */
+.tv-detail-player {
+  width: 520px; height: 325px; flex: 0 0 520px; align-self: flex-start;
+  margin-right: 48px; /* V4.4.5 #6：间距写死在 margin，绕开老 WebView 的 flex gap 兼容问题 */
+  border-radius: 0; overflow: hidden; position: relative; background: #0b1220; cursor: pointer; /* V4.4.5 #5：直角 */
+  border: 1px solid var(--border);
+}
+.tv-detail-player > img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 1; } /* V4.5.0 #12：去灰蒙，封面/画面清晰 */
+/* V4.4.1 D1：小窗内嵌真实播放的 <video>，默认透明，起播成功后盖住封面图 */
+.tv-detail-player > .tv-detail-mini-video {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  display: block; opacity: 0; transition: opacity .3s var(--ease); pointer-events: none;
+}
+.tv-detail-player > .tv-detail-mini-video.on { opacity: 1; }
+/* V4.5.1 #7：小窗加载态——纯黑遮罩盖住封面，中央转圈 +「正在加载中」 */
+.tv-detail-player .mini-loading {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px;
+  background: #000; color: #e6e6e6; font-size: 18px; font-weight: 600;
+}
+.tv-detail-player .mini-loading .vp-spinner { width: 34px; height: 34px; }
+.tv-detail-player .dshade { position: absolute; inset: 0; background: none; } /* V4.5.0 #12：去掉灰蒙遮罩 */
+/* V4.4.2 #12：小窗去掉中央播放按钮（用户要求：小窗直接预览、不要播放图标） */
+.tv-detail-player .dplay { display: none !important; }
+/* V4.5.4 #21：大屏暂停后返回详情，小窗显示中央暂停符号（深色半透明圆底，避免压不住画面） */
+.tv-detail-player .mini-pause {
+  position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none;
+  background: rgba(0, 0, 0, .28);
+}
+.tv-detail-player .mini-pause svg { color: #fff; filter: drop-shadow(0 2px 10px rgba(0,0,0,.8)); }
+/* V4.4.5 #8：dlabel「XX·立即播放」文字已移除，播放画面本身高亮 */
+/* V4.5.2 #9：右侧详情区改 flex 列，胶囊沉底与小窗底部齐平 */
+.tv-detail-body { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 325px; }
+.tv-detail-title { font-size: 36px; font-weight: 900; margin: 0 0 10px; }
+.tv-detail-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 16px; line-height: 1.9; margin-bottom: 12px; }
+.tv-detail-meta b { color: var(--text); font-weight: 600; }
+/* 彩色胶囊按钮：严格按 V4.4.3 UI 三色（播放青 / 收藏蓝紫 / 简介橙黄） */
+.tv-pillrow { display: flex; gap: 12px; flex-wrap: wrap; margin-top: auto; } /* V4.5.2 #9：沉底与小窗底部齐平 */
+.tv-pill {
+  display: flex; align-items: center; gap: 8px; padding: 10px 22px; border-radius: 999px;
+  color: #fff; font-size: 17px; font-weight: 800; cursor: pointer; border: 0;
+}
+.tv-pill.p-play { background: linear-gradient(135deg, #19c2d6, #1a86e0); }
+.tv-pill.p-fav { background: linear-gradient(135deg, #3d8bff, #6c5cff); }
+.tv-pill.p-desc { background: linear-gradient(135deg, #f2a72b, #e8761b); }
+.tv-pill svg { width: 20px; height: 20px; }
+/* V4.4.5 #7：简介去掉圆角背景框/边框，纯文字左对齐，与上方片名、年份风格一致（不再割裂） */
+.tv-detail-desc { background: none; border: none; border-radius: 0; padding: 0; font-size: 15px; line-height: 1.7; color: var(--muted); max-width: 820px; margin: 8px 0 16px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tv-detail-desc.empty { color: var(--muted); }
+/* 线路/选集：严格按 V4.4.3 UI 的 line-row / ep-row 左标签结构 */
+.dt-bottom { gap: 16px; padding-top: 18px; }
+.dt-row { display: flex; gap: 18px; align-items: flex-start; }
+.tv-ep-row.dt-row { align-items: stretch; }
+.rowlabel { width: 64px; flex: 0 0 64px; font-size: 18px; font-weight: 800; color: var(--muted); padding-top: 6px; }
+.line-tabs { display: flex; gap: 12px; flex-wrap: wrap; }
+/* V4.5.1 #5：线路去背景色，选中改用主题色描边（不用实心渐变底） */
+.tv-line-pill { padding: 10px 22px; border-radius: 11px; background: transparent; border: 2px solid var(--border); font-size: 16px; cursor: pointer; }
+.tv-line-pill.active { background: transparent; border-color: var(--accent); border-width: 3px; color: var(--accent); font-weight: 800; }
+.ep-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* 选集网格：15 列 / 行高 58px / gap 9px（对齐 UI .epgrid） */
+.tv-ep-grid { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); grid-auto-rows: 58px; gap: 9px; }
+.tv-ep {
+  padding: 10px 0; border-radius: 9px; background: var(--panel2); border: 1px solid var(--border);
+  text-align: center; font-size: 16px; cursor: pointer;
+}
+.tv-ep.active { background: var(--panel3); border-color: var(--accent); color: var(--accent); font-weight: 800; }
+
+/* ===== V4.5.0 详情页影视仓化 ===== */
+/* 影视仓详情信息：来源/演员/导演/播放地址/简介 */
+/* V4.5.2 #9：信息区 flex:1 撑开片名与胶囊之间的空间，字号放大更易读 */
+/* V4.5.5 #10：信息区改为逐行紧排（顶部对齐），空白统一留在简介下方；
+   行距/字号收紧，让五行信息 + 三行简介都放进标题与胶囊之间。 */
+.vinfo { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; margin: 2px 0; max-width: 1100px; }
+/* V4.5.10 #7：其余四行（来源/演员/导演/播放地址）回退 V4.5.7 写法——baseline 对齐、标签自适应宽度。
+   V4.5.8 #15 曾把标签固定成 96px、align-items 改 flex-start，用户反馈信息排版不对，故回退。 */
+.vinfo-line { display: flex; align-items: baseline; font-size: 18px; line-height: 1.5; color: var(--text); min-width: 0; }
+.vinfo-line .vk { flex: 0 0 auto; color: var(--muted); }
+.vinfo-line .vv { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vinfo-line .vv-ellipsis { display: block; flex: 1; } /* 播放地址过长省略号 */
+/* V4.5.10 #8：简介整段顶格——标签与正文放在同一个内联流里，第一行紧跟「内容简介：」，
+   第二/三行自然换行后顶格到容器最左边缘（与「内容简介」左对齐）。
+   三行截断用 max-height + overflow：原 -webkit-line-clamp 要求 display:-webkit-box 会拆散内联流，故弃用。 */
+.vinfo-desc-inline { font-size: 18px; line-height: 27px; color: var(--text); max-height: 81px; overflow: hidden; }
+.vinfo-desc-inline .vk { color: var(--muted); }
+/* 选集分段区间 1-40 / 41-80 */
+/* V4.5.3 #10：分段标签与小窗/线路行之间加 16px 上间距，不再贴着小窗 */
+/* V4.5.5 #9：线路/分集标签与集数之间间距调小（上 16→10，下 12→6） */
+.tv-ep-segs { display: flex; gap: 10px; margin-top: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+/* V4.5.1 #5：分段（1-40 / 41-…）去背景色，选中改用主题色描边 */
+.tv-ep-seg { padding: 7px 18px; border-radius: 8px; background: transparent; border: 2px solid var(--border); font-size: 15px; cursor: pointer; color: var(--muted); }
+.tv-ep-seg.active { background: transparent; border-color: var(--accent); border-width: 3px; color: var(--accent); font-weight: 800; }
+/* V4.5.0 #2/#13：去行首文字标签后，线路/选集框内文字垂直居中；每行 6 个（长的 4 个） */
+.tv-line-pill, .tv-ep { display: flex; align-items: center; justify-content: center; line-height: 1.2; }
+.tv-ep-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } /* 默认每行 6 个 */
+.tv-ep-grid.long { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* 名称长的每行 4 个 */
+
+/* ---------- 设置 TV ---------- */
+.tv-settings { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.tv-set-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.tv-set-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 22px; border-radius: 16px;
+  background: var(--panel2); border: 1px solid var(--border); cursor: pointer; min-height: 110px;
+}
+.tv-set-card .ic { color: var(--accent); }
+.tv-set-card .t { font-size: 18px; font-weight: 600; }
+.tv-set-card .v { font-size: 14px; color: var(--muted); }
+.tv-set-card.danger .t { color: var(--danger); }
+.tv-set-group-title { font-size: 16px; color: var(--muted); margin: 18px 0 10px; }
+
+/* V4.3.5：TV 源管理列表行 */
+.tv-src-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 4px; border-bottom: 1px solid var(--border); }
+.tv-src-row .tv-src-meta { min-width: 0; }
+.tv-src-row .tv-src-meta .t { font-size: 17px; font-weight: 600; }
+.tv-src-row .tv-src-meta .v { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 460px; }
+
+/* ---------- 历史 TV（V4.4.1：删除记录/一键清空靠右，卡片默认无×，删除模式红框确认即删） ---------- */
+.tv-history-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.tv-history-tabs { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.tv-history-tabs .tv-cat { font-size: 16px; }
+.tv-hist-tip { color: var(--muted); font-size: 15px; margin-left: 10px; }
+.tv-history-actions { display: flex; gap: 10px; margin-left: auto; }
+.tv-hist-clear {
+  padding: 10px 22px; border-radius: 10px; background: var(--panel2);
+  border: 1px solid var(--border); font-size: 16px; cursor: pointer; white-space: nowrap;
+}
+.tv-hist-clear.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.tv-hist-clear.primary { color: #fff; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; }
+.tv-action-btn.danger { color: var(--danger); }
+/* 历史/收藏：统一小竖版卡片，一行 5 个（沿用通用 .tv-poster） */
+/* V4.4.2 #4：历史/收藏卡片行高 400→320px，与首页/结果页统一。 */
+/* V4.5.3 #3：固定列宽左对齐 → minmax(0,1fr) 均分铺满，左右空隙一致 */
+.tv-history-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: var(--card-h); gap: 16px 20px; align-content: start; }
+.tv-hist-cell { position: relative; min-width: 0; height: 100%; }
+.tv-history-grid .tv-poster { width: 100%; height: var(--card-h); aspect-ratio: auto; }
+/* V4.4.3：删除模式卡片外圈不再加红框/红晕（用户要求），仅靠顶部提示 + 焦点白框标识可删对象 */
+.tv-history-grid.deleting .tv-poster { border-color: transparent; box-shadow: none; }
+
+/* ---------- 直播 TV ---------- */
+.tv-live-list { display: flex; flex-direction: column; gap: 10px; }
+.tv-live-src { display: flex; align-items: center; gap: 14px; padding: 18px 20px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--border); font-size: 18px; cursor: pointer; }
+.tv-live-src .sm { color: var(--muted); font-size: 13px; }
+.tv-live-body { display: flex; gap: 24px; height: 100%; min-height: 0; }
+.tv-live-cats { width: 150px; flex: 0 0 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.tv-live-cats .tv-cat { text-align: center; }
+.tv-live-chs { flex: 1; min-width: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; align-content: start; }
+.tv-live-ch { padding: 16px 18px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border); font-size: 16px; cursor: pointer; }
+.tv-live-ch.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; }
+
+/* ===== V4.5.7 #20：影视仓式全屏直播 —— 全屏画面 + 左侧主题色半透明浮窗 ===== */
+/* 全屏舞台：fixed 盖住整个视口（含外壳顶栏），z-index 高于 topnav */
+.tv-live-stage { position: fixed; inset: 0; z-index: 500; background: #000; overflow: hidden; }
+.tv-live-fullvideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* V4.5.8 #3：直播全屏加载遮罩——纯黑底 + 转圈，盖住原生播放占位三角；出帧后移除。
+   z-index 高于 video / 频道名 / 当前频道框，低于左侧浮窗面板（面板 z-index 10）。 */
+.tv-live-stage-loading {
+  position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px; background: #000; pointer-events: none;
+}
+.tv-live-stage-loading .vp-spinner {
+  width: 64px; height: 64px; border-width: 6px;
+  border-color: rgba(255,255,255,.22); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin 1s linear infinite; /* spin 动画在全局 styles.css 已定义 */
+}
+/* 隐藏原生 video 的播放占位三角（部分 WebView 会在未播放时露出中央大三角） */
+.tv-live-stage .tv-live-fullvideo::-webkit-media-controls,
+.tv-live-stage .tv-live-fullvideo::-webkit-media-controls-enclosure { display: none !important; }
+.tv-live-stage-name { position: absolute; top: 22px; left: 30px; font-size: 22px; font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.85); pointer-events: none; }
+/* V4.5.10 #7：删除 tv-live-stage-current（当前频道文字框），顶部 tv-live-stage-name 已足够 */
+.tv-live-stage-help { position: absolute; bottom: 20px; right: 30px; font-size: 14px; color: rgba(255,255,255,.6); text-shadow: 0 1px 6px #000; pointer-events: none; }
+/* V4.5.10 #1/#5：影视仓式左侧浮窗——紧凑深蓝半透明、无毛玻璃大圆角、宽度约 40vw。
+   分类在左（窄）、频道在右（窄），两列等宽近似，遥控器左右/上下逐项移动。 */
+.tv-live-panel { position: absolute; top: 0; bottom: 0; left: 0; width: 40vw; z-index: 10; background: rgba(12, 20, 40, .86); border-right: 2px solid var(--accent); box-shadow: 8px 0 40px rgba(0,0,0,.5); }
+.tv-live-panel-inner { display: flex; height: 100%; gap: 12px; padding: 40px 18px 24px; box-sizing: border-box; }
+.tv-live-panel .tv-live-cats { width: 34%; flex: 0 0 34%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+/* V4.5.10 #2：频道列不再 flex:1 铺满，改为固定 46% 宽度，与分类列接近，影视仓窄栏观感 */
+.tv-live-panel .tv-live-chs { width: 46%; flex: 0 0 46%; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; align-content: start; }
+.tv-live-panel .tv-live-ch { font-size: 17px; flex: 0 0 auto; display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); color: #dfe7f5; }
+/* V4.5.10 #3：影视仓式数字序号 */
+.tv-live-ch-no { flex: 0 0 auto; min-width: 26px; font-size: 15px; font-weight: 700; color: rgba(255,255,255,.5); font-variant-numeric: tabular-nums; }
+.tv-live-ch-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* V4.5.10 #4：当前播放频道——影视仓亮蓝实心圆角胶囊 */
+.tv-live-panel .tv-live-ch.on { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+.tv-live-panel .tv-live-ch.on .tv-live-ch-no { color: rgba(255,255,255,.85); }
+/* V4.5.10 #4：分类选中态同样用亮蓝实心胶囊 */
+.tv-live-panel .tv-live-cats .tv-cat.active { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border-color: transparent; }
+
+/* ---------- 扫码推送 TV ---------- */
+.tv-push { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 22px; text-align: center; }
+.tv-push h2 { font-size: 26px; margin: 0; }
+.tv-push .qr { width: 280px; height: 280px; background: #fff; border-radius: 16px; padding: 14px; box-sizing: border-box; }
+.tv-push .qr img { width: 100%; height: 100%; display: block; }
+.tv-push .hint { color: var(--muted); font-size: 15px; max-width: 520px; line-height: 1.6; }
+.tv-push .status { font-size: 16px; color: var(--ok); }
+/* V4.3.3：未就绪状态图标 + 替代操作清单，排版更规整 */
+.tv-push-icon { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.tv-push-tips { color: var(--muted); font-size: 15px; line-height: 1.8; max-width: 540px; text-align: left; margin: 4px 0 0; padding-left: 20px; }
+
+/* ---------- TV 浮层（焦点陷阱）V4.4.0 #14：五类弹窗统一样式，向影视仓靠拢 ---------- */
+.tv-overlay {
+  position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.68);
+  display: flex; align-items: center; justify-content: center; padding: var(--tv-safe);
+  backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px);
+}
+.tv-sheet {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 20px;
+  width: min(780px, 92vw); max-height: 84vh; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 30px 90px rgba(0,0,0,.6);
+}
+.tv-sheet > h3, .tv-sheet h3 { font-size: 26px; margin: 0 0 18px; }
+.tv-sheet p { font-size: 17px; line-height: 1.8; color: var(--muted); }
+.tv-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 22px 28px; border-bottom: 1px solid var(--border); }
+.tv-sheet-head h3 { margin: 0; font-size: 24px; }
+.tv-sheet-body { padding: 24px 28px; overflow-y: auto; max-height: 52vh; }
+/* V4.4.3 #3：简介正文聚焦时给出清晰焦点环，且确保长文可滚动不被裁 */
+.tv-sheet-body:focus { outline: none; }
+.tv-sheet-body .tv-detail-desc { display: block !important; -webkit-line-clamp: unset !important; max-height: none !important; }
+/* TV 确认弹窗按钮行：统一胶囊质感（复用 .tv-action-btn 并强化） */
+.tv .tv-sheet .tv-action-btn { border-radius: 12px; font-weight: 700; }
+/* V4.4.2 #5：TV toast 强制高对比——白字 + 深底 + 绿勾。
+   .toast-wrap.tv-toast 由 ToastProvider 在 TV 环境打上，选择器稳定命中（旧版 .tv ~ .toast-wrap 常不命中导致
+   回落手机样式 = 黑底黑字看不清）。!important 保证覆盖手机端 .toast 定义。 */
+.toast-wrap.tv-toast .toast {
+  background: #141a26 !important; border: 1px solid #3a4356 !important; color: #fff !important;
+  padding: 16px 30px; border-radius: 12px; font-size: 19px; font-weight: 700;
+  box-shadow: 0 12px 40px rgba(0,0,0,.6) !important;
+}
+.toast-wrap.tv-toast .toast-ok::before { content: "✓ "; color: #3ad17a; font-weight: 800; margin-right: 8px; }
+.toast-wrap.tv-toast .toast-err::before { content: "! "; color: #ff6b6b; font-weight: 800; margin-right: 8px; }
+
+/* TV 下播放器：隐藏画中画（小屏概念）/ 锁屏按钮——清单 §3.12。由 .tv 作用域约束，不影响手机。 */
+.tv .bb[title="画中画"], .tv .lp-pip, .tv button[title="画中画"] { display: none !important; }
+
+/* V4.4.1：电视端「加载中」文字太白看不清 —— 加深色药丸底 + 黑描边，对齐 UI 定稿。仅 TV 作用域。 */
+.tv .vp-loading-text, .tv .vp-buf-text, .tv .vp-seek-loader-text {
+  display: inline-block; padding: 6px 18px; border-radius: 12px;
+  background: rgba(0,0,0,.62); color: #fff; font-size: 18px; font-weight: 700; letter-spacing: 2px;
+  text-shadow: 0 2px 12px rgba(0,0,0,.95), 0 0 3px rgba(0,0,0,.9);
+}
+
+/* V4.4.2 #13/#16：加载/返回详情时去掉海报占位图与主播放按钮背景，纯黑底 + 居中转圈。仅 TV 作用域。 */
+.tv .player-card .poster, .tv .player-card .info-poster { display: none !important; }
+.tv .player-card .screen, .tv .player-card, .tv .player-root { background: #000 !important; }
+/* 加载态那个 disabled 的 ctrl main 主按钮：去掉播放三角图标与圆形背景，只留转圈 */
+.tv .vp-center-load .ctrl.main, .tv .vp-center-load .big-btn {
+  background: transparent !important; box-shadow: none !important; border: 0 !important;
+}
+.tv .vp-center-load .ctrl.main > svg, .tv .vp-center-load .big-btn > svg { display: none !important; }
+.tv .vp-center-load .vp-spinner { width: 54px !important; height: 54px !important; border-width: 4px !important; }
+
+/* ===== V4.4.2 #14：电视端播放控制栏皮肤（10 英尺大屏尺寸，按钮/字体/进度条整体放大） ===== */
+.tv .player-root.landscape .land-center button {
+  width: 68px !important; height: 68px !important; min-width: 68px !important; min-height: 68px !important;
+  max-width: 68px !important; max-height: 68px !important;
+}
+.tv .player-root.landscape .land-center button.main {
+  width: 88px !important; height: 88px !important; min-width: 88px !important; min-height: 88px !important;
+  max-width: 88px !important; max-height: 88px !important;
+}
+.tv .player-root.landscape .land-center button svg { width: 36px !important; height: 36px !important; }
+.tv .player-root.landscape .land-center button.main svg { width: 46px !important; height: 46px !important; }
+.tv .player-root.landscape .land-side-left .side-btn,
+.tv .player-root.landscape .land-side-right .side-btn {
+  width: 64px !important; height: 64px !important; border-radius: 14px !important;
+}
+.tv .player-root.landscape .land-side-left .side-btn svg,
+.tv .player-root.landscape .land-side-right .side-btn svg { width: 30px !important; height: 30px !important; }
+.tv .player-root.landscape .land-bottom .land-progress .t { font-size: 20px !important; min-width: 60px !important; }
+.tv .player-root.landscape .land-bottom .land-progress .bar { height: 8px !important; }
+.tv .player-root.landscape .land-bottom .land-progress .bar .knob { width: 20px; height: 20px; }
+.tv .player-root.landscape .land-top .ttl, .tv .player-root.landscape .land-top .name { font-size: 22px !important; }
+.tv .player-root.landscape .land-bottom button,
+.tv .player-root.landscape .land-bottom .tool-btn { min-width: 56px; min-height: 56px; font-size: 15px; }
+
+/* ===== V4.4.3 #5：加载态彻底纯黑——大播放三角/占位图全部隐藏，只留转圈 ===== */
+.tv .player-root .poster,
+.tv .player-root .info-poster,
+.tv .player-root .vp-bigplay,
+.tv .player-root .tv-detail-player .dplay { display: none !important; }
+.tv .player-root .screen,
+.tv .player-root .player-card,
+.tv .player-root,
+.tv .player-root .vp-center-load { background: #000 !important; }
+/* 加载态主按钮：去圆形渐变背景/描边/播放图标，只留白色转圈 */
+.tv .player-root .vp-center-load .ctrl.main,
+.tv .player-root .vp-center-load .big-btn,
+.tv .player-root .vp-center-load button {
+  background: transparent !important; box-shadow: none !important;
+  border: 0 !important; backdrop-filter: none !important;
+}
+.tv .player-root .vp-center-load svg { display: none !important; }
+.tv .player-root .vp-center-load .vp-spinner {
+  width: 64px !important; height: 64px !important; border-width: 6px !important;
+  border-color: rgba(255,255,255,.25) !important; border-top-color: var(--accent) !important;
+}
+
+/* ===== V4.4.3 #7：TV 暂停海报态——控制栏/时间/进度条全收起，只留中央大暂停图标 ===== */
+.tv .player-root.tv-paused .land-top,
+.tv .player-root.tv-paused .land-side-left,
+.tv .player-root.tv-paused .land-side-right,
+.tv .player-root.tv-paused .land-bottom,
+.tv .player-root.tv-paused .land-center > .ctrl { display: none !important; }
+.tv .player-root.tv-paused .overlay .p-top,
+.tv .player-root.tv-paused .overlay .p-clock,
+.tv .player-root.tv-paused .overlay .p-ctrl { display: none !important; }
+.tv .player-root .tv-pause-big {
+  width: 132px; height: 132px; border-radius: 50%;
+  background: rgba(0,0,0,.42); border: 3px solid rgba(255,255,255,.55);
+  color: #fff; display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 12px 48px rgba(0,0,0,.6); backdrop-filter: blur(6px);
+}
+.tv .player-root .tv-pause-big svg { width: 72px !important; height: 72px !important; }
+
+/* ===== V4.4.3 #6：电视版控制栏皮肤——胶囊文字按钮 + 粗进度条（对齐设计稿 .pbtn 观感） ===== */
+.tv .player-root.landscape .land-tools .bb {
+  border-radius: 14px !important; background: rgba(28,40,66,.72) !important;
+  border: 1px solid rgba(255,255,255,.16) !important; padding: 10px 8px !important;
+  min-width: 78px !important; min-height: 64px !important; font-size: 16px !important;
+  backdrop-filter: blur(6px);
+}
+.tv .player-root.landscape .land-tools .bb svg { width: 26px !important; height: 26px !important; }
+.tv .player-root.landscape .land-center > .ctrl {
+  border-radius: 18px !important; background: rgba(28,40,66,.72) !important;
+  border: 1px solid rgba(255,255,255,.16) !important; backdrop-filter: blur(6px);
+}
+.tv .player-root.landscape .land-center > .ctrl.main {
+  background: linear-gradient(135deg, var(--accent), var(--accent2)) !important; border-color: transparent !important;
+}
+
+/* ============================================================
+   V4.4.6：TV 专属播放页 —— 1:1 对齐 V4.4.3UI.html 的 .player / .loading
+   ============================================================ */
+
+/* 加载态：TV 大窗盖成纯黑 #000（对齐 UI .loading），不透出任何底图 */
+.tv .player-root .screen.tv-screen { background: #000 !important; }
+.tv .player-root .screen.tv-screen .vp-loading {
+  background: #000 !important; opacity: 1 !important; z-index: 30 !important;
+}
+.tv .player-root .screen.tv-screen .vp-resolving {
+  background: #000 !important; z-index: 31 !important;
+}
+/* 加载期间隐藏视频元素，避免透出首帧；播放后由 onPlaying 态自然显示 */
+.tv .player-root .screen.tv-screen .vp-center-load,
+.tv .player-root .screen.tv-screen .vp-loading-text { color: #fff !important; }
+
+/* .player：全屏黑底舞台，视频在其下透出 */
+.tvp-stage {
+  position: absolute; inset: 0; z-index: 20; overflow: hidden; cursor: default;
+  pointer-events: none; /* 只让按钮/进度条可点，画面点击交给底层 video */
+}
+.tv .player-root.landscape .tvp-stage { pointer-events: none; }
+.tvp-stage button, .tvp-stage .tvp-track { pointer-events: auto; }
+
+/* V4.5.4 #10/#11：TV 播放页居中「加载中」——黑底小转圈（解析/切集/缓冲/快进共用）。
+   放在控制层下方（z-index 6），控制层收起时仍可见；黑底 masking 兜住「音频先到、画面未出」的窗口期。 */
+.tvp-loading {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6;
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+  padding: 30px 44px; border-radius: 20px; background: rgba(0, 0, 0, .62); pointer-events: none;
+}
+.tvp-loading .vp-spinner {
+  width: 56px; height: 56px; border-width: 5px;
+  border-color: rgba(255,255,255,.22); border-top-color: var(--accent);
+}
+.tvp-loading-text { color: #fff; font-size: 20px; font-weight: 700; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+/* V4.5.7 #3：快进/快退/缓冲时保留画面——去掉半透明黑底遮罩，只留一个轻量「加载中」提示浮在画面上。
+   resolving（解析/切集首帧未出）仍用上面的黑底转圈；此变体仅在 buffering/seekLoading 时挂。 */
+.tvp-loading.tvp-loading-overlay { background: transparent !important; padding: 12px 20px; gap: 8px; }
+.tvp-loading.tvp-loading-overlay .vp-spinner { width: 34px; height: 34px; border-width: 3px; }
+.tvp-loading.tvp-loading-overlay .tvp-loading-text { font-size: 16px; }
+
+/* V4.5.4 #11：TV 播放页内无条件隐藏中央「播放三角」占位图标（只藏 play，保留 pause 海报）。
+   现有 V4.5.3 #8 规则只覆盖 .land-center，方案C 借 video 时走 .tvp-stage 根本不含该类 → 大三角透出。 */
+.tv .player-root .tvp-stage svg[data-icon="play"],
+.tv .player-root .tvp-stage .big-btn svg[data-icon="play"],
+.tv .player-root .tvp-stage .ctrl.main svg[data-icon="play"] { display: none !important; }
+
+/* .p-top：左上片名 + 副标题 */
+.tvp-top {
+  position: absolute; left: 46px; top: 32px; z-index: 4; color: #fff;
+  text-shadow: 0 2px 8px rgba(0,0,0,.6);
+  transition: opacity .18s;
+}
+.tvp-t1 { font-size: 29px; font-weight: 800; }
+.tvp-t2 { font-size: 17px; opacity: .85; margin-top: 4px; }
+
+/* 右上时钟由 TVShell 的 .tv-player-clock 独立置顶（对齐 UI .p-clock 时间+网速），此处不重复 */
+
+/* .p-ctrl：底部控制层 */
+.tvp-ctrl { position: absolute; left: 0; right: 0; bottom: 30px; z-index: 5; padding: 0 44px; transition: opacity .18s; }
+/* .p-btns：文字按钮条 */
+/* V4.5.2 #13：功能键不换行、等宽均分铺满整行，左右端点与进度条对齐 */
+.tvp-btns { display: flex; gap: 10px; flex-wrap: nowrap; margin-bottom: 18px; }
+.tvp-btn {
+  flex: 1 1 0; min-width: 0; padding: 10px 8px; border-radius: 10px; background: rgba(28,40,66,.72);
+  border: 1px solid rgba(255,255,255,.14); color: #fff; font-size: 16px;
+  cursor: pointer; backdrop-filter: blur(6px); font-family: inherit;
+  text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tvp-btn.act { background: linear-gradient(135deg,#2f9be0,#3d8bff); border-color: transparent; font-weight: 800; }
+.tvp-btn.on { border-color: rgba(15,185,166,.8); color: #7cffe6; }
+.tvp-btn.disabled { opacity: .4; pointer-events: none; }
+
+/* .pbar：进度条 */
+/* V4.5.2 #12：两端时间固定不缩、加大与轨道间距，避免左侧时间被进度条圆点阴影压住 */
+.tvp-pbar { display: flex; align-items: center; gap: 20px; color: #fff; font-size: 16px; font-variant-numeric: tabular-nums; }
+.tvp-pbar > span { flex: 0 0 auto; min-width: 52px; }
+.tvp-track { flex: 1; height: 7px; border-radius: 99px; background: rgba(255,255,255,.28); position: relative; cursor: pointer; }
+.tvp-track .tvp-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 5%; border-radius: 99px; background: linear-gradient(90deg,#3d8bff,#6c5cff); }
+.tvp-track .tvp-dot { position: absolute; left: 5%; top: 50%; transform: translate(-50%,-50%); width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(61,139,255,.5); }
+
+/* .play-help：遥控提示 */
+.tvp-help {
+  position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 7;
+  color: rgba(255,255,255,.75); font-size: 15px; background: rgba(0,0,0,.42);
+  padding: 8px 18px; border-radius: 99px; white-space: nowrap; transition: opacity .18s;
+}
+
+/* 控制层收起：↑ / 3 秒无操作 / OK 暂停 → 隐藏顶部+控制层+提示 */
+.tvp-stage:not(.controls) .tvp-top,
+.tvp-stage:not(.controls) .tvp-ctrl,
+.tvp-stage:not(.controls) .tvp-help { opacity: 0 !important; pointer-events: none !important; }
+.tvp-stage.paused .tvp-top,
+.tvp-stage.paused .tvp-ctrl,
+.tvp-stage.paused .tvp-help,
+.tvp-stage.paused .tvp-seek { opacity: 0 !important; pointer-events: none !important; }
+
+/* .seek-hint：快进/快退提示 */
+.tvp-seek {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%); z-index: 8;
+  background: rgba(0,0,0,.62); border: 2px solid rgba(255,255,255,.28); border-radius: 20px;
+  color: #fff; padding: 22px 40px; text-align: center; backdrop-filter: blur(8px);
+  transition: opacity .12s;
+}
+.tvp-seek-big { font-size: 52px; font-weight: 900; display: flex; align-items: center; gap: 12px; justify-content: center; }
+.tvp-seek-arrow { font-size: 44px; }
+.tvp-seek-sub { font-size: 17px; opacity: .85; margin-top: 8px; }
+
+/* .pause-overlay：OK 暂停态——中央大暂停环 + 提示 */
+.tvp-pause {
+  position: absolute; inset: 0; z-index: 9; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 22px;
+}
+.tvp-pause-ring {
+  width: 132px; height: 132px; border-radius: 50%; background: rgba(0,0,0,.42);
+  border: 3px solid rgba(255,255,255,.55); display: grid; place-items: center;
+  backdrop-filter: blur(6px); box-shadow: 0 12px 48px rgba(0,0,0,.6);
+}
+.tvp-pause-ring svg { width: 72px !important; height: 72px !important; color: #fff !important; }
+.tvp-pause-tip { color: rgba(255,255,255,.85); font-size: 16px; text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+
+/* V4.5.0 #20：首页双击返回退出提示（屏幕中间偏下） */
+.tv-exit-hint {
+  /* V4.5.1：贴屏幕最底部（原 22% 在中间偏下，观感不对） */
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+  z-index: 9999; padding: 16px 40px; border-radius: 999px;
+  background: rgba(0,0,0,.82); color: #fff; font-size: 24px; font-weight: 700;
+  box-shadow: 0 8px 32px rgba(0,0,0,.5); pointer-events: none;
+}
+
+/* ===== V4.5.0 #3/#7：TV 加载态彻底纯黑——隐藏首帧透出 + 任何播放三角图标 ===== */
+/* V4.5.7 #4/#5：移除旧的「加载期 video 透明」规则。它用 !important 把 video 整个藏掉，
+   连已解码的首帧和借用小窗 video 的内联 opacity:1 都盖过 → 声音已出画面仍黑屏 + 转圈占位。
+   播放三角已由下方无条件 svg[data-icon="play"] 规则根治，无需再藏 video；让 video 始终可见，
+   首帧一到立即显示，加载圈只是叠加提示。 */
+/* V4.5.8 #8/#9/#14：恢复「加载期 video 透明 + 纯黑 screen 遮盖」——
+   V4.5.7 曾因「揭遮罩太早（readyState>=2 仅音轨到）」导致透明规则把已出画面也藏住、出现有声音没画面，
+   才移除本规则；V4.5.8 已把揭遮罩时机改为「真正出帧（playing/首帧推进）」后才 setResolving(false)，
+   故加载期（is-loading）藏住 video、露出纯黑底+转圈是安全且必要的——杜绝「先黑屏→播放占位图→才出画面」。
+   借用小窗 video 的内联 opacity:1 会被这里 !important 盖住；出帧后 is-loading 移除即恢复可见。 */
+.tv .player-root .screen.tv-screen.is-loading video { opacity: 0 !important; }
+/* 更强的兜底：TV 模式任何播放三角主按钮在加载态一律隐藏 */
+.tv .player-root .screen.tv-screen.is-loading .big-btn,
+.tv .player-root .screen.tv-screen.is-loading .ctrl.main,
+.tv .player-root .screen.tv-screen.is-loading .land-center button,
+.tv .player-root .screen.tv-screen.is-loading .dplay,
+.tv .player-root .screen.tv-screen.is-loading svg[data-icon="play"] { display: none !important; }
+
+/* ===== V4.5.2 #5：结果页卡片与首页/历史统一竖版 1.3:1（末尾覆盖，确保不被早前规则顶回） ===== */
+/* V4.5.3 #5：末尾覆盖同步改均分+gap10，防止早前规则顶回 */
+.tv-result-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: var(--card-h); gap: 12px 10px; align-items: start; justify-content: stretch; }
+.tv-result-grid .tv-poster { width: 100%; height: var(--card-h); aspect-ratio: auto; border-radius: 14px; }
+
+/* ===== V4.5.3 #12：大屏选集浮层——影视仓视觉（半透明黑罩盖画面 + 白字6列平铺 + 当前集圆角框青字） ===== */
+.tv-ep-overlay {
+  position: absolute; inset: 0; z-index: 120; background: rgba(0, 0, 0, .52);
+  display: flex; align-items: center; justify-content: center; padding: 60px 90px; box-sizing: border-box;
+}
+/* V4.5.7 #14：选集浮窗右侧不要显示上下滑动轨道 */
+.tv-ep-overlay-inner { width: 100%; max-height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; -ms-overflow-style: none; }
+.tv-ep-overlay-inner::-webkit-scrollbar { width: 0; height: 0; display: none; }
+.tv-ep-grid-land {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 24px;
+  align-content: start; justify-items: stretch; padding: 10px 0;
+}
+.tv-ep-cell {
+  position: relative; padding: 16px 6px; border: 0; border-radius: 14px;
+  background: transparent; color: #fff; font-family: inherit; font-size: 30px; font-weight: 700;
+  text-align: center; white-space: nowrap; cursor: pointer;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, .75);
+}
+/* 当前播放集：影视仓青色字 + 圆角描边框（与焦点环区分：焦点环是主题蓝、当前集是青） */
+.tv-ep-cell.cur { color: var(--cyan); box-shadow: inset 0 0 0 3px rgba(25, 194, 214, .92); background: rgba(0, 0, 0, .16); }
+.tv-ep-cell.locked { opacity: .55; }
+/* 焦点环：沿用全局 .tv-focus 机制；浮层内单独加强，确保白字上可见 */
+.tv-ep-cell.tv-focus::after,
+.tv-ep-cell:focus::after {
+  content: ""; position: absolute; inset: -3px; border: 4px solid var(--accent);
+  border-radius: 16px; pointer-events: none; z-index: 2;
+}
+
+/* ===== V4.5.3 #8：TV 模式无条件隐藏中央「播放三角」占位——切集后 resolving 结束但视频未真正起播的
+   窗口期，state.isPlaying=false 会让 play 三角透出（用户看到「选别集进大屏仍有播放按钮占位图」）。
+   只隐藏 play 三角，pause 暂停符号与暂停海报态保留（那是必要反馈）。 ===== */
+.tv .player-root .land-center svg[data-icon="play"],
+.tv .player-root .land-center .ctrl.main svg[data-icon="play"] { display: none !important; }
+
+/* ===== V4.5.3 #18：搜索页联想墙标题——有输入时显示「热门搜索」（无输入仍是原分类芯片行） ===== */
+.tv-chips-title { font-size: 22px; font-weight: 800; color: var(--text); padding: 6px 4px 10px; letter-spacing: 1px; }
+
+/* ===== V4.5.3 网盘授权弹窗：极简（二维码 + 打开 XX 网盘 App 扫码授权），返回键关闭 ===== */
+.netdisk-auth-overlay { z-index: 220; }
+.netdisk-auth-card {
+  width: min(620px, 88vw); background: #fff; border-radius: 26px; padding: 40px 44px 34px;
+  text-align: center; box-shadow: 0 30px 90px rgba(0, 0, 0, .7); color: #141820;
+}
+.netdisk-auth-card .nda-brand { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 22px; }
+.netdisk-auth-card .nda-logo { width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; color: #fff; font-size: 28px; font-weight: 900; }
+.netdisk-auth-card .nda-name { font-size: 30px; font-weight: 900; color: #141820; }
+.netdisk-auth-card .nda-qr { width: 340px; max-width: 100%; height: 340px; margin: 0 auto 24px; padding: 16px; background: #fff; border: 2px solid #e4e8f0; border-radius: 18px; box-sizing: border-box; }
+.netdisk-auth-card .nda-qr canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+/* V4.5.4：真码浮窗——原生 Dialog 拉起前，等待层用转圈代替假二维码 */
+.netdisk-auth-card .nda-qr-wait { display: grid; place-items: center; }
+.netdisk-auth-card .nda-qr-wait .vp-spinner {
+  width: 72px; height: 72px; border-width: 6px;
+  border-color: rgba(47,111,224,.18); border-top-color: #2f6fe0;
+}
+.netdisk-auth-card .nda-tip { font-size: 28px; font-weight: 900; color: #141820; line-height: 1.5; }
+.netdisk-auth-card .nda-tip b { color: #2f6fe0; }
+.netdisk-auth-card .nda-sub { font-size: 18px; color: #6b7488; margin-top: 12px; }
+.netdisk-auth-card .nda-btn {
+  position: relative; margin-top: 26px; display: inline-block; padding: 14px 40px; border-radius: 999px; border: 3px solid transparent;
+  background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; font-family: inherit;
+  font-size: 19px; font-weight: 800; cursor: pointer;
+}
+.netdisk-auth-card .nda-btn.tv-focus::after,
+.netdisk-auth-card .nda-btn:focus::after { content: ""; position: absolute; inset: -4px; border: 4px solid #fff; border-radius: 999px; pointer-events: none; }
+
+/* ===== V4.5.6：彻底根治「播放按钮占位图」——任何进界面都不出现播放三角 =====
+   根因：Icon 组件此前未输出 data-icon 属性，导致下列所有 svg[data-icon="play"] 隐藏规则
+   从未命中（规则一直在，但选择器匹配不到元素）。现 Icon 已加 data-icon={name}，此处再补
+   一条无条件兜底：TV 播放页内所有 play 三角（无论处于解析/缓冲/暂停/起播窗口期）一律隐藏。
+   pause 暂停符号（data-icon="pause"）保留，那是必要反馈，不受影响。 */
+.tv .player-root svg[data-icon="play"],
+.tv .player-root .tvp-stage svg[data-icon="play"],
+.tv .player-root .land-center svg[data-icon="play"],
+.tv .player-root .big-btn svg[data-icon="play"] { display: none !important; }
+/* V4.5.7 #4/#5：同上——不再让加载期 video 透明，保证切集/返回后画面可见、无播放图占位。 */
