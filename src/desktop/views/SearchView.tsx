@@ -1,8 +1,10 @@
 // 桌面端搜索页（定版 §11）：搜索历史 + 热门关键词 + 结果网格。
 // 接真实 aggregateSearch 跨源搜索；空值不跳转、只 toast（对齐定版）。
+// 热门关键词来自云端词库（hot.json?suggest=1，每日更新），失败回退历史词。
 import { useEffect, useState } from 'react';
 import { aggregateSearch, MediaItem, SourceConfig } from '@/engine';
 import { PosterCard } from '@/desktop/components/PosterCard';
+import { fetchCloudSuggestNames } from '@/lib/suggestIndex';
 import { toast } from '@/lib/toast';
 
 export function SearchView({
@@ -24,6 +26,20 @@ export function SearchView({
   const [results, setResults] = useState<MediaItem[]>([]);
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [hotWords, setHotWords] = useState<string[]>([]);
+
+  // 云端热门词库（12h 缓存）异步加载，失败则热门区回退历史词。
+  useEffect(() => {
+    let alive = true;
+    fetchCloudSuggestNames()
+      .then((names) => alive && names.length && setHotWords(names.slice(0, 8)))
+      .catch(() => {
+        /* 回退历史词 */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (initialQuery) {
@@ -100,7 +116,7 @@ export function SearchView({
             <h2>热门搜索</h2>
           </div>
           <div className="d-chipset">
-            {history.slice(0, 8).map((h, i) => (
+            {(hotWords.length ? hotWords : history.slice(0, 8)).map((h, i) => (
               <span className="d-chip d-hot" key={h} onClick={() => doSearch(h)}>
                 <b>{i + 1}</b>
                 {h}

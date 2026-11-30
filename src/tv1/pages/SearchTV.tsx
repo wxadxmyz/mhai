@@ -1,6 +1,8 @@
 // TV 搜索页 + 结果页：1:1 原型 §9 p-search / p-result。6列键盘 + 三栏，真源聚合。
+// 热门墙词库来自云端（hot.json?suggest=1，每日更新），失败用内置经典片名兜底。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateSearch, expandSources, type MediaItem, type SourceConfig } from '@/engine';
+import { fetchCloudSuggestNames } from '@/lib/suggestIndex';
 import { UniCard } from '../common';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
@@ -32,8 +34,22 @@ export function TVSearch({
   onRemoteSearch: () => void;
 }) {
   const [value, setValue] = useState('');
+  const [wallWords, setWallWords] = useState<string[]>(HOT);
   const keys = [...LETTERS, ...DIGITS];
-  const wallWords = HOT;
+  // 云端热门词库（12h 缓存）异步加载，失败保留内置热门词。
+  useEffect(() => {
+    let alive = true;
+    fetchCloudSuggestNames()
+      .then((names) => {
+        if (alive && names.length) setWallWords(names.slice(0, 12));
+      })
+      .catch(() => {
+        /* 保留内置 HOT */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const press = (k: string) => {
     if (k === '搜索') {
       if (!value.trim()) return;

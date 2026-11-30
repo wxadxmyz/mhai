@@ -82,7 +82,7 @@ export function addNamesToSuggestIndex(names: (string | undefined)[]): number {
  * V4.5.0：拉取云端联想词库（Worker 每日 cron 更新），带 12h 本地缓存 + 超时兜底。
  * 返回词名数组，失败返回空数组（不影响本地预热）。
  */
-async function fetchCloudSuggestNames(): Promise<string[]> {
+export async function fetchCloudSuggestNames(): Promise<string[]> {
   try {
     try {
       const raw = localStorage.getItem(CLOUD_CACHE_KEY);
