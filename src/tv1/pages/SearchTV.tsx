@@ -1,5 +1,5 @@
 // TV 搜索页 + 结果页：1:1 原型 §9 p-search / p-result。6列键盘 + 三栏，真源聚合。
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateSearch, expandSources, type MediaItem, type SourceConfig } from '@/engine';
 import { UniCard } from '../common';
 
@@ -126,34 +126,75 @@ export function TVResult({
   onOpenItem: (it: MediaItem) => void;
   onFocusFirst?: () => void;
 }) {
-  const [sites, setSites] = useState<{ id: string; name: string }[]>([]);
+  const [sites, setSites] = useState<{ id: string; name: string; count?: number; done?: boolean }[]>([]);
   const [items, setItems] = useState<MediaItem[]>([]);
   const [activeSite, setActiveSite] = useState(0);
   const [loading, setLoading] = useState(true);
+  const focusedOnce = useRef(false);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    setSites([]);
+    setSites([{ id: 'all', name: '全部' }]);
     setItems([]);
     setActiveSite(0);
+    focusedOnce.current = false;
     (async () => {
       try {
         const ex = await expandSources(sources);
-        const r = await aggregateSearch(ex, keyword, { timeout: 18000 });
+        // 谁先搜到就先显示谁：onPartial 实时刷新卡片，onSourceDone 逐个点亮左侧子站。
+        // 与老仓库 SearchView 同一机制，慢源不阻塞快源。
+        const r = await aggregateSearch(ex, keyword, {
+          timeout: 18000,
+          onPartial: (partial) => {
+            if (!alive) return;
+            setItems([...partial]);
+            // 子站列表按实际返回结果逐步补齐（快的先出现），统计每个源的真实条数
+            const counted = new Map<string, { name: string; count: number }>();
+            partial.forEach((it) => {
+              const p = counted.get(it.sourceId) ?? { name: it.sourceName || it.sourceId, count: 0 };
+              p.count += 1;
+              counted.set(it.sourceId, p);
+            });
+            setSites((prev) => {
+              const doneMap = new Map(prev.filter((s) => s.done).map((s) => [s.id, s]));
+              return [
+                { id: 'all', name: '全部' },
+                ...Array.from(counted.entries()).map(([id, v]) => ({
+                  id,
+                  name: v.name,
+                  count: v.count,
+                  done: doneMap.get(id)?.done ?? false,
+                })),
+              ];
+            });
+            if (!focusedOnce.current && partial.length) {
+              focusedOnce.current = true;
+              onFocusFirst?.();
+            }
+          },
+          onSourceDone: (info) => {
+            if (!alive) return;
+            // 搜完的源：即使 0 结果也出现（标记完成，count 0），未完成的源不占位。
+            setSites((prev) => {
+              const exists = prev.find((s) => s.id === info.sourceId);
+              const row = {
+                id: info.sourceId,
+                name: info.sourceName,
+                count: info.count,
+                done: true,
+              };
+              if (exists) return prev.map((s) => (s.id === info.sourceId ? { ...s, ...row } : s));
+              return [...prev, row];
+            });
+          },
+        });
         if (!alive) return;
-        const bySource = new Map<string, MediaItem[]>();
-        r.items.forEach((it) => bySource.set(it.sourceId, [...(bySource.get(it.sourceId) ?? []), it]));
-        setSites([
-          { id: 'all', name: '全部' },
-          ...Array.from(bySource.entries()).map(([id, list]) => ({
-            id,
-            name: list[0]?.sourceName || id,
-            count: list.length,
-          })),
-        ]);
         setItems(r.items);
-        onFocusFirst?.();
+        if (!focusedOnce.current) {
+          focusedOnce.current = true;
+          onFocusFirst?.();
+        }
       } catch {
         /* ignore */
       } finally {
@@ -181,9 +222,17 @@ export function TVResult({
         <div className="src-sites" id="siteList">
           {sites.map((s, i) => (
             <div key={s.id} className={`site${i === activeSite ? ' on' : ''}`} data-f onClick={() => setActiveSite(i)}>
-              <span className="sd" style={{ background: i === 0 ? '#8b93a7' : '#5b8cff' }} />
+              <span
+                className="sd"
+                style={{ background: i === 0 ? '#8b93a7' : s.done === false && loading ? '#f0a742' : '#5b8cff' }}
+              />
               {s.name}
-              {(s as any).count != null && <span className="cnt">{(s as any).count}</span>}
+              {s.count != null && <span className="cnt">{s.count}</span>}
+              {s.done === false && loading && s.id !== 'all' && (
+                <span className="cnt" title="搜索中" style={{ opacity: 0.6 }}>
+                  …
+                </span>
+              )}
             </div>
           ))}
         </div>

@@ -56,18 +56,26 @@ export function PhoneLandscape({
     (async () => {
       try {
         let url = '';
-        if (mode === 'live') url = channel?.url || '';
-        else if (item) {
+        // 网盘直链必须带 Cookie/UA/Referer，否则 403——resolvePlay 把 headers 放进 raw.headers，
+        // 竖屏 PhonePlayer 已透传，横屏这里此前漏传导致网盘/需鉴权源在横屏黑屏，补齐。
+        let playHeaders: Record<string, string> | undefined;
+        if (mode === 'live') {
+          url = channel?.url || '';
+          playHeaders = channel?.headers;
+        } else if (item) {
           const g = lineGroupsOf(item);
           const e = g[0]?.[ep - 1];
           const base: MediaItem = { ...item, playUrl: e?.url || item.playUrl };
           const r = await resolvePlay(base, sources);
           url = r.playUrl || '';
+          playHeaders =
+            (r.raw?.headers as Record<string, string> | undefined) ??
+            (item.raw?.headers as Record<string, string> | undefined);
         }
         const v = videoRef.current;
         if (!alive || !v || !url) return;
         attachHlsWithBackend(v, url, {
-          headers: mode === 'live' ? channel?.headers : undefined,
+          headers: playHeaders,
           onError: () => toast('该线路无法播放'),
         });
         v.play().catch(() => {});
