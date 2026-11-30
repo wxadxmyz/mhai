@@ -48,7 +48,9 @@ let verifyBound = false;
 function ensureVerifyListeners() {
   if (verifyBound) return;
   verifyBound = true;
-  const onChanged = () => { /* 仅触发 innerWidth 重算，verify 轮询会读到 */ };
+  const onChanged = () => {
+    /* 仅触发 innerWidth 重算，verify 轮询会读到 */
+  };
   window.addEventListener('orientationchange', onChanged);
   window.addEventListener('resize', onChanged);
 }
@@ -76,11 +78,17 @@ let verifyGen = 0;
  * 从而做到「没转成功就不切横屏 UI」，彻底消灭「竖屏放大」的假横屏状态。
  */
 function verifyAndRetry(ori: string, attempt: number, gen: number, onResult?: (ok: boolean) => void) {
-  if (ori === 'sensor') { onResult?.(true); return; } // sensor 不校验（交给系统）
+  if (ori === 'sensor') {
+    onResult?.(true);
+    return;
+  } // sensor 不校验（交给系统）
   ensureVerifyListeners();
   window.setTimeout(() => {
     if (gen !== verifyGen) return; // 已有更新的方向请求，本链作废，不再重发指令
-    if (matches(ori)) { onResult?.(true); return; } // 已到位
+    if (matches(ori)) {
+      onResult?.(true);
+      return;
+    } // 已到位
     if (attempt < VERIFY_MAX_RETRY) {
       callBridge(ori);
       verifyAndRetry(ori, attempt + 1, gen, onResult);
@@ -105,30 +113,45 @@ let pendingWait: number | null = null;
  */
 export function requestOrientation(
   ori: 'landscape' | 'portrait' | 'sensor',
-  opts?: { silent?: boolean; onResult?: (ok: boolean) => void }
+  opts?: { silent?: boolean; onResult?: (ok: boolean) => void },
 ) {
   // portrait/sensor（进入页面/清理类调用）一律静默；landscape 是用户主动要的，失败要提示。
   const silent = opts?.silent || ori === 'portrait' || ori === 'sensor';
   const onResult = opts?.onResult;
   // V3.3.7 十一：非 Android（桌面端/浏览器）没有原生方向这回事，直接放行，
   // 由调用方切 CSS 全屏即可，绝不能去等一个永远不会出现的桥。
-  if (!isAndroidEnv()) { onResult?.(true); return; }
+  if (!isAndroidEnv()) {
+    onResult?.(true);
+    return;
+  }
   const myGen = ++verifyGen; // V3.3.4：作废之前所有校验链（防止残留链把方向翻回去）
-  const fire = () => { callBridge(ori); verifyAndRetry(ori, 1, myGen, onResult); };
+  const fire = () => {
+    callBridge(ori);
+    verifyAndRetry(ori, 1, myGen, onResult);
+  };
   if (pendingWait !== null) {
     window.clearInterval(pendingWait);
     pendingWait = null;
   }
-  if (bridgeReady()) { fire(); return; }
+  if (bridgeReady()) {
+    fire();
+    return;
+  }
   let waited = 0;
   let hinted = false;
   const timer = window.setInterval(() => {
     waited += BRIDGE_POLL_MS;
     if (bridgeReady()) {
-      if (pendingWait !== null) { window.clearInterval(pendingWait); pendingWait = null; }
+      if (pendingWait !== null) {
+        window.clearInterval(pendingWait);
+        pendingWait = null;
+      }
       fire();
     } else if (waited >= BRIDGE_WAIT_MS) {
-      if (pendingWait !== null) { window.clearInterval(pendingWait); pendingWait = null; }
+      if (pendingWait !== null) {
+        window.clearInterval(pendingWait);
+        pendingWait = null;
+      }
       onResult?.(false); // V3.3.7 十一：桥始终没来 → 明确失败，调用方不切横屏 UI
       // 仅在用户主动要横屏（landscape）且桥确实没注入时才提示；清理类调用静默。
       if (!silent && ori === 'landscape') {
@@ -178,13 +201,24 @@ function immersiveBridgeReady(): boolean {
 
 export function requestImmersive(on: boolean) {
   const call = () => {
-    try { (window as any).MuHaiAndroid?.immersive?.(on); } catch { /* ignore */ }
+    try {
+      (window as any).MuHaiAndroid?.immersive?.(on);
+    } catch {
+      /* ignore */
+    }
   };
-  if (immersiveBridgeReady()) { call(); return; }
+  if (immersiveBridgeReady()) {
+    call();
+    return;
+  }
   let waited = 0;
   const timer = window.setInterval(() => {
     waited += BRIDGE_POLL_MS;
-    if (immersiveBridgeReady()) { call(); window.clearInterval(timer); }
-    else if (waited >= BRIDGE_WAIT_MS) { window.clearInterval(timer); }
+    if (immersiveBridgeReady()) {
+      call();
+      window.clearInterval(timer);
+    } else if (waited >= BRIDGE_WAIT_MS) {
+      window.clearInterval(timer);
+    }
   }, BRIDGE_POLL_MS);
 }

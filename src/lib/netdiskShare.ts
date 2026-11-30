@@ -20,11 +20,7 @@ import { getAllNetdiskTokens, type NetdiskKey } from './netdisk';
 
 // V4.5.4：网盘解析 API 经 Rust fetchmedia 过桥——WebView 直连阿里/夸克 API 会被 CORS 拦，
 // 且 Android 明文/证书策略也会挡。走原生代理与 netdisk.ts 的文件浏览同一通道。
-async function apiFetch(
-  url: string,
-  headers: Record<string, string>,
-  body: string
-): Promise<any> {
+async function apiFetch(url: string, headers: Record<string, string>, body: string): Promise<any> {
   if (!isTauri()) {
     const r = await fetch(url, { method: 'POST', headers, body });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -76,7 +72,7 @@ async function aliRefreshToken(refreshToken: string): Promise<string> {
   const j = await apiFetch(
     'https://auth.aliyundrive.com/v2/account/token',
     { 'Content-Type': 'application/json' },
-    JSON.stringify({ grant_type: 'refresh_token', refresh_token: refreshToken })
+    JSON.stringify({ grant_type: 'refresh_token', refresh_token: refreshToken }),
   );
   if (!j?.access_token) throw new Error('阿里未返回 access_token');
   return j.access_token as string;
@@ -109,7 +105,7 @@ async function aliResolve(share: NetdiskShare): Promise<string | null> {
   const st = await apiFetch(
     'https://api.aliyundrive.com/adrive/v2/share_link/get_share_token',
     { 'Content-Type': 'application/json', Authorization: auth },
-    JSON.stringify({ share_id: share.shareId })
+    JSON.stringify({ share_id: share.shareId }),
   );
   const shareToken: string = st?.share_token;
   if (!shareToken) throw new Error('阿里未返回 share_token');
@@ -124,7 +120,7 @@ async function aliResolve(share: NetdiskShare): Promise<string | null> {
       limit: 100,
       order_by: 'name',
       order_direction: 'ASC',
-    })
+    }),
   );
   const items: any[] = list?.items ?? [];
   if (!items.length) throw new Error('阿里分享为空');
@@ -148,7 +144,7 @@ async function aliResolve(share: NetdiskShare): Promise<string | null> {
       share_id: share.shareId,
       file_id: file.file_id,
       share_token: shareToken,
-    })
+    }),
   );
   const url: string | undefined = dl?.url;
   return url ?? null;
@@ -167,7 +163,7 @@ async function quarkResolve(share: NetdiskShare): Promise<string | null> {
   const tk = await apiFetch(
     'https://drive-pc.quark.cn/1.0/open/api/share/sharepage/token',
     headers,
-    JSON.stringify({ pwd_id: share.shareId, passcode: share.pwd ?? '' })
+    JSON.stringify({ pwd_id: share.shareId, passcode: share.pwd ?? '' }),
   );
   const stoken: string = tk?.data?.stoken;
   const shareFidToken: string = tk?.data?.share_fid_token;
@@ -184,7 +180,7 @@ async function quarkResolve(share: NetdiskShare): Promise<string | null> {
       pcode: '',
       share_fid_token: shareFidToken,
       not_pwd: true,
-    })
+    }),
   );
   const items: any[] = lj?.data?.list ?? [];
   if (!items.length) throw new Error('夸克分享为空');
@@ -195,7 +191,7 @@ async function quarkResolve(share: NetdiskShare): Promise<string | null> {
   const dj = await apiFetch(
     'https://drive-pc.quark.cn/1.0/open/api/file/download',
     headers,
-    JSON.stringify({ fid: file.fid, stoken, share_fid_token: shareFidToken, pdir_fid: firstPid })
+    JSON.stringify({ fid: file.fid, stoken, share_fid_token: shareFidToken, pdir_fid: firstPid }),
   );
   const url: string | undefined = dj?.data?.download_url || dj?.data?.thumbs?.[0];
   return url ?? null;

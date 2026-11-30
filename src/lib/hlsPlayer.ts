@@ -107,7 +107,7 @@ async function loadViaFetchmedia(
   context: any,
   callbacks: any,
   stats: any,
-  t0: number
+  t0: number,
 ) {
   const t0b = t0 || performance.now();
   markMedia('warn', '回退过桥', `代理不可用，改用 fetchmedia：${url.slice(0, 120)}`);
@@ -179,8 +179,10 @@ export function createBackendLoader(extraHeaders: Record<string, string> | null 
           const isText = context.responseType === 'text' || context.responseType === '';
           const data = isText ? new TextDecoder('utf-8').decode(buf) : buf;
           const t1 = performance.now();
-          this.stats.loading.first = t1; this.stats.loading.end = t1;
-          this.stats.loaded = buf.byteLength; this.stats.total = buf.byteLength;
+          this.stats.loading.first = t1;
+          this.stats.loading.end = t1;
+          this.stats.loaded = buf.byteLength;
+          this.stats.total = buf.byteLength;
           this.stats.bwEstimate = (buf.byteLength * 8000) / Math.max(1, t1 - t0);
           callbacks.onSuccess({ url, data, code: 200 }, this.stats, context, null);
         } catch (e: any) {
@@ -237,7 +239,7 @@ export function createBackendLoader(extraHeaders: Record<string, string> | null 
           markMedia(
             'fail',
             '疑似探测响应',
-            `收到 ${buf.byteLength} 字节（Range=${headers.Range ?? '无'}）→ hls.js 将无法解析分片`
+            `收到 ${buf.byteLength} 字节（Range=${headers.Range ?? '无'}）→ hls.js 将无法解析分片`,
           );
         }
         callbacks.onSuccess({ url: finalUrl, data, code: res.status }, this.stats, context, null);
@@ -286,7 +288,7 @@ export async function peekIsHls(url: string, extra?: Record<string, string> | nu
 export async function attachHlsWithBackend(
   video: HTMLVideoElement,
   url: string,
-  opts: { headers?: Record<string, string>; onError?: (msg?: string) => void } = {}
+  opts: { headers?: Record<string, string>; onError?: (msg?: string) => void } = {},
 ) {
   // V3.8.7 #3：同一 video + 同一 URL 已在加载 → 直接复用，不再重建。
   // 诊断实测每次起播同一个 master 清单被请求两次（同一毫秒、各 142B）：播放页 effect 会因
@@ -328,7 +330,7 @@ export async function attachHlsWithBackend(
   markMedia(
     'info',
     '开始加载',
-    `链路=${proxyPort != null ? `代理 127.0.0.1:${proxyPort}` : 'fetchmedia 过桥'} · ${url.slice(0, 140)}`
+    `链路=${proxyPort != null ? `代理 127.0.0.1:${proxyPort}` : 'fetchmedia 过桥'} · ${url.slice(0, 140)}`,
   );
   // V3.6.8 埋点：hls.js 的成功路径也记一条，用来给「到底卡在哪一片」定位。
   hls.on(Hls.Events.FRAG_LOADED, (_e, d: any) => {
@@ -353,7 +355,7 @@ export async function attachHlsWithBackend(
       `hls 致命错误 ${data.type}`,
       `details=${data.details} HTTP=${data.response?.code ?? '-'} ` +
         `reason=${data.reason ?? data.error?.message ?? '-'} ` +
-        `resp=${String(backendErr ?? '').slice(0, 160)}`
+        `resp=${String(backendErr ?? '').slice(0, 160)}`,
     );
     switch (data.type) {
       case Hls.ErrorTypes.NETWORK_ERROR:
@@ -429,7 +431,11 @@ export function getCurrentLevel(video: HTMLVideoElement | null | undefined): num
 export function setLevel(video: HTMLVideoElement | null | undefined, index: number): void {
   const hls = getHls(video);
   if (!hls) return;
-  try { hls.currentLevel = index; } catch { /* ignore */ }
+  try {
+    hls.currentLevel = index;
+  } catch {
+    /* ignore */
+  }
 }
 
 // 把流挂到 video 上。自动复用/销毁旧的 hls 实例。

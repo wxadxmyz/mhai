@@ -143,7 +143,10 @@ let _doubanMap: Map<string, string> | null = null;
  */
 export function getDoubanCoverMap(): Map<string, string> {
   const data = cacheRead();
-  if (!data) { _doubanMap = null; return new Map(); } // 缓存空 → 返回空，待 refresh 后重建
+  if (!data) {
+    _doubanMap = null;
+    return new Map();
+  } // 缓存空 → 返回空，待 refresh 后重建
   if (_doubanMap) return _doubanMap;
   const map = new Map<string, string>();
   const items: HotItem[] = [

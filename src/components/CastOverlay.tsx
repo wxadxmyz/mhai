@@ -13,13 +13,24 @@ interface DlnaDevice {
 // 选中后用 castvideo 把当前播放 URL 推送到设备的 AVTransport 服务。
 // 设备需支持 DLNA 接收（智能电视、小米盒子、当贝等）。
 // 后端不可用时（纯 Web 原型）优雅降级，提示需打包版本。
-export function CastOverlay({ onClose, onCast, videoUrl }: { onClose: () => void; onCast: (device: string) => void; videoUrl?: string }) {
+export function CastOverlay({
+  onClose,
+  onCast,
+  videoUrl,
+}: {
+  onClose: () => void;
+  onCast: (device: string) => void;
+  videoUrl?: string;
+}) {
   const [scanning, setScanning] = useState(true);
   const [devices, setDevices] = useState<DlnaDevice[]>([]);
   const [error, setError] = useState('');
 
   const scan = useCallback(async (silent = false) => {
-    if (!silent) { setScanning(true); setError(''); }
+    if (!silent) {
+      setScanning(true);
+      setError('');
+    }
     try {
       const list = await invoke<DlnaDevice[]>('dlnascan', { timeoutMs: 4000 });
       setDevices(list);
@@ -66,7 +77,9 @@ export function CastOverlay({ onClose, onCast, videoUrl }: { onClose: () => void
         {scanning ? (
           <div className="loading">正在搜索局域网设备…</div>
         ) : error ? (
-          <div className="warn-box"><Icon name="cast" size={16} /> {error}</div>
+          <div className="warn-box">
+            <Icon name="cast" size={16} /> {error}
+          </div>
         ) : (
           <div className="cast-list">
             {devices.map((d, i) => (
@@ -80,8 +93,12 @@ export function CastOverlay({ onClose, onCast, videoUrl }: { onClose: () => void
         )}
         <p className="muted sm">提示：投屏依赖局域网 DLNA 设备（电视/盒子）。手机与设备需在同一 Wi-Fi。</p>
         <div className="modal-btns">
-          <button className="modal-btn" onClick={() => scan()} disabled={scanning}><Icon name="refresh" size={16} /> 重新搜索</button>
-          <button className="modal-btn primary" onClick={onClose}>取消</button>
+          <button className="modal-btn" onClick={() => scan()} disabled={scanning}>
+            <Icon name="refresh" size={16} /> 重新搜索
+          </button>
+          <button className="modal-btn primary" onClick={onClose}>
+            取消
+          </button>
         </div>
       </div>
     </div>

@@ -26,9 +26,18 @@ import { lineDisplayName } from '../lib/lineName';
 
 // V3.3.6 八·二：子站无 logo 时的六边形兜底图案（白色描边六边形 + 源名 hash 固定配色，同源同色）
 const SUBSITE_PALETTE: [string, string][] = [
-  ['#3b82f6', '#2563eb'], ['#a855f7', '#7c3aed'], ['#06b6d4', '#0891b2'], ['#10b981', '#059669'],
-  ['#f97316', '#ea580c'], ['#ef4444', '#dc2626'], ['#ec4899', '#db2777'], ['#6366f1', '#4f46e5'],
-  ['#f59e0b', '#d97706'], ['#14b8a6', '#0d9488'], ['#e11d48', '#be123c'], ['#0ea5e9', '#0284c7'],
+  ['#3b82f6', '#2563eb'],
+  ['#a855f7', '#7c3aed'],
+  ['#06b6d4', '#0891b2'],
+  ['#10b981', '#059669'],
+  ['#f97316', '#ea580c'],
+  ['#ef4444', '#dc2626'],
+  ['#ec4899', '#db2777'],
+  ['#6366f1', '#4f46e5'],
+  ['#f59e0b', '#d97706'],
+  ['#14b8a6', '#0d9488'],
+  ['#e11d48', '#be123c'],
+  ['#0ea5e9', '#0284c7'],
 ];
 const subsiteColor = (name: string): string => {
   let h = 5381;
@@ -169,7 +178,9 @@ export function VideoPlayer({
   const [retryNonce, setRetryNonce] = useState(0);
   // 收藏：直接写入library（设计文件 fav-btn 调 toggleFavorite），初始态从 library 派生
   const [faved, setFaved] = useState<boolean>(() => library.isFavorite(detail));
-  useEffect(() => { setFaved(library.isFavorite(detail)); }, [library.lib.favorites, detail]);
+  useEffect(() => {
+    setFaved(library.isFavorite(detail));
+  }, [library.lib.favorites, detail]);
   // B5 约束：锁定 / 解锁全程不得调用 pause() —— 锁屏只锁操作，不打断播放。
   // 所有涉及 locked 的分支只改 UI 状态（显隐 / 手势拦截），一律不去动 player / video。
   const [locked, setLocked] = useState(false);
@@ -200,14 +211,19 @@ export function VideoPlayer({
   // V4.5.0 #4/#5/#15：keydown 闭包读取最新控制层状态；功能键显示时左右键走焦点导航而非快进。
   const controlsVisibleRef = useRef(controlsVisible);
   const tvPauseOverlayRef = useRef(tvPauseOverlay);
-  useEffect(() => { controlsVisibleRef.current = controlsVisible; }, [controlsVisible]);
-  useEffect(() => { tvPauseOverlayRef.current = tvPauseOverlay; }, [tvPauseOverlay]);
+  useEffect(() => {
+    controlsVisibleRef.current = controlsVisible;
+  }, [controlsVisible]);
+  useEffect(() => {
+    tvPauseOverlayRef.current = tvPauseOverlay;
+  }, [tvPauseOverlay]);
 
   // 移动 TV 播放页功能键焦点（循环：走到最后一个再按右键回到第一个）。
   // 返回 true 表示本次已消费方向键（不应再快进）。
   const moveTvButtonFocus = (dir: 1 | -1): boolean => {
-    const btns = Array.from(document.querySelectorAll<HTMLElement>('[data-tvp-btn]'))
-      .filter((b) => !b.hasAttribute('disabled') && b.offsetParent !== null);
+    const btns = Array.from(document.querySelectorAll<HTMLElement>('[data-tvp-btn]')).filter(
+      (b) => !b.hasAttribute('disabled') && b.offsetParent !== null,
+    );
     if (!btns.length) return false;
     const cur = document.activeElement as HTMLElement | null;
     const idx = cur ? btns.indexOf(cur) : -1;
@@ -256,7 +272,9 @@ export function VideoPlayer({
   // V4.5.3 #12：TV 键盘监听（window 捕获，先于 focusNav 的 document 捕获）需要知道浮层是否打开，
   // 打开时放行方向键/OK 给焦点系统接管（选集浮层内移光标 + OK 切集）。
   const epOpenRef = useRef(epOpen);
-  useEffect(() => { epOpenRef.current = epOpen; }, [epOpen]);
+  useEffect(() => {
+    epOpenRef.current = epOpen;
+  }, [epOpen]);
   // V3.3.5 A3：竖屏选集半屏浮层——集数多时（实测 115 集 ≈ 29 行）信息区被拉到三屏开外，
   // 竖屏改为「2 行预览 + 点开半屏浮层」，浮层内独立滚动、点遮罩/选完集关闭。
   const [epSheetOpen, setEpSheetOpen] = useState(false);
@@ -290,7 +308,7 @@ export function VideoPlayer({
     const hit = cachedCrossCover(detail.title);
     if (hit) setCoverFallback(hit);
   }, [detail.id, detail.title, coverFallback]);
-  const [ended, setEnded] = useState(false);    // ⑪ 单集/末集播完：重播浮层（B 方案）
+  const [ended, setEnded] = useState(false); // ⑪ 单集/末集播完：重播浮层（B 方案）
   const [pipMode, setPipMode] = useState(false); // ② 进入系统画中画（隐藏控件，纯视频）
 
   const introDone = useRef(false);
@@ -350,13 +368,17 @@ export function VideoPlayer({
   // cleanup 里的 k 捕获自「上一次渲染」，所以保存的正是旧集（旧剧）的进度，不会串到新集上。
   useEffect(() => {
     const k = resumeKey;
-    return () => { saveProgress(true, k); };
+    return () => {
+      saveProgress(true, k);
+    };
   }, [resumeKey, saveProgress]);
   // P4：退后台 / 切走 / 杀进程的兜底补写 —— React 的 cleanup 在 App 被系统回收时不保证执行，
   //     这两个事件是 WebView 上唯一可靠的「最后一次机会」。
   useEffect(() => {
     const flush = () => saveProgress(true);
-    const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onVis);
     return () => {
@@ -375,13 +397,26 @@ export function VideoPlayer({
     if (!v || resumedRef.current || !(target > 1)) return;
     const d = v.duration;
     if (!isFinite(d) || d <= 0) return;
-    if (target >= d - 3) { resumedRef.current = true; return; } // 已接近片尾 → 不跳
-    if (Math.abs(v.currentTime - target) < 1.5) { resumedRef.current = true; return; } // 已到位
+    if (target >= d - 3) {
+      resumedRef.current = true;
+      return;
+    } // 已接近片尾 → 不跳
+    if (Math.abs(v.currentTime - target) < 1.5) {
+      resumedRef.current = true;
+      return;
+    } // 已到位
     const now = Date.now();
     if (resumeTryTsRef.current === 0) resumeTryTsRef.current = now;
-    if (now - resumeTryTsRef.current > 12000) { resumedRef.current = true; return; } // 超时放弃，不再打扰用户
+    if (now - resumeTryTsRef.current > 12000) {
+      resumedRef.current = true;
+      return;
+    } // 超时放弃，不再打扰用户
     autoSeekingRef.current = true;
-    try { v.currentTime = target; } catch { /* ignore */ }
+    try {
+      v.currentTime = target;
+    } catch {
+      /* ignore */
+    }
     if (Math.abs(v.currentTime - target) < 1.5) {
       resumedRef.current = true;
       setLiveCur(target);
@@ -461,18 +496,42 @@ export function VideoPlayer({
           setControlsVisible(false);
           if (hideTimer.current) window.clearTimeout(hideTimer.current);
           const ae = document.activeElement as HTMLElement | null;
-          if (ae && ae.hasAttribute && ae.hasAttribute('data-tvp-btn')) { try { ae.blur(); } catch { /* ignore */ } }
+          if (ae && ae.hasAttribute && ae.hasAttribute('data-tvp-btn')) {
+            try {
+              ae.blur();
+            } catch {
+              /* ignore */
+            }
+          }
           return true;
         }
-        if (epSheetOpen) { setEpSheetOpen(false); return true; }
-        if (settingsOpen) { setSettingsOpen(false); return true; }
-        if (epOpen) { setEpOpen(false); return true; }
-        if (showCast) { setShowCast(false); return true; }
-        if (showSubStyle) { setShowSubStyle(false); return true; }
-        if (showSubtitleStyle) { setShowSubtitleStyle(false); return true; }
+        if (epSheetOpen) {
+          setEpSheetOpen(false);
+          return true;
+        }
+        if (settingsOpen) {
+          setSettingsOpen(false);
+          return true;
+        }
+        if (epOpen) {
+          setEpOpen(false);
+          return true;
+        }
+        if (showCast) {
+          setShowCast(false);
+          return true;
+        }
+        if (showSubStyle) {
+          setShowSubStyle(false);
+          return true;
+        }
+        if (showSubtitleStyle) {
+          setShowSubtitleStyle(false);
+          return true;
+        }
         return false;
       }),
-    [settingsOpen, epOpen, showCast, showSubStyle, showSubtitleStyle, epSheetOpen, tvMode]
+    [settingsOpen, epOpen, showCast, showSubStyle, showSubtitleStyle, epSheetOpen, tvMode],
   );
 
   // 逐级返回：点播页优先退「横屏 → 竖屏」这一级，否则交还外层（VideoApp 的 closeVideo）
@@ -483,10 +542,15 @@ export function VideoPlayer({
       //     横屏锁定：一次返回键同时「解锁 + 退横屏」；竖屏锁定：解锁后直接关闭播放页。
       if (locked) setLocked(false);
       // V4.3.9：电视端恒横屏，返回键不「先退横屏」，直接交外层关闭播放页。
-      if (landscape && !tvMode) { toggleLandscape(); return false; }
+      if (landscape && !tvMode) {
+        toggleLandscape();
+        return false;
+      }
       return typeof prev === 'function' ? prev() : true;
     };
-    return () => { (window as any).__onAndroidBack = prev; };
+    return () => {
+      (window as any).__onAndroidBack = prev;
+    };
   }, [landscape, locked, tvMode]);
 
   // ② 原生画中画状态回调：进入时隐藏控件（纯视频）；退出时回到横屏（小窗全屏钮语义）
@@ -501,10 +565,14 @@ export function VideoPlayer({
       const wasPip = pipModeRef.current;
       pipModeRef.current = !!entered;
       setPipMode(!!entered);
-      if (entered) { setControlsVisible(false); setLocked(false); }
-      else if (wasPip && !landscape) toggleLandscape();
+      if (entered) {
+        setControlsVisible(false);
+        setLocked(false);
+      } else if (wasPip && !landscape) toggleLandscape();
     };
-    return () => { (window as any).__onPipChanged = undefined; };
+    return () => {
+      (window as any).__onPipChanged = undefined;
+    };
   }, [landscape]);
 
   useEffect(() => {
@@ -512,12 +580,21 @@ export function VideoPlayer({
     // 进入播放页时读取系统当前亮度/音量作起点（替代默认满亮度/0.9 音量）
     try {
       const sb = (window as any).MuHaiAndroid?.getBrightness?.();
-      if (typeof sb === 'number' && !isNaN(sb)) { setBrightness(sb); brightnessRef.current = sb; }
-    } catch { /* ignore */ }
+      if (typeof sb === 'number' && !isNaN(sb)) {
+        setBrightness(sb);
+        brightnessRef.current = sb;
+      }
+    } catch {
+      /* ignore */
+    }
     try {
       const sv = (window as any).MuHaiAndroid?.getVolume?.();
-      if (typeof sv === 'number' && !isNaN(sv)) { player.setVolume(sv); }
-    } catch { /* ignore */ }
+      if (typeof sv === 'number' && !isNaN(sv)) {
+        player.setVolume(sv);
+      }
+    } catch {
+      /* ignore */
+    }
     return () => {
       // V4.5.1 方案 C：借用小窗 video 时不 detach（流归小窗所有，返回后要继续播），
       // 也不 attachVideo(null)——归还由加载 effect 的 cleanup 统一处理。
@@ -558,7 +635,11 @@ export function VideoPlayer({
         v.loop = false;
         videoRef.current = v;
         player.attachVideo(v);
-        try { void v.play(); } catch { /* ignore */ }
+        try {
+          void v.play();
+        } catch {
+          /* ignore */
+        }
         // V4.5.8 #8/#9/#10/#14：借到小窗 video 后的揭遮罩时机根治。
         // 病根：旧版在 readyState>=2（仅音频/元数据到位、首帧尚未真正绘制）就把遮罩揭开，
         // 加上 V4.5.7 移除了「加载期隐藏 video」规则 → 原生播放占位三角/黑屏直接露出，
@@ -576,13 +657,21 @@ export function VideoPlayer({
           revealDone = true;
           v.removeEventListener('playing', reveal);
           v.removeEventListener('timeupdate', onFirstFrame);
-          try { (v as any).cancelVideoFrameCallback?.(frameCbId); } catch { /* ignore */ }
+          try {
+            (v as any).cancelVideoFrameCallback?.(frameCbId);
+          } catch {
+            /* ignore */
+          }
           window.clearTimeout(fallback);
           setResolving(false);
         };
         // 真正出帧确认：首帧已绘且画面在推进（currentTime 前进说明解码/渲染在进行）
         const onFirstFrame = () => {
-          try { if (v.currentTime > 0 && v.readyState >= 2 && !v.paused) reveal(); } catch { /* ignore */ }
+          try {
+            if (v.currentTime > 0 && v.readyState >= 2 && !v.paused) reveal();
+          } catch {
+            /* ignore */
+          }
         };
         let frameCbId = 0;
         if (v.paused && v.readyState >= 2) {
@@ -596,14 +685,18 @@ export function VideoPlayer({
             if (typeof (v as any).requestVideoFrameCallback === 'function') {
               frameCbId = (v as any).requestVideoFrameCallback(() => reveal());
             }
-          } catch { /* ignore */ }
+          } catch {
+            /* ignore */
+          }
           fallback = window.setTimeout(reveal, 2500);
         }
         // 同步已播进度到 player store，进度条立即到位
         try {
           player.setProgress(v.currentTime || 0);
           if (v.duration > 0) player.setDuration(v.duration);
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         // V4.5.7 #16：借用 video 上挂原生片头/片尾监听——React 的 onLoadedMetadata/onTimeUpdate
         // 绑在占位 video（display:none）上不会触发，借用模式下片头尾判定全靠这里转发。
         const onBorrowMeta = () => {
@@ -613,11 +706,19 @@ export function VideoPlayer({
           skipFnsRef.current.introBorrow();
           skipFnsRef.current.resume();
         };
-        const onBorrowTime = () => { skipFnsRef.current.outro(); skipFnsRef.current.introBorrow(); };
+        const onBorrowTime = () => {
+          skipFnsRef.current.outro();
+          skipFnsRef.current.introBorrow();
+        };
         // V4.5.8 #11：借用的真实 video 上原生 seeked/playing 转发收圈——
         // 快进/快退后视频真正 seek 完成、重新出帧才收「加载中」，不再靠 800ms 定时硬清。
-        const onBorrowSeeked = () => { skipFnsRef.current.resume(); seekClearRef.current(); };
-        const onBorrowPlaying = () => { seekClearRef.current(); };
+        const onBorrowSeeked = () => {
+          skipFnsRef.current.resume();
+          seekClearRef.current();
+        };
+        const onBorrowPlaying = () => {
+          seekClearRef.current();
+        };
         // V4.5.10 #9：借用 video 播完走统一切集/末集逻辑（loop 已在上面关掉，ended 可正常触发）
         const onBorrowEnded = () => endedRef.current();
         v.addEventListener('loadedmetadata', onBorrowMeta);
@@ -631,7 +732,11 @@ export function VideoPlayer({
         (borrowedMiniRef.current as any)._revealOff = () => {
           v.removeEventListener('playing', reveal);
           v.removeEventListener('timeupdate', onFirstFrame);
-          try { (v as any).cancelVideoFrameCallback?.(frameCbId); } catch { /* ignore */ }
+          try {
+            (v as any).cancelVideoFrameCallback?.(frameCbId);
+          } catch {
+            /* ignore */
+          }
           v.removeEventListener('loadedmetadata', onBorrowMeta);
           v.removeEventListener('timeupdate', onBorrowTime);
           v.removeEventListener('seeked', onBorrowSeeked);
@@ -644,7 +749,11 @@ export function VideoPlayer({
         // 返回详情：把同一个 video 搬回小窗原容器，继续播（不 detachHls、不 pause）
         const b = borrowedMiniRef.current;
         if (b) {
-          try { (b as any)._revealOff?.(); } catch { /* ignore */ }
+          try {
+            (b as any)._revealOff?.();
+          } catch {
+            /* ignore */
+          }
           // V4.5.8 #10：旧版 style.cssText='' 清掉内联 opacity:1，又没恢复音量/muted，
           // 导致返回小窗后变成播放占位图且没声音。这里显式恢复可见样式 + 音量 + 取消静音 + .on 类。
           try {
@@ -656,8 +765,16 @@ export function VideoPlayer({
             b.video.loop = true;
             b.slot.appendChild(b.video);
             // 若已被暂停（大屏暂停态返回），补一次 play 让小窗继续有声；失败也忽略（用户可点小窗）
-            if (b.video.paused) { try { void b.video.play(); } catch { /* ignore */ } }
-          } catch { /* ignore */ }
+            if (b.video.paused) {
+              try {
+                void b.video.play();
+              } catch {
+                /* ignore */
+              }
+            }
+          } catch {
+            /* ignore */
+          }
           borrowedMiniRef.current = null;
         }
         player.attachVideo(null);
@@ -690,7 +807,9 @@ export function VideoPlayer({
           // V3.7.1：显示底层真实错误，优先用 B1 抛出的"网页不可播"等明确提示。
           setErr(e?.message || '解析播放地址失败，请换个源试试。');
         });
-      return () => { alive = false; };
+      return () => {
+        alive = false;
+      };
     }
     const v = videoRef.current;
     if (!v) return;
@@ -704,87 +823,95 @@ export function VideoPlayer({
     introDone.current = false;
     setResolving(true);
     setErr(null);
-    ensureResolved(state.current).then(async (it) => {
-      if (!alive || !v) return;
-      if (!it.playUrl) {
-        setResolving(false);
-        setErr('该影视源未返回可播放地址，换条线路或换个影视源试试。');
-        return;
-      }
-      await attachHlsWithBackend(v, it.playUrl, {
-        headers: it.raw?.headers as Record<string, string> | undefined,
-        onError: (msg?: string) => {
-          if (!alive) return;
-          detachHls(v);
+    ensureResolved(state.current)
+      .then(async (it) => {
+        if (!alive || !v) return;
+        if (!it.playUrl) {
           setResolving(false);
-          setErr((msg || '视频加载失败') + '\n（可能是网络/防盗链/Cookie 失效；详情见「设置→播放→媒体链路诊断」）');
-        },
-      });
-      // V4.5.5 #13/#14：切集/换源揭遮罩要等「首帧真正解码」而不是仅 loadedmetadata。
-      // 旧版在 loadedmetadata（只有元数据/音轨到达）就 setResolving(false)，此时画面首帧未出，
-      // 黑底遮罩一揭就露出底层播放三角占位图 → 用户看到「有声音没画面 + 播放按钮图」。
-      // 新逻辑：metadata 只做续播 seek；揭遮罩等 loadeddata（readyState>=2，当前帧可绘），
-      // 并监听 playing 兜底，外加 4s 定时器兜底防某些源不触发 loadeddata。
-      let revealed = false;
-      // V4.5.8 #8/#9：TV 大屏下揭遮罩必须等「真正出帧」，不能只看 readyState>=2
-      //（那时往往只有音轨、首帧未绘 → 一揭就露播放占位图，出现"有声音没画面/先黑屏再占位图"）。
-      // 手机/桌面端保持原有 loadeddata 逻辑不变，避免回归。
-      const revealOnFrame = () => {
-        try { if (v.currentTime > 0 && v.readyState >= 2 && !v.paused) reveal(); } catch { /* ignore */ }
-      };
-      const reveal = () => {
-        if (revealed || !alive) return;
-        revealed = true;
-        if (firstFrameTimerRef.current) window.clearTimeout(firstFrameTimerRef.current);
-        v.removeEventListener('loadeddata', reveal);
-        v.removeEventListener('playing', reveal);
-        v.removeEventListener('timeupdate', revealOnFrame);
-        setResolving(false);
-      };
-      const onMeta = () => {
-        v.removeEventListener('loadedmetadata', onMeta);
-        tryApplyResume();
-        // 手机端：metadata 就绪可绘即揭；TV 端：只做续播 seek，揭遮罩交给 playing/首帧推进。
-        if (!tvMode && v.readyState >= 2) reveal();
-      };
-      v.addEventListener('loadedmetadata', onMeta);
-      if (tvMode) {
-        // TV：playing（真正起播）+ timeupdate 首帧推进 双确认才揭，避免音频先到就揭穿。
-        v.addEventListener('playing', reveal, { once: true });
-        v.addEventListener('timeupdate', revealOnFrame);
-      } else {
-        v.addEventListener('loadeddata', reveal);
-        v.addEventListener('playing', reveal);
-      }
-      firstFrameTimerRef.current = window.setTimeout(reveal, 4000);
-      // A：若 loadedmetadata 在监听器挂载前就已触发（HLS 起播时序），上面的监听会漏掉，
-      //    这里在 readyState>=1 时立即补一次 seek，保证续播一定生效。
-      if (v.readyState >= 1) onMeta();
-      // P5：旧实现 8 秒一到就 detachHls 判死 —— 弱网 / 冷启动 / 防盗链重握手稍慢，
-      //     视频就被永久断开，表现为「重新点进去一直转圈然后报超时」。
-      //     改成 8 秒只提示、20 秒才真正放弃，且期间不再打断 hls 加载。
-      loadTimer.current = window.setTimeout(() => {
-        if (alive && v.readyState < 1) {
-          loadTimer.current = window.setTimeout(() => {
-            if (alive && v.readyState < 1) {
-              detachHls(v);
-              setResolving(false);
-              setErr('视频加载超时：直链已返回但一直没能起播。\n' +
-                '排查：① 网盘 Cookie 过期/分享失效 → 「设置→网盘登录」重新登录；' +
-                '② 直链防盗链或已过期 → 换一集/换线路；' +
-                '③ 打开「设置→播放→媒体链路诊断」看是「直链没取到」还是「代理上游失败」。');
-            }
-          }, 12000);
+          setErr('该影视源未返回可播放地址，换条线路或换个影视源试试。');
+          return;
         }
-      }, 8000);
-      v.playbackRate = speed;
-      if (state.isPlaying) v.play().catch(() => {});
-    }).catch((e: any) => {
-      if (alive) {
-        setResolving(false);
-        setErr(e?.message || '解析播放地址失败，请换个影视源。');
-      }
-    });
+        await attachHlsWithBackend(v, it.playUrl, {
+          headers: it.raw?.headers as Record<string, string> | undefined,
+          onError: (msg?: string) => {
+            if (!alive) return;
+            detachHls(v);
+            setResolving(false);
+            setErr((msg || '视频加载失败') + '\n（可能是网络/防盗链/Cookie 失效；详情见「设置→播放→媒体链路诊断」）');
+          },
+        });
+        // V4.5.5 #13/#14：切集/换源揭遮罩要等「首帧真正解码」而不是仅 loadedmetadata。
+        // 旧版在 loadedmetadata（只有元数据/音轨到达）就 setResolving(false)，此时画面首帧未出，
+        // 黑底遮罩一揭就露出底层播放三角占位图 → 用户看到「有声音没画面 + 播放按钮图」。
+        // 新逻辑：metadata 只做续播 seek；揭遮罩等 loadeddata（readyState>=2，当前帧可绘），
+        // 并监听 playing 兜底，外加 4s 定时器兜底防某些源不触发 loadeddata。
+        let revealed = false;
+        // V4.5.8 #8/#9：TV 大屏下揭遮罩必须等「真正出帧」，不能只看 readyState>=2
+        //（那时往往只有音轨、首帧未绘 → 一揭就露播放占位图，出现"有声音没画面/先黑屏再占位图"）。
+        // 手机/桌面端保持原有 loadeddata 逻辑不变，避免回归。
+        const revealOnFrame = () => {
+          try {
+            if (v.currentTime > 0 && v.readyState >= 2 && !v.paused) reveal();
+          } catch {
+            /* ignore */
+          }
+        };
+        const reveal = () => {
+          if (revealed || !alive) return;
+          revealed = true;
+          if (firstFrameTimerRef.current) window.clearTimeout(firstFrameTimerRef.current);
+          v.removeEventListener('loadeddata', reveal);
+          v.removeEventListener('playing', reveal);
+          v.removeEventListener('timeupdate', revealOnFrame);
+          setResolving(false);
+        };
+        const onMeta = () => {
+          v.removeEventListener('loadedmetadata', onMeta);
+          tryApplyResume();
+          // 手机端：metadata 就绪可绘即揭；TV 端：只做续播 seek，揭遮罩交给 playing/首帧推进。
+          if (!tvMode && v.readyState >= 2) reveal();
+        };
+        v.addEventListener('loadedmetadata', onMeta);
+        if (tvMode) {
+          // TV：playing（真正起播）+ timeupdate 首帧推进 双确认才揭，避免音频先到就揭穿。
+          v.addEventListener('playing', reveal, { once: true });
+          v.addEventListener('timeupdate', revealOnFrame);
+        } else {
+          v.addEventListener('loadeddata', reveal);
+          v.addEventListener('playing', reveal);
+        }
+        firstFrameTimerRef.current = window.setTimeout(reveal, 4000);
+        // A：若 loadedmetadata 在监听器挂载前就已触发（HLS 起播时序），上面的监听会漏掉，
+        //    这里在 readyState>=1 时立即补一次 seek，保证续播一定生效。
+        if (v.readyState >= 1) onMeta();
+        // P5：旧实现 8 秒一到就 detachHls 判死 —— 弱网 / 冷启动 / 防盗链重握手稍慢，
+        //     视频就被永久断开，表现为「重新点进去一直转圈然后报超时」。
+        //     改成 8 秒只提示、20 秒才真正放弃，且期间不再打断 hls 加载。
+        loadTimer.current = window.setTimeout(() => {
+          if (alive && v.readyState < 1) {
+            loadTimer.current = window.setTimeout(() => {
+              if (alive && v.readyState < 1) {
+                detachHls(v);
+                setResolving(false);
+                setErr(
+                  '视频加载超时：直链已返回但一直没能起播。\n' +
+                    '排查：① 网盘 Cookie 过期/分享失效 → 「设置→网盘登录」重新登录；' +
+                    '② 直链防盗链或已过期 → 换一集/换线路；' +
+                    '③ 打开「设置→播放→媒体链路诊断」看是「直链没取到」还是「代理上游失败」。',
+                );
+              }
+            }, 12000);
+          }
+        }, 8000);
+        v.playbackRate = speed;
+        if (state.isPlaying) v.play().catch(() => {});
+      })
+      .catch((e: any) => {
+        if (alive) {
+          setResolving(false);
+          setErr(e?.message || '解析播放地址失败，请换个影视源。');
+        }
+      });
     return () => {
       alive = false;
       if (loadTimer.current) window.clearTimeout(loadTimer.current);
@@ -806,12 +933,20 @@ export function VideoPlayer({
   // 非 TV 端（手机/桌面）继续用播放器内的音量倍率。避免「小窗声大、进大屏声小」。
   useEffect(() => {
     if (!videoRef.current) return;
-    if (tvMode) { videoRef.current.volume = 1; videoRef.current.muted = false; }
-    else videoRef.current.volume = state.muted ? 0 : state.volume;
+    if (tvMode) {
+      videoRef.current.volume = 1;
+      videoRef.current.muted = false;
+    } else videoRef.current.volume = state.muted ? 0 : state.volume;
   }, [state.volume, state.muted, tvMode]);
-  useEffect(() => { if (videoRef.current) videoRef.current.playbackRate = speed; }, [speed]);
-  useEffect(() => { updateSettings({ playbackRate: speed }); }, [speed]);
-  useEffect(() => { setLocalCues([]); }, [detail.id, episodeIndex]);
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.playbackRate = speed;
+  }, [speed]);
+  useEffect(() => {
+    updateSettings({ playbackRate: speed });
+  }, [speed]);
+  useEffect(() => {
+    setLocalCues([]);
+  }, [detail.id, episodeIndex]);
 
   // ⑭ 换集/换剧时重置片头/片尾「一次性」标记。
   //    introDone / outroDone 都是 useRef，挂载后不会自动清零 → 第 1 集跳过后切第 2 集时仍为 true，
@@ -827,7 +962,8 @@ export function VideoPlayer({
     outroJustSet.current = false; // ① 切集清空「片尾首次设定」标记
     clearOutroTimer();
     outroEpisodeRef.current = episodeIndex; // V3.4.3 #3：记录本集序号，片尾 timer 归属校验，杜绝跨集连环跳
-    setLiveCur(0); setLiveDur(0); // V3.4.3 #2：清旧集进度/时长，避免 state.duration 兜底拿到旧值污染新集
+    setLiveCur(0);
+    setLiveDur(0); // V3.4.3 #2：清旧集进度/时长，避免 state.duration 兜底拿到旧值污染新集
     const v = videoRef.current;
     // v3.2.1 ⑥：换集时新视频元数据尚未就绪（duration 为 0/NaN），此时直接贴 currentTime 会被后续 load 覆盖，
     //   导致第二集从头播放。改法：设了片头就标记 pendingIntro，真正的 seek 交给 onLoadedMetadata 的 trySkipIntro；
@@ -836,12 +972,18 @@ export function VideoPlayer({
       pendingIntro.current = true; // 设了片头即跳（总开关已移除）
       // C1：多集共用同一 playUrl 时 loadedmetadata 不会再次触发，onLoadedMetadata 里的 trySkipIntro 收不到。
       //     这里主动尝试跳片头，并用短轮询兜底直到真正跳过（元数据就绪前 duration 为 0，轮询等其就绪）。
-      const trySeek = () => { const vv = videoRef.current; if (vv && vv.duration > 0) trySkipIntro(); };
+      const trySeek = () => {
+        const vv = videoRef.current;
+        if (vv && vv.duration > 0) trySkipIntro();
+      };
       trySeek();
       let ticks = 0;
       const iv = window.setInterval(() => {
         ticks++;
-        if (introDone.current || ticks > 40) { window.clearInterval(iv); return; }
+        if (introDone.current || ticks > 40) {
+          window.clearInterval(iv);
+          return;
+        }
         trySeek();
       }, 100);
       return () => window.clearInterval(iv); // effect 重跑/卸载时停掉轮询
@@ -873,7 +1015,11 @@ export function VideoPlayer({
       pendingIntro.current = true;
       introSoughtRef.current = true;
       player.seek(introSec);
-      try { v.currentTime = introSec; } catch { /* ignore */ }
+      try {
+        v.currentTime = introSec;
+      } catch {
+        /* ignore */
+      }
       if (v.currentTime >= introSec - 0.6) {
         introDone.current = true;
         pendingIntro.current = false;
@@ -901,7 +1047,11 @@ export function VideoPlayer({
       introSoughtRef.current = true;
       pendingIntro.current = true;
       player.seek(introSec);
-      try { v.currentTime = introSec; } catch { /* ignore */ }
+      try {
+        v.currentTime = introSec;
+      } catch {
+        /* ignore */
+      }
     }
     // 已到或刚 seek 到片头点：统一确认跳过（不依赖 introSoughtRef 的历史值）
     introDone.current = true;
@@ -916,13 +1066,28 @@ export function VideoPlayer({
   const outroJustSet = useRef(false); // ① 点片尾设定那一次才「先播 2 秒再跳」，之后每次立即跳
   const outroTimer = useRef<number | undefined>(undefined);
   const outroEpisodeRef = useRef(episodeIndex); // V3.4.3 #3：timer 创建时的集序号，回调比对不符即丢弃，双保险防连环跳
-  const clearOutroTimer = () => { if (outroTimer.current) { window.clearTimeout(outroTimer.current); outroTimer.current = undefined; } };
+  const clearOutroTimer = () => {
+    if (outroTimer.current) {
+      window.clearTimeout(outroTimer.current);
+      outroTimer.current = undefined;
+    }
+  };
 
   // V4.5.7 #16：方案C 借用小窗 video 时，React 的 onLoadedMetadata/onTimeUpdate/onSeeked 都绑在
   // 占位 <video>（display:none）上不会触发，片头/片尾判定失效。借用分支会给真实 video 挂原生监听
   // 并转发到这些函数；用 ref 保存最新引用，避免闭包捕获到旧的 introSec/outroSec/settings。
-  const skipFnsRef = useRef<{ intro: () => void; introBorrow: () => void; outro: () => void; resume: () => void; armOutro: () => void }>({
-    intro: () => {}, introBorrow: () => {}, outro: () => {}, resume: () => {}, armOutro: () => {},
+  const skipFnsRef = useRef<{
+    intro: () => void;
+    introBorrow: () => void;
+    outro: () => void;
+    resume: () => void;
+    armOutro: () => void;
+  }>({
+    intro: () => {},
+    introBorrow: () => {},
+    outro: () => {},
+    resume: () => {},
+    armOutro: () => {},
   });
   // V4.5.10 #9：播完一集的统一处理——React 的 onEnded 绑在占位 video（借用模式下收不到），
   // 借用的真实 video 上挂原生 ended 监听转发到这里。用 ref 保存最新引用避免闭包捕获旧的集序号。
@@ -940,12 +1105,21 @@ export function VideoPlayer({
     const v = videoRef.current;
     // V3.4.2 #4：本集元数据尚未就绪（刚切集、<video> 仍是旧集 currentTime/duration）时不判定片尾，
     //     否则旧集末尾残留数据会算出极小 remain，秒切到再下一集。outroArmedRef 在新集 onLoadedMetadata 置 true。
-    if (!outroArmedRef.current) { clearOutroTimer(); return; }
-    if (outroEpisodeRef.current !== episodeIndex) { clearOutroTimer(); return; } // V3.4.3 #3：归属不符（已切集）直接丢弃，防跨集连环跳
+    if (!outroArmedRef.current) {
+      clearOutroTimer();
+      return;
+    }
+    if (outroEpisodeRef.current !== episodeIndex) {
+      clearOutroTimer();
+      return;
+    } // V3.4.3 #3：归属不符（已切集）直接丢弃，防跨集连环跳
     // C2：真实时长兜底优先用 <video> 实时时长（state.duration 偶发未就绪/滞后），再回退 liveDur / state.duration，
     //     保证跨集切换后片尾判定拿到的就是当前集的真实长度，避免「第 2 集片尾不跳」。
-    const dur = (v && isFinite(v.duration) && v.duration > 0 && v.duration !== Infinity ? v.duration : 0)
-      || liveDur || state.duration || 0;
+    const dur =
+      (v && isFinite(v.duration) && v.duration > 0 && v.duration !== Infinity ? v.duration : 0) ||
+      liveDur ||
+      state.duration ||
+      0;
     if (!v || !outroSec || !dur || outroDone.current) return; // 设了片尾即跳，无需总开关
     // ===== V3.4.4 #2：修正判定语义 —— outroSec 是「片尾开始的绝对时间点」，不是「片尾时长」=====
     // 旧写法：remain = dur - currentTime; if (remain <= outroSec) …
@@ -962,14 +1136,22 @@ export function VideoPlayer({
       if (!outroTimer.current) {
         const firstSet = outroJustSet.current; // 仅首次设定那次等 2 秒，之后立即跳（300ms 给一帧渲染）
         const epAtArm = episodeIndex; // V3.4.3 #3：锁定时刻的集序号
-        outroTimer.current = window.setTimeout(() => {
-          outroTimer.current = undefined;
-          outroJustSet.current = false;
-          outroDone.current = true;
-          // 双保险：仅当归属仍为当前集才跳下一集，杜绝跨集乱序连环跳（如 2→3→5→4）
-          if (outroEpisodeRef.current === epAtArm && detail.episodes && epAtArm < detail.episodes.length - 1) { onSelectEpisode(epAtArm + 1); toast('已跳过片尾'); }
-          else { setEnded(true); toast('已播至片尾'); } // 末集或已切集：走 B 方案（重播浮层）
-        }, firstSet ? 2000 : 300);
+        outroTimer.current = window.setTimeout(
+          () => {
+            outroTimer.current = undefined;
+            outroJustSet.current = false;
+            outroDone.current = true;
+            // 双保险：仅当归属仍为当前集才跳下一集，杜绝跨集乱序连环跳（如 2→3→5→4）
+            if (outroEpisodeRef.current === epAtArm && detail.episodes && epAtArm < detail.episodes.length - 1) {
+              onSelectEpisode(epAtArm + 1);
+              toast('已跳过片尾');
+            } else {
+              setEnded(true);
+              toast('已播至片尾');
+            } // 末集或已切集：走 B 方案（重播浮层）
+          },
+          firstSet ? 2000 : 300,
+        );
       }
     } else {
       // 离开片尾区（用户手动往回拖）→ 取消延迟，避免误切
@@ -983,7 +1165,9 @@ export function VideoPlayer({
     introBorrow: trySkipIntroBorrow,
     outro: trySkipOutro,
     resume: tryApplyResume,
-    armOutro: () => { outroArmedRef.current = true; },
+    armOutro: () => {
+      outroArmedRef.current = true;
+    },
   };
 
   // ⑧ 片头/片尾「一键设定」：点一下用当前播放进度设定、再点清空；长按(500ms)打开分:秒手动输入面板
@@ -1006,7 +1190,15 @@ export function VideoPlayer({
         },
       });
       if (which === 'outro' && next > 0) outroJustSet.current = true; // ① 本次设定后先播 2 秒再跳
-      toast(which === 'intro' ? (next > 0 ? `已设片头：${fmtTime(next)}` : '已取消片头') : (next > 0 ? `已设片尾：${fmtTime(next)}` : '已取消片尾'));
+      toast(
+        which === 'intro'
+          ? next > 0
+            ? `已设片头：${fmtTime(next)}`
+            : '已取消片头'
+          : next > 0
+            ? `已设片尾：${fmtTime(next)}`
+            : '已取消片尾',
+      );
     } catch (e: any) {
       toast('跳过设置失败：' + (e?.message || String(e)), 'err');
     }
@@ -1015,14 +1207,21 @@ export function VideoPlayer({
   // v3.2.2⑥：进度条拖动手势（pointer 事件，竖屏横屏通用；与现有 touch 手势不冲突——bar 是 hitControl，touch 冒泡到 stage 会被 return）
   const barDraggingRef = useRef(false);
   const seekToClientX = (clientX: number, el: HTMLElement) => {
-    const v = videoRef.current; if (!v || !liveDur) return;
+    const v = videoRef.current;
+    if (!v || !liveDur) return;
     const r = el.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
     const target = ratio * liveDur;
-    v.currentTime = target; setLiveCur(target); player.seek(target);
+    v.currentTime = target;
+    setLiveCur(target);
+    player.seek(target);
   };
   const onBarPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    try { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try {
+      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     barDraggingRef.current = true;
     startSeekLoading(false); // ⑨：拖动用，不隐藏控件（bar 需保持可交互）
     seekToClientX(e.clientX, e.currentTarget as HTMLDivElement);
@@ -1033,7 +1232,11 @@ export function VideoPlayer({
   const onBarPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (barDraggingRef.current) {
       barDraggingRef.current = false;
-      try { (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      try {
+        (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
       saveProgress(true);
       endSeekGesture(); // ⑨：拖动结束，等 seek 到位后收圈
       scheduleHide(); // V3.3.7 九：抬手后重新起 3 秒倒计时（拖动期间被挂起）
@@ -1064,7 +1267,10 @@ export function VideoPlayer({
   const onPip = async () => {
     // ⑬ 先检测原生桥；不可用则提示并退出，不再退化到 HTML5 PiP ——
     //    卓易通/鸿蒙 WebView 不支持 requestPictureInPicture，退化会直接把 DOMException 抛给用户看到。
-    if (!pipBridgeReady()) { toast('当前环境不支持画中画'); return; }
+    if (!pipBridgeReady()) {
+      toast('当前环境不支持画中画');
+      return;
+    }
     try {
       // ② 原生系统级画中画：点按钮即退出 App、桌面浮 16:9 小窗（A 方案）
       const m = (window as any).MuHaiAndroid;
@@ -1133,7 +1339,9 @@ export function VideoPlayer({
   const [cacheSheetOpen, setCacheSheetOpen] = useState(false);
   const [cacheWifiOnly, setCacheWifiOnly] = useState<boolean>(() => localStorage.getItem('rf_cache_wifi') !== '0');
   const [cacheNextCount, setCacheNextCount] = useState<boolean>(() => localStorage.getItem('rf_cache_next') === '1');
-  const refreshLevels = useCallback(() => { setLevels(getLevels(videoRef.current)); }, []);
+  const refreshLevels = useCallback(() => {
+    setLevels(getLevels(videoRef.current));
+  }, []);
   // V3.7.5 #2：弱网标记。播放器出现 stalled/waiting（缓冲空）时置位，8s 内视为弱网。
   // 弱网期间不强制锁回用户选过的高码率档位，交给 ABR 自适应，避免「卡一下播一下再卡」。
   const weakNetRef = useRef(false);
@@ -1142,7 +1350,9 @@ export function VideoPlayer({
     if (!v) return;
     const onStall = () => {
       weakNetRef.current = true;
-      window.setTimeout(() => { weakNetRef.current = false; }, 8000);
+      window.setTimeout(() => {
+        weakNetRef.current = false;
+      }, 8000);
     };
     v.addEventListener('stalled', onStall);
     v.addEventListener('waiting', onStall);
@@ -1178,7 +1388,10 @@ export function VideoPlayer({
     const ls = getLevels(videoRef.current);
     setLevels(ls);
     // S2：档位不足两档（单码率 m3u8 或 mp4 直链）时不可切，明确告诉用户为什么
-    if (ls.length < 2) { toast('当前片源只有一档，无法切换清晰度'); return; }
+    if (ls.length < 2) {
+      toast('当前片源只有一档，无法切换清晰度');
+      return;
+    }
     setLevelOpen(true);
   };
   const pickLevel = (index: number) => {
@@ -1211,7 +1424,13 @@ export function VideoPlayer({
       for (const ep of next) {
         const url = ep.url || (ep as any).playUrl;
         if (!url) continue;
-        downloadStore.start({ ...detail, id: detail.id + '#' + ep.name, title: `${detail.title} ${ep.name}`, playUrl: url, episodes: [ep] } as typeof detail);
+        downloadStore.start({
+          ...detail,
+          id: detail.id + '#' + ep.name,
+          title: `${detail.title} ${ep.name}`,
+          playUrl: url,
+          episodes: [ep],
+        } as typeof detail);
       }
     }
     setCacheSheetOpen(false);
@@ -1230,7 +1449,10 @@ export function VideoPlayer({
   //   失败则留在竖屏并提示，最坏情况只是「点了没反应」，永不出现假横屏。
   const toggleLandscape = () => {
     if (tvMode) return; // V4.3.9：电视端锁定横屏全屏，禁止任何切回竖屏入口
-    if (landscape) { setLandscape(false); return; } // 退出横屏无需等待，立即退回竖屏播放页
+    if (landscape) {
+      setLandscape(false);
+      return;
+    } // 退出横屏无需等待，立即退回竖屏播放页
     if (landPendingRef.current) return;
     landPendingRef.current = true;
     requestOrientation('landscape', {
@@ -1260,7 +1482,10 @@ export function VideoPlayer({
         window.removeEventListener('orientationchange', onCheck);
       };
     }, 3000);
-    return () => { window.clearTimeout(t); cleanup?.(); };
+    return () => {
+      window.clearTimeout(t);
+      cleanup?.();
+    };
   }, [landscape]);
 
   // 锁屏（点播）：B 组 8 条模型
@@ -1269,10 +1494,13 @@ export function VideoPlayer({
   const toggleLock = () => {
     const next = !locked;
     setLocked(next);
-    if (lockTimer.current) { window.clearTimeout(lockTimer.current); lockTimer.current = undefined; }
+    if (lockTimer.current) {
+      window.clearTimeout(lockTimer.current);
+      lockTimer.current = undefined;
+    }
     if (next) {
       setControlsVisible(true); // 锁定态保持控件层渲染（小锁在 .locked 下始终可见），不被 3 秒隐藏整层
-      setLockHidden(false);     // 小锁立即出现
+      setLockHidden(false); // 小锁立即出现
       lockTimer.current = window.setTimeout(() => setLockHidden(true), 3000); // B5：3 秒后自动隐藏
     } else {
       setLockHidden(false);
@@ -1291,7 +1519,10 @@ export function VideoPlayer({
   // ③ 单击/双击：移动端统一走 touch 路径（onStageTouchEnd），这里只在「非触摸」(桌面鼠标)时生效。
   // 触摸结束后 700ms 内的合成 click 一律忽略，避免移动端一次点按被 click+touch 双重触发导致 toggle 抵消。
   const onStageClick = () => {
-    if (locked) { setLockHidden((v) => !v); return; }
+    if (locked) {
+      setLockHidden((v) => !v);
+      return;
+    }
     if (Date.now() - lastTouchRef.current < 700) return;
     toggleControls();
   };
@@ -1315,22 +1546,36 @@ export function VideoPlayer({
     const hitControl = !!(e.target as HTMLElement | null)?.closest?.('button, .play-ico, .bar, input, a');
     // ⑨ 控件隐藏时，点「原按钮位置」只把控件唤出、不触发按钮：touch 阶段就吞掉，按钮收不到 touch/click
     if (hitControl && !controlsVisible) {
-      try { e.preventDefault(); } catch { /* ignore */ }
+      try {
+        e.preventDefault();
+      } catch {
+        /* ignore */
+      }
       setControlsVisible(true);
       if (state.isPlaying) scheduleHide();
-      el.__sx = null; el.__moved = true; return;
+      el.__sx = null;
+      el.__moved = true;
+      return;
     }
-    if (hitControl) { el.__sx = null; el.__moved = true; return; }
+    if (hitControl) {
+      el.__sx = null;
+      el.__moved = true;
+      return;
+    }
 
     // 阻止默认行为，避免移动端 touch 后触发 ghost click（否则单击显隐会被 click 再触发一次抵消）
-    try { e.preventDefault(); } catch { /* ignore */ }
+    try {
+      e.preventDefault();
+    } catch {
+      /* ignore */
+    }
     el.__sx = t.clientX;
     el.__sy = t.clientY;
     el.__accum = 0;
     el.__dir = 0;
     el.__backing = false;
-    el.__ts = Date.now();        // 轻触起始时间
-    el.__moved = false;          // 是否发生滑动
+    el.__ts = Date.now(); // 轻触起始时间
+    el.__moved = false; // 是否发生滑动
     // B11：锁定态仍要记录轻触起点（供「单击切小锁显隐」判定），
     //      但不初始化亮度/音量基准、也不允许滑动 —— 滑动由 onStageTouchMove 的 locked 分支继续拦。
     if (locked) return;
@@ -1345,24 +1590,39 @@ export function VideoPlayer({
     const t = e.touches[0];
     const dx = t.clientX - el.__sx;
     const dy = t.clientY - el.__sy;
-    if (el.__sx <= SWIPE_EDGE && dx > 60 && Math.abs(dy) < 80) { el.__backing = true; return; }
+    if (el.__sx <= SWIPE_EDGE && dx > 60 && Math.abs(dy) < 80) {
+      el.__backing = true;
+      return;
+    }
     if (el.__backing) return;
     if (Math.abs(dx) >= 10 || Math.abs(dy) >= 10) el.__moved = true; // 标记发生滑动
     if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return; // 死区
     if (Math.abs(dy) > Math.abs(dx)) {
       // 竖向：左半亮度 / 右半音量
       const start = el.__half === 'left' ? el.__bStart : el.__vStart;
-      const val = Math.max(0, Math.min(1, start + (-dy) / 320));
+      const val = Math.max(0, Math.min(1, start + -dy / 320));
       if (el.__half === 'left') {
         const b = Math.round(val * 100) / 100;
         setBrightness(b);
         brightnessRef.current = b;
-        try { localStorage.setItem('rf_brightness', String(b)); } catch { /* ignore */ }
-        try { (window as any).MuHaiAndroid?.setBrightness?.(b); } catch { /* ignore */ }
+        try {
+          localStorage.setItem('rf_brightness', String(b));
+        } catch {
+          /* ignore */
+        }
+        try {
+          (window as any).MuHaiAndroid?.setBrightness?.(b);
+        } catch {
+          /* ignore */
+        }
         showHud('bright', Math.round(val * 100));
       } else {
         // T5：只调系统音量；video.volume 恒为 1、muted 恒为 false，不做双轨相乘
-        try { (window as any).MuHaiAndroid?.setVolume?.(val); } catch { /* ignore */ }
+        try {
+          (window as any).MuHaiAndroid?.setVolume?.(val);
+        } catch {
+          /* ignore */
+        }
         systemVolRef.current = val;
         showHud('vol', Math.round(val * 100));
       }
@@ -1377,7 +1637,7 @@ export function VideoPlayer({
         // duration 未就绪（HLS 初期常 NaN/0）时直接跳过，避免 currentTime 被 clamp 到 0 重头播放。
         const v = videoRef.current;
         const cur = v ? v.currentTime : state.progress;
-        const d = v && isFinite(v.duration) && v.duration > 0 ? v.duration : (state.duration || 0);
+        const d = v && isFinite(v.duration) && v.duration > 0 ? v.duration : state.duration || 0;
         if (d <= 0) return;
         const target = Math.max(0, Math.min(d, cur + dir * SWIPE_STEP * crossed));
         if (v) v.currentTime = target;
@@ -1401,12 +1661,20 @@ export function VideoPlayer({
         // B11：锁定态走独立分支 —— 双击暂停已禁用，没必要再等 280ms 判双击；
         //      单击立即切换显隐（锁定态由 CSS 保证只有小锁可见，所以等于只切小锁）
         if (locked) {
-          if (tapTimer.current) { window.clearTimeout(tapTimer.current); tapTimer.current = undefined; }
-          if (singleHideTimer.current) { window.clearTimeout(singleHideTimer.current); singleHideTimer.current = undefined; }
+          if (tapTimer.current) {
+            window.clearTimeout(tapTimer.current);
+            tapTimer.current = undefined;
+          }
+          if (singleHideTimer.current) {
+            window.clearTimeout(singleHideTimer.current);
+            singleHideTimer.current = undefined;
+          }
           // V3.5.5：锁定态点屏幕 = 唤出/收起小锁，同时把整层从 .hide 里拉回来
           // （否则小锁 pointer-events:none，用户看不到也点不到锁，无法解锁）
-          if (!controlsVisible) { setControlsVisible(true); setLockHidden(false); }
-          else setLockHidden((v) => !v);
+          if (!controlsVisible) {
+            setControlsVisible(true);
+            setLockHidden(false);
+          } else setLockHidden((v) => !v);
         } else if (epOpen) {
           setEpOpen(false); // ⑦ 横屏选集浮层：点播放窗口空白即关
         } else if (settingsOpen) {
@@ -1417,7 +1685,10 @@ export function VideoPlayer({
           // 第二击 = 双击：播放/暂停。
           window.clearTimeout(tapTimer.current);
           tapTimer.current = undefined;
-          if (singleHideTimer.current) { window.clearTimeout(singleHideTimer.current); singleHideTimer.current = undefined; }
+          if (singleHideTimer.current) {
+            window.clearTimeout(singleHideTimer.current);
+            singleHideTimer.current = undefined;
+          }
           const wasVisible = el.__tapVisible !== false;
           player.toggle();
           setControlsVisible(wasVisible);
@@ -1429,13 +1700,18 @@ export function VideoPlayer({
           // ⑩ 双击判定窗口（280ms）与单击显隐（280ms）分离。
           //     第一击不再立即显示图标（解决「双击暂停会闪一下所有图标」）：
           //     280ms 内无第二击 = 单击 → 可见态隐藏 / 隐藏态显示；有第二击 = 双击 → 只 toggle，不改显隐。
-          tapTimer.current = window.setTimeout(() => { tapTimer.current = undefined; }, 280);
+          tapTimer.current = window.setTimeout(() => {
+            tapTimer.current = undefined;
+          }, 280);
           singleHideTimer.current = window.setTimeout(() => {
             singleHideTimer.current = undefined;
             if (wasVisible) {
               // ④：可见态单击 → 隐藏；顺手清掉可能残留的自动隐藏定时器，避免再次翻面
               setControlsVisible(false);
-              if (hideTimer.current) { window.clearTimeout(hideTimer.current); hideTimer.current = undefined; }
+              if (hideTimer.current) {
+                window.clearTimeout(hideTimer.current);
+                hideTimer.current = undefined;
+              }
             } else {
               // ④：隐藏态单击 → 显示，并重新启动 3 秒自动隐藏倒计时（此前漏了 scheduleHide，控件一直亮着）
               setControlsVisible(true);
@@ -1456,11 +1732,18 @@ export function VideoPlayer({
       //    若不在这里补一刀，seekGestureActive.current 永远为 true，clearSeekLoadingOnSettled 永远清不掉圈（①）。
       //    竖滑（亮度/音量）没起过圈，endSeekGesture 是无害空操作。
       if (el.__moved) endSeekGesture();
-      el.__sx = null; el.__sy = null; el.__accum = 0; el.__dir = 0; el.__backing = false; el.__half = null; el.__moved = false; el.__ts = 0;
+      el.__sx = null;
+      el.__sy = null;
+      el.__accum = 0;
+      el.__dir = 0;
+      el.__backing = false;
+      el.__half = null;
+      el.__moved = false;
+      el.__ts = 0;
       lastTouchRef.current = Date.now(); // ③ 抑制随后合成的 click
     }
   };
-  const tapTimer = useRef<number | undefined>(undefined);   // 双击判定窗口（第一击后 280ms 内有第二击 = 双击）
+  const tapTimer = useRef<number | undefined>(undefined); // 双击判定窗口（第一击后 280ms 内有第二击 = 双击）
   const singleHideTimer = useRef<number | undefined>(undefined); // 单击隐藏（280ms，与双击窗口分离，避免 clearTapTimer 误清导致双击失效）
   // K2：清掉可能残留的单击/双击定时器。
   // 场景 —— 先点一下空白（起了 280ms 定时器），紧接着点某个控件按钮：
@@ -1470,7 +1753,10 @@ export function VideoPlayer({
   // 又能一次性覆盖 overlay 内的所有按钮（含横屏底部 10 个工具键）。
   const clearTapTimer = useCallback(() => {
     // 只清单击隐藏定时器；绝不碰 tapTimer（双击窗口），否则第二次轻触的 touchstart 捕获清掉第一次轻触的窗口，双击失效（⑥）
-    if (singleHideTimer.current) { window.clearTimeout(singleHideTimer.current); singleHideTimer.current = undefined; }
+    if (singleHideTimer.current) {
+      window.clearTimeout(singleHideTimer.current);
+      singleHideTimer.current = undefined;
+    }
   }, []);
   // ⑭ 控件隐藏时的点击守卫（挂在竖屏/横屏 overlay 的 onClickCapture）
   // 需求：控件自动隐藏后点屏幕，无论点的是空白还是「原本有图标的位置」，都只是把控件唤出来，
@@ -1486,7 +1772,10 @@ export function VideoPlayer({
     if (pipModeRef.current) return;
     // V3.5.5：锁定态若整层处于 .hide（状态异常残留），点屏幕要能把整层唤回来，
     // 否则小锁 pointer-events:none + 本函数放行 = 点屏幕永远无法让小锁再现。
-    if (locked) { if (!controlsVisible) setControlsVisible(true); return; }
+    if (locked) {
+      if (!controlsVisible) setControlsVisible(true);
+      return;
+    }
     if (controlsVisible) return;
     e.stopPropagation();
     e.preventDefault();
@@ -1549,7 +1838,8 @@ export function VideoPlayer({
       const isRight = k === 'ArrowRight' || k === 'Right' || code === 22;
       const isUp = k === 'ArrowUp' || k === 'Up' || code === 19;
       const isDown = k === 'ArrowDown' || k === 'Down' || code === 20;
-      const isOk = k === 'Enter' || k === 'OK' || k === 'Select' || k === ' ' || code === 13 || code === 23 || code === 66;
+      const isOk =
+        k === 'Enter' || k === 'OK' || k === 'Select' || k === ' ' || code === 13 || code === 23 || code === 66;
 
       // V4.5.3 #12：选集浮层打开时，方向键 + OK 全部放行给 focusNav（window 捕获先于 document 捕获，
       // 这里若不 return 会 stopPropagation 吞掉按键，导致浮层内光标不动、OK 不切集）。
@@ -1564,7 +1854,13 @@ export function VideoPlayer({
           setControlsVisible(false);
           // 关键（第4问）：控制层隐藏时清除残留焦点，避免之后按 OK 误触发隐藏的按钮（如"下集"）
           const ae = document.activeElement as HTMLElement | null;
-          if (ae && ae.hasAttribute && ae.hasAttribute('data-tvp-btn')) { try { (ae as HTMLElement).blur(); } catch { /* ignore */ } }
+          if (ae && ae.hasAttribute && ae.hasAttribute('data-tvp-btn')) {
+            try {
+              (ae as HTMLElement).blur();
+            } catch {
+              /* ignore */
+            }
+          }
         }, 3000);
       };
 
@@ -1575,19 +1871,26 @@ export function VideoPlayer({
         setControlsVisible(false);
         if (hideTimer.current) window.clearTimeout(hideTimer.current);
         const ae = document.activeElement as HTMLElement | null;
-        if (ae && ae.hasAttribute && ae.hasAttribute('data-tvp-btn')) { try { ae.blur(); } catch { /* ignore */ } }
+        if (ae && ae.hasAttribute && ae.hasAttribute('data-tvp-btn')) {
+          try {
+            ae.blur();
+          } catch {
+            /* ignore */
+          }
+        }
         return;
       }
       if (isLeft || isRight) {
         e.preventDefault();
         e.stopPropagation();
         // 第5问/第15问：功能键显示时，左右键 = 移动光标（循环），不是快进。
-        if (shown && moveTvButtonFocus(isRight ? 1 : -1)) { armHide(); return; }
+        if (shown && moveTvButtonFocus(isRight ? 1 : -1)) {
+          armHide();
+          return;
+        }
         // 功能键隐藏时，左右键 = 快进/快退（保留顶部 seek-bubble 时间提示，去掉中央大黑块）。
         if (player.getState().current) {
-          const target = isLeft
-            ? Math.max(0, cur - STEP)
-            : Math.min(dur > 0 ? dur : 1e9, cur + STEP);
+          const target = isLeft ? Math.max(0, cur - STEP) : Math.min(dur > 0 ? dur : 1e9, cur + STEP);
           player.seek(target);
           setLiveCur(target);
           // V4.5.4 #8：TV 左右键快进/快退起「加载中」转圈。
@@ -1595,7 +1898,9 @@ export function VideoPlayer({
           // 不再早于视频就绪就消失；兜底从 800ms 延长到 4000ms，仅防个别源完全不触发事件时卡死。
           startSeekLoading(false);
           if (tvSeekTimer.current) window.clearTimeout(tvSeekTimer.current);
-          tvSeekTimer.current = window.setTimeout(() => { clearSeekLoadingNow(); }, 4000);
+          tvSeekTimer.current = window.setTimeout(() => {
+            clearSeekLoadingNow();
+          }, 4000);
           setSeekBubble({ dir: isRight ? 1 : -1, delta: STEP, target });
           if (seekBubbleTimer.current) window.clearTimeout(seekBubbleTimer.current);
           seekBubbleTimer.current = window.setTimeout(() => setSeekBubble(null), 1200);
@@ -1633,7 +1938,13 @@ export function VideoPlayer({
           setControlsVisible(false);
           if (hideTimer.current) window.clearTimeout(hideTimer.current);
           const a2 = document.activeElement as HTMLElement | null;
-          if (a2 && a2.hasAttribute && a2.hasAttribute('data-tvp-btn')) { try { a2.blur(); } catch { /* ignore */ } }
+          if (a2 && a2.hasAttribute && a2.hasAttribute('data-tvp-btn')) {
+            try {
+              a2.blur();
+            } catch {
+              /* ignore */
+            }
+          }
         } else {
           // V4.5.5 #7：暂停后按 OK 恢复播放——退出暂停态，但保持控件层隐藏，
           // 不再弹出左上标题/右上时间/功能键/进度条。需要时按 ↓ 再调出。
@@ -1641,7 +1952,13 @@ export function VideoPlayer({
           setControlsVisible(false);
           if (hideTimer.current) window.clearTimeout(hideTimer.current);
           const a3 = document.activeElement as HTMLElement | null;
-          if (a3 && a3.hasAttribute && a3.hasAttribute('data-tvp-btn')) { try { a3.blur(); } catch { /* ignore */ } }
+          if (a3 && a3.hasAttribute && a3.hasAttribute('data-tvp-btn')) {
+            try {
+              a3.blur();
+            } catch {
+              /* ignore */
+            }
+          }
         }
         return;
       }
@@ -1664,7 +1981,10 @@ export function VideoPlayer({
   // 该 click 会落在刚弹出、盖住全屏的遮罩上，导致面板被同一次手势秒关（表现为「闪一下」）。
   // 遮罩的 onClick 在打开后 400ms 内忽略点击，即可避免误关；你主动再次点遮罩仍正常关闭。
   const subStyleOpenAt = useRef(0);
-  const openSubStyle = () => { subStyleOpenAt.current = Date.now(); setShowSubStyle(true); };
+  const openSubStyle = () => {
+    subStyleOpenAt.current = Date.now();
+    setShowSubStyle(true);
+  };
 
   // V3.4.0：弹幕开关挂了 onTouchStart + onClick 双触发（部分机型 click 派发不到按钮）。
   // 真机一次轻触会先走 touchstart 再合成 click，若不做去重会被「开→关」抵消。
@@ -1673,11 +1993,16 @@ export function VideoPlayer({
   const danmakuTouchFired = useRef(false);
   const danmakuTouchToggle = () => {
     danmakuTouchFired.current = true;
-    window.setTimeout(() => { danmakuTouchFired.current = false; }, 600);
+    window.setTimeout(() => {
+      danmakuTouchFired.current = false;
+    }, 600);
     toggleDanmaku();
   };
   const danmakuClickToggle = () => {
-    if (danmakuTouchFired.current) { danmakuTouchFired.current = false; return; }
+    if (danmakuTouchFired.current) {
+      danmakuTouchFired.current = false;
+      return;
+    }
     toggleDanmaku();
   };
 
@@ -1685,7 +2010,7 @@ export function VideoPlayer({
   // V3.3.7 六：弹幕样式（作用到 .dm，与外挂字幕的 ss 分开）
   const ds = settings.danmakuStyle;
   const cues = localCues.length ? localCues : detail.subtitles?.[0]?.cues;
-  const activeCue = (settings.enableSubtitle && danmaku === false) ? getActiveCue(cues, state.progress) : null;
+  const activeCue = settings.enableSubtitle && danmaku === false ? getActiveCue(cues, state.progress) : null;
   // P5：6 个选项各自落到「objectFit + 容器比例」的组合（此前 16:9 / 4:3 / 原始 是死选项，点了跟默认一样）
   //   默认  contain  完整显示，不变形不裁切（默认档保持不变，见 P5-5）
   //   16:9  锁 16/9 容器 + cover  强制按 16:9 呈现，靠裁切实现，不变形
@@ -1695,9 +2020,12 @@ export function VideoPlayer({
   //   裁剪  cover                铺满容器，裁掉溢出部分，不变形
   // P5-6：播放器抽屉「画面缩放」优先于全局播放设置；抽屉选「默认」时才回落到全局设置。
   //      修复之前全局 settings.videoScale 恒为 'contain'，导致抽屉里除「默认」外全部按钮失效的 bug。
-  const objectFitFromSettings = settings.videoScale === 'cover' ? 'cover' : settings.videoScale === 'stretch' ? 'fill' : 'contain';
+  const objectFitFromSettings =
+    settings.videoScale === 'cover' ? 'cover' : settings.videoScale === 'stretch' ? 'fill' : 'contain';
   const videoStyle: React.CSSProperties = {
-    objectFit: (scaleMode !== '默认' ? (SCALE_FIT[scaleMode] ?? 'contain') : objectFitFromSettings) as React.CSSProperties['objectFit'],
+    objectFit: (scaleMode !== '默认'
+      ? (SCALE_FIT[scaleMode] ?? 'contain')
+      : objectFitFromSettings) as React.CSSProperties['objectFit'],
     objectPosition: 'center', // P5-2：「原始」不放大时居中
     filter: brightness < 1 ? `brightness(${brightness})` : undefined,
   };
@@ -1705,7 +2033,7 @@ export function VideoPlayer({
   // V4.5.8 #12：TV 大屏是 fixed 全屏舞台，借用 video 以 width/height:100% 撑满，
   // 若再给 screen 容器锁 aspect-ratio（16/9、4/3）会与全屏尺寸冲突 → 黑屏/错位。
   // 故 TV 模式下不再锁容器比例，尺寸切换只改借用 video 的 object-fit（cycleScale/借用挂载处已处理）。
-  const lockRatio = tvMode ? '' : (SCALE_RATIO[scaleMode] || '');
+  const lockRatio = tvMode ? '' : SCALE_RATIO[scaleMode] || '';
   // V3.3.6 八·二：genre 标签整行删除，改由子站指示 [图标]│[子站名] 代替
   const vr = detail.raw as any;
   const filmYear = vr?.vod_year || vr?.year;
@@ -1769,22 +2097,41 @@ export function VideoPlayer({
   // T5：进入播放器时读系统当前音量作为手势起点（"从系统当前音量接着调，不是回到 100"）
   const systemVolRef = useRef(1);
   useEffect(() => {
-    try { const v = (window as any).MuHaiAndroid?.getVolume?.(); if (typeof v === 'number') systemVolRef.current = v; } catch { /* ignore */ }
-    if (videoRef.current) { videoRef.current.volume = 1; videoRef.current.muted = false; } // 视频音量恒为 1，不做乘数
+    try {
+      const v = (window as any).MuHaiAndroid?.getVolume?.();
+      if (typeof v === 'number') systemVolRef.current = v;
+    } catch {
+      /* ignore */
+    }
+    if (videoRef.current) {
+      videoRef.current.volume = 1;
+      videoRef.current.muted = false;
+    } // 视频音量恒为 1，不做乘数
   }, []);
 
   if (collapsed) {
     return (
       <div className="video-mini-bar" onClick={() => setCollapsed(false)}>
-        <span className="vm-thumb" style={{ background: gradientFor(detail.title) }}>{initial(detail.title)}</span>
-        <span className="vm-title">{detail.title} · {epName}{castDevice ? ` · 投屏到 ${castDevice}` : ''}</span>
-        <span className="vm-expand"><Icon name="chevron-down" size={16} /> 展开</span>
+        <span className="vm-thumb" style={{ background: gradientFor(detail.title) }}>
+          {initial(detail.title)}
+        </span>
+        <span className="vm-title">
+          {detail.title} · {epName}
+          {castDevice ? ` · 投屏到 ${castDevice}` : ''}
+        </span>
+        <span className="vm-expand">
+          <Icon name="chevron-down" size={16} /> 展开
+        </span>
       </div>
     );
   }
 
   return (
-    <div className={'player-root' + (landscape ? ' landscape' : '') + (pipMode ? ' pip' : '') + (tvPauseOverlay ? ' tv-paused' : '')}>
+    <div
+      className={
+        'player-root' + (landscape ? ' landscape' : '') + (pipMode ? ' pip' : '') + (tvPauseOverlay ? ' tv-paused' : '')
+      }
+    >
       {/* ===== 播放器卡片（竖屏）/ 横屏舞台 ===== */}
       <div
         className={'player-card' + (landscape ? ' land' : '')}
@@ -1795,13 +2142,24 @@ export function VideoPlayer({
         onTouchMove={onStageTouchMove}
         onTouchEnd={onStageTouchEnd}
       >
-        <div ref={screenRef} className={'screen' + (landscape && lockRatio ? ' locked-ratio' : '') + (tvMode ? ' tv-screen' : '') + (tvMode && resolving ? ' is-loading' : '')} style={landscape && lockRatio ? { aspectRatio: lockRatio } : undefined}>
+        <div
+          ref={screenRef}
+          className={
+            'screen' +
+            (landscape && lockRatio ? ' locked-ratio' : '') +
+            (tvMode ? ' tv-screen' : '') +
+            (tvMode && resolving ? ' is-loading' : '')
+          }
+          style={landscape && lockRatio ? { aspectRatio: lockRatio } : undefined}
+        >
           {/* V4.4.6：TV 大窗不渲染 poster 图片占位（对齐 UI 加载纯黑屏，只留转圈+加载中…） */}
           {!tvMode && <div className="poster" />}
           <video
             key={`${detail?.id}-${episodeIndex}`}
             // V4.5.1 方案 C：TV 模式若已借用小窗 video，不让 React 把 ref 覆盖回这个占位元素
-            ref={(el) => { if (!tvMode || !borrowedMiniRef.current) videoRef.current = el; }}
+            ref={(el) => {
+              if (!tvMode || !borrowedMiniRef.current) videoRef.current = el;
+            }}
             style={tvMode && borrowedMiniRef.current ? { display: 'none' } : videoStyle}
             controls={false}
             onClick={onStageClick}
@@ -1811,10 +2169,24 @@ export function VideoPlayer({
             onWaiting={() => markBuffering()}
             onStalled={() => markBuffering()}
             // P3：用户自己拖进度条 / 手势快进时，放弃自动续播，不与用户抢位置
-            onSeeking={() => { if (!autoSeekingRef.current) resumedRef.current = true; markBuffering(); }}
-            onPlaying={() => { clearBuffering(); clearSeekLoadingOnSettled(); }}
-            onCanPlay={() => { clearBuffering(); tryApplyResume(); }}
-            onSeeked={() => { saveProgress(true); clearBuffering(); tryApplyResume(); clearSeekLoadingOnSettled(); }}
+            onSeeking={() => {
+              if (!autoSeekingRef.current) resumedRef.current = true;
+              markBuffering();
+            }}
+            onPlaying={() => {
+              clearBuffering();
+              clearSeekLoadingOnSettled();
+            }}
+            onCanPlay={() => {
+              clearBuffering();
+              tryApplyResume();
+            }}
+            onSeeked={() => {
+              saveProgress(true);
+              clearBuffering();
+              tryApplyResume();
+              clearSeekLoadingOnSettled();
+            }}
             onTimeUpdate={(e) => {
               const v = e.target as HTMLVideoElement;
               setLiveCur(v.currentTime);
@@ -1827,7 +2199,9 @@ export function VideoPlayer({
                   const end = v.buffered.end(v.buffered.length - 1);
                   setBufPct(Math.min(100, (end / v.duration) * 100));
                 }
-              } catch { /* ignore */ }
+              } catch {
+                /* ignore */
+              }
               saveProgress(); // N4：内部 5 秒节流
               tryApplyResume(); // P3：只要还没真正跳到目标位置就继续重试
               // 片头跳过只在视频初始化/切集时执行一次，不在播放中持续干预，避免拖动进度条被拉回片头
@@ -1838,7 +2212,8 @@ export function VideoPlayer({
               setLiveDur(v.duration || 0);
               player.setDuration(v.duration);
               if (v.videoWidth && v.videoHeight) setResText(`${v.videoWidth}x${v.videoHeight}`);
-              tryApplyResume(); trySkipIntro(); // P3 + v3.2.1⑥：元数据就绪即尝试跳片头（解决第二集从头播）
+              tryApplyResume();
+              trySkipIntro(); // P3 + v3.2.1⑥：元数据就绪即尝试跳片头（解决第二集从头播）
               outroArmedRef.current = true; // V3.4.2 #4：本集元数据就绪，允许片尾判定
             }}
             onDurationChange={(e) => {
@@ -1868,7 +2243,9 @@ export function VideoPlayer({
             <div className="vp-error">
               <p>{err}</p>
               <div className="vp-error-actions">
-                <button className="mini" onClick={retry}>重试</button>
+                <button className="mini" onClick={retry}>
+                  重试
+                </button>
                 {lines > 1 && (
                   <button className="mini ghost" onClick={switchSourceAndRetry}>
                     换源（{lineDisplayName(detail.raw, (line + 1) % lines)}）
@@ -1880,7 +2257,12 @@ export function VideoPlayer({
 
           {/* 弹幕层 */}
           {danmaku && detail.danmaku && detail.danmaku.length > 0 && (
-            <Danmaku active={state.isPlaying} seed={detail.id + episodeIndex} items={detail.danmaku} style={settings.danmakuStyle} />
+            <Danmaku
+              active={state.isPlaying}
+              seed={detail.id + episodeIndex}
+              items={detail.danmaku}
+              style={settings.danmakuStyle}
+            />
           )}
           {activeCue && (
             <div
@@ -1891,7 +2273,11 @@ export function VideoPlayer({
             </div>
           )}
           {/* 锁屏态隐藏投屏提示（B1：锁定后除小锁外不留任何浮层） */}
-          {castDevice && !locked && <div className="vp-cast-flag"><Icon name="cast" size={14} /> 投屏中：{castDevice}</div>}
+          {castDevice && !locked && (
+            <div className="vp-cast-flag">
+              <Icon name="cast" size={14} /> 投屏中：{castDevice}
+            </div>
+          )}
 
           {/* ⑨⑩ 快进气泡：目标时间 / 总时长（深色圆角药丸，顶部居中，差异化样式） */}
           {seekBubble && (
@@ -1907,7 +2293,9 @@ export function VideoPlayer({
               此处不再重复渲染，避免 TV 快进时「快进中…」与「加载中」两个圈上下叠加。 */}
           {seekLoading && !tvMode && (
             <div className="vp-seek-loader">
-              <div className="vp-seek-loader-circle"><span className="vp-spinner" /></div>
+              <div className="vp-seek-loader-circle">
+                <span className="vp-spinner" />
+              </div>
               <span className="vp-seek-loader-text">加载中</span>
             </div>
           )}
@@ -1925,8 +2313,12 @@ export function VideoPlayer({
           {/* 亮度/音量手势 HUD */}
           {hud && (
             <div className="vp-hud">
-              <span className="vp-hud-ico"><Icon name={hud.type === 'bright' ? 'sun' : 'volume'} size={20} /></span>
-              <div className="vp-hud-bar"><div style={{ width: hud.value + '%' }} /></div>
+              <span className="vp-hud-ico">
+                <Icon name={hud.type === 'bright' ? 'sun' : 'volume'} size={20} />
+              </span>
+              <div className="vp-hud-bar">
+                <div style={{ width: hud.value + '%' }} />
+              </div>
               <span className="vp-hud-val">{hud.value}%</span>
             </div>
           )}
@@ -1942,17 +2334,38 @@ export function VideoPlayer({
 
           {/* ============ 竖屏：顶/中/底 三段 ============ */}
           {!landscape && (
-            <div className={'overlay' + (controlsVisible && !seekHideControls ? '' : ' hide') + (locked ? ' locked' : '') + (resolving && !err ? ' ov-loading' : '')} onTouchStartCapture={clearTapTimer} onClickCapture={guardTapWhenHidden}>
+            <div
+              className={
+                'overlay' +
+                (controlsVisible && !seekHideControls ? '' : ' hide') +
+                (locked ? ' locked' : '') +
+                (resolving && !err ? ' ov-loading' : '')
+              }
+              onTouchStartCapture={clearTapTimer}
+              onClickCapture={guardTapWhenHidden}
+            >
               <div className="top">
-                <button className="back" onClick={onClose} title="返回"><Icon name="arrow-left" size={18} /></button>
+                <button className="back" onClick={onClose} title="返回">
+                  <Icon name="arrow-left" size={18} />
+                </button>
                 {/* 对齐原型 .ov-top .ttl：`片名 第N集` + 清晰度胶囊（res-pill） */}
                 <div className="ttl">
-                  <span className="name">{detail.title} 第{epName}集</span>
-                  <span className="res" onClick={() => setLevelOpen(true)} title="选择清晰度">{qualityLabel || resText || '自动'}</span>
+                  <span className="name">
+                    {detail.title} 第{epName}集
+                  </span>
+                  <span className="res" onClick={() => setLevelOpen(true)} title="选择清晰度">
+                    {qualityLabel || resText || '自动'}
+                  </span>
                 </div>
                 <div className="acts">
                   {clock && <span className="clock">{clock}</span>}
-                  <button className={'icon lock-btn' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')} onClick={() => toggleLock()} title={locked ? '已锁定' : '锁定屏幕'}><Icon name={locked ? 'lock' : 'lock-open'} size={16} /></button>
+                  <button
+                    className={'icon lock-btn' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')}
+                    onClick={() => toggleLock()}
+                    title={locked ? '已锁定' : '锁定屏幕'}
+                  >
+                    <Icon name={locked ? 'lock' : 'lock-open'} size={16} />
+                  </button>
                 </div>
               </div>
               {/* V3.5.6 #4：竖屏中央改三连钮 —— 上一集 / 暂停 / 下一集。
@@ -1961,35 +2374,45 @@ export function VideoPlayer({
               <div className="center">
                 {resolving && !err ? (
                   <div className="vp-center-load">
-                    <button className="big-btn" disabled><span className="vp-spinner" /></button>
+                    <button className="big-btn" disabled>
+                      <span className="vp-spinner" />
+                    </button>
                     <span className="vp-loading-text">加载中…</span>
                   </div>
                 ) : (
                   <>
-                {hasMultiEp && (
-                  <button
-                    className="ctrl small"
-                    onClick={() => episodeIndex > 0 && onSelectEpisode(episodeIndex - 1)}
-                    disabled={episodeIndex <= 0}
-                    title="上一集"
-                  >
-                    <Icon name="prev" size={22} />
-                  </button>
-                )}
-                <button className="big-btn" onClick={() => player.toggle()} title={state.isPlaying ? '暂停' : '播放'}>
-                  {/* V3.5.2①：缓冲转圈统一由 vp-buf-loader 居中呈现（= 暂停钮小圈 + 加载中），此处不再叠第二个圈 */}
-                  <Icon name={state.isPlaying ? 'pause' : 'play'} size={30} />
-                </button>
-                {hasMultiEp && (
-                  <button
-                    className="ctrl small"
-                    onClick={() => detail.episodes && episodeIndex < detail.episodes.length - 1 && onSelectEpisode(episodeIndex + 1)}
-                    disabled={!detail.episodes || episodeIndex >= detail.episodes.length - 1}
-                    title="下一集"
-                  >
-                    <Icon name="next" size={22} />
-                  </button>
-                )}
+                    {hasMultiEp && (
+                      <button
+                        className="ctrl small"
+                        onClick={() => episodeIndex > 0 && onSelectEpisode(episodeIndex - 1)}
+                        disabled={episodeIndex <= 0}
+                        title="上一集"
+                      >
+                        <Icon name="prev" size={22} />
+                      </button>
+                    )}
+                    <button
+                      className="big-btn"
+                      onClick={() => player.toggle()}
+                      title={state.isPlaying ? '暂停' : '播放'}
+                    >
+                      {/* V3.5.2①：缓冲转圈统一由 vp-buf-loader 居中呈现（= 暂停钮小圈 + 加载中），此处不再叠第二个圈 */}
+                      <Icon name={state.isPlaying ? 'pause' : 'play'} size={30} />
+                    </button>
+                    {hasMultiEp && (
+                      <button
+                        className="ctrl small"
+                        onClick={() =>
+                          detail.episodes &&
+                          episodeIndex < detail.episodes.length - 1 &&
+                          onSelectEpisode(episodeIndex + 1)
+                        }
+                        disabled={!detail.episodes || episodeIndex >= detail.episodes.length - 1}
+                        title="下一集"
+                      >
+                        <Icon name="next" size={22} />
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -1997,12 +2420,21 @@ export function VideoPlayer({
                 <div className="bottom-row">
                   {/* V3.3.6 十二：删竖屏底栏左侧播放/暂停钮——播放/暂停改点中间大按钮或轻触画面 */}
                   <span className="t cur">{fmtTime(liveCur)}</span>
-                  <div className="bar" onClick={(e) => {
-                    const v = videoRef.current; if (!v || !liveDur) return;
-                    const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-                    const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-                    v.currentTime = ratio * liveDur; setLiveCur(v.currentTime); player.seek(v.currentTime);
-                  }} onPointerDown={onBarPointerDown} onPointerMove={onBarPointerMove} onPointerUp={onBarPointerUp}>
+                  <div
+                    className="bar"
+                    onClick={(e) => {
+                      const v = videoRef.current;
+                      if (!v || !liveDur) return;
+                      const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                      const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+                      v.currentTime = ratio * liveDur;
+                      setLiveCur(v.currentTime);
+                      player.seek(v.currentTime);
+                    }}
+                    onPointerDown={onBarPointerDown}
+                    onPointerMove={onBarPointerMove}
+                    onPointerUp={onBarPointerUp}
+                  >
                     {/* T4：已缓冲进度（浅色），复用 onTimeUpdate 兜底刷新，层级介于轨道与已播放之间 */}
                     <div className="buffered" style={{ width: `${bufPct}%` }} />
                     <div className="fill" style={{ width: `${liveDur ? (liveCur / liveDur) * 100 : 0}%` }} />
@@ -2010,67 +2442,159 @@ export function VideoPlayer({
                     <div className="knob" style={{ left: `${liveDur ? (liveCur / liveDur) * 100 : 0}%` }} />
                   </div>
                   <span className="t dur">{fmtTime(liveDur)}</span>
-                  <button className="land" onClick={toggleLandscape} title="横屏"><Icon name="rotate" size={18} /></button>
+                  <button className="land" onClick={toggleLandscape} title="横屏">
+                    <Icon name="rotate" size={18} />
+                  </button>
                 </div>
               </div>
               {/* 竖屏左中：弹幕（从右上移到左中） */}
               <div className="vp-side vp-side-left">
-                <button className={'side-btn' + (danmaku ? ' on' : '')} onClick={danmakuClickToggle} onTouchStart={danmakuTouchToggle} disabled={!detail.danmaku || detail.danmaku.length === 0} title={danmaku ? '弹幕开' : '弹幕关'}><Icon name="message" size={16} /></button>
+                <button
+                  className={'side-btn' + (danmaku ? ' on' : '')}
+                  onClick={danmakuClickToggle}
+                  onTouchStart={danmakuTouchToggle}
+                  disabled={!detail.danmaku || detail.danmaku.length === 0}
+                  title={danmaku ? '弹幕开' : '弹幕关'}
+                >
+                  <Icon name="message" size={16} />
+                </button>
               </div>
               {/* 竖屏右中：画中画（绑原生桥 enterPip） */}
               <div className="vp-side vp-side-right">
-                <button className="side-btn" onClick={(e) => { e.stopPropagation(); onPip(); }} title="画中画" disabled={!settings.pipEnabled}><Icon name="pip" size={16} /></button>
+                <button
+                  className="side-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPip();
+                  }}
+                  title="画中画"
+                  disabled={!settings.pipEnabled}
+                >
+                  <Icon name="pip" size={16} />
+                </button>
               </div>
             </div>
           )}
-
         </div>
 
         {/* ============ 横屏（手机端：对齐原型 .land；TV 端改走下方 tvp-stage 专属播放页） ============ */}
         {landscape && !tvMode && (
-          <div className={'overlay land-h' + (controlsVisible && !seekHideControls ? '' : ' hide') + (locked ? ' locked' : '') + (resolving && !err ? ' ov-loading' : '')} onTouchStartCapture={clearTapTimer} onClickCapture={guardTapWhenHidden}>
+          <div
+            className={
+              'overlay land-h' +
+              (controlsVisible && !seekHideControls ? '' : ' hide') +
+              (locked ? ' locked' : '') +
+              (resolving && !err ? ' ov-loading' : '')
+            }
+            onTouchStartCapture={clearTapTimer}
+            onClickCapture={guardTapWhenHidden}
+          >
             {/* .l-top：返回 + `片名 第N集 画质小字` + 锁 + 投屏（38px 圆钮 rgba(255,255,255,.14)，图标 grid 居中） */}
             <div className="land-top">
-              <button className="back" onClick={toggleLandscape} title="退出横屏"><Icon name="arrow-left" size={19} /></button>
+              <button className="back" onClick={toggleLandscape} title="退出横屏">
+                <Icon name="arrow-left" size={19} />
+              </button>
               <div className="ttl">
-                <span className="name">{detail.title} 第{epName}集</span>
+                <span className="name">
+                  {detail.title} 第{epName}集
+                </span>
                 <span className="qlt">{qualityLabel || resText || '自动'}</span>
               </div>
               {clock && <span className="clock">{clock}</span>}
-              <button className={'icon rt lock-btn' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')} onClick={() => toggleLock()} title={locked ? '已锁定' : '锁定屏幕'}><Icon name={locked ? 'lock' : 'lock-open'} size={18} /></button>
-              <button className="icon rt" onClick={(e) => { e.stopPropagation(); setShowCast(true); }} title="投屏"><Icon name="tv" size={18} /></button>
+              <button
+                className={'icon rt lock-btn' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')}
+                onClick={() => toggleLock()}
+                title={locked ? '已锁定' : '锁定屏幕'}
+              >
+                <Icon name={locked ? 'lock' : 'lock-open'} size={18} />
+              </button>
+              <button
+                className="icon rt"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowCast(true);
+                }}
+                title="投屏"
+              >
+                <Icon name="tv" size={18} />
+              </button>
             </div>
 
             {/* 左中：弹幕开关（点一下开/点一下关，高亮=开） */}
             <div className="vp-side vp-side-left land-side-left">
-              <button className={'side-btn' + (danmaku ? ' on' : '')} onClick={danmakuClickToggle} onTouchStart={danmakuTouchToggle} disabled={!detail.danmaku || detail.danmaku.length === 0} title={danmaku ? '弹幕开' : '弹幕关'}><Icon name="message" size={16} /></button>
+              <button
+                className={'side-btn' + (danmaku ? ' on' : '')}
+                onClick={danmakuClickToggle}
+                onTouchStart={danmakuTouchToggle}
+                disabled={!detail.danmaku || detail.danmaku.length === 0}
+                title={danmaku ? '弹幕开' : '弹幕关'}
+              >
+                <Icon name="message" size={16} />
+              </button>
             </div>
             {/* 右中：画中画（绑原生桥 enterPip） */}
             <div className="vp-side vp-side-right land-side-right">
-              <button className="side-btn" onClick={(e) => { e.stopPropagation(); onPip(); }} title="画中画" disabled={!settings.pipEnabled}><Icon name="pip" size={16} /></button>
+              <button
+                className="side-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onPip();
+                }}
+                title="画中画"
+                disabled={!settings.pipEnabled}
+              >
+                <Icon name="pip" size={16} />
+              </button>
             </div>
 
             {/* .l-center：上一集 / 播放（64px 渐变主钮）/ 下一集，gap 34px */}
             <div className="land-center">
               {resolving && !err ? (
                 <div className="vp-center-load">
-                  <button className="ctrl main" disabled><span className="vp-spinner" /></button>
+                  <button className="ctrl main" disabled>
+                    <span className="vp-spinner" />
+                  </button>
                   <span className="vp-loading-text">加载中…</span>
                 </div>
               ) : (
                 <>
-              <button className="ctrl" onClick={() => episodeIndex > 0 && onSelectEpisode(episodeIndex - 1)} title="上一集"><Icon name="prev" size={28} /></button>
-              <button className="ctrl main" onClick={() => player.toggle()} title={state.isPlaying ? '暂停' : '播放'}>
-                {/* 缓冲转圈统一由 vp-buf-loader 呈现，主播放键只显图标 */}
-                <Icon name={state.isPlaying ? 'pause' : 'play'} size={30} />
-              </button>
-              <button className="ctrl" onClick={() => detail.episodes && episodeIndex < detail.episodes.length - 1 && onSelectEpisode(episodeIndex + 1)} title="下一集"><Icon name="next" size={28} /></button>
+                  <button
+                    className="ctrl"
+                    onClick={() => episodeIndex > 0 && onSelectEpisode(episodeIndex - 1)}
+                    title="上一集"
+                  >
+                    <Icon name="prev" size={28} />
+                  </button>
+                  <button
+                    className="ctrl main"
+                    onClick={() => player.toggle()}
+                    title={state.isPlaying ? '暂停' : '播放'}
+                  >
+                    {/* 缓冲转圈统一由 vp-buf-loader 呈现，主播放键只显图标 */}
+                    <Icon name={state.isPlaying ? 'pause' : 'play'} size={30} />
+                  </button>
+                  <button
+                    className="ctrl"
+                    onClick={() =>
+                      detail.episodes && episodeIndex < detail.episodes.length - 1 && onSelectEpisode(episodeIndex + 1)
+                    }
+                    title="下一集"
+                  >
+                    <Icon name="next" size={28} />
+                  </button>
                 </>
               )}
               {/* V4.4.3 #7：TV 暂停海报态——中央一个大暂停图标，控制栏/时间已由 CSS 隐藏。
                   再按 OK 恢复播放；点它也可恢复（onClick 触发 OK 同款逻辑）。 */}
               {tvPauseOverlay && (
-                <button className="tv-pause-big" onClick={() => { player.toggle(); setTvPauseOverlay(false); }} title="继续播放">
+                <button
+                  className="tv-pause-big"
+                  onClick={() => {
+                    player.toggle();
+                    setTvPauseOverlay(false);
+                  }}
+                  title="继续播放"
+                >
                   <Icon name="pause" size={72} />
                 </button>
               )}
@@ -2082,12 +2606,21 @@ export function VideoPlayer({
             <div className="land-bottom">
               <div className="land-progress">
                 <span className="t cur">{fmtTime(liveCur)}</span>
-                <div className="bar" onClick={(e) => {
-                  const v = videoRef.current; if (!v || !liveDur) return;
-                  const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-                  const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-                  v.currentTime = ratio * liveDur; setLiveCur(v.currentTime); player.seek(v.currentTime);
-                }} onPointerDown={onBarPointerDown} onPointerMove={onBarPointerMove} onPointerUp={onBarPointerUp}>
+                <div
+                  className="bar"
+                  onClick={(e) => {
+                    const v = videoRef.current;
+                    if (!v || !liveDur) return;
+                    const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                    const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+                    v.currentTime = ratio * liveDur;
+                    setLiveCur(v.currentTime);
+                    player.seek(v.currentTime);
+                  }}
+                  onPointerDown={onBarPointerDown}
+                  onPointerMove={onBarPointerMove}
+                  onPointerUp={onBarPointerUp}
+                >
                   <div className="buffered" style={{ width: `${bufPct}%` }} />
                   <div className="fill" style={{ width: `${liveDur ? (liveCur / liveDur) * 100 : 0}%` }} />
                   <div className="knob" style={{ left: `${liveDur ? (liveCur / liveDur) * 100 : 0}%` }} />
@@ -2095,21 +2628,70 @@ export function VideoPlayer({
                 <span className="t dur">{fmtTime(liveDur)}</span>
               </div>
               <div className="land-tools">
-                <button className="bb" onClick={() => setLevelOpen(true)} title="选择清晰度"><Icon name="maximize" size={22} /><span>画质</span></button>
-                <button className={'bb' + (DECODE_CYCLE.indexOf(decodeMode as any) >= 0 ? ' on' : '')} onClick={toggleDecode} title={'解码方式：' + decodeLabel()}><Icon name="sliders" size={22} /><span>解码</span></button>
-                <button className="bb" onClick={retry} title="刷新当前视频"><Icon name="refresh" size={22} /><span>刷新</span></button>
-                <button className="bb" onClick={() => { const v = videoRef.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } }} title="从头重播"><Icon name="replay" size={22} /><span>重播</span></button>
+                <button className="bb" onClick={() => setLevelOpen(true)} title="选择清晰度">
+                  <Icon name="maximize" size={22} />
+                  <span>画质</span>
+                </button>
+                <button
+                  className={'bb' + (DECODE_CYCLE.indexOf(decodeMode as any) >= 0 ? ' on' : '')}
+                  onClick={toggleDecode}
+                  title={'解码方式：' + decodeLabel()}
+                >
+                  <Icon name="sliders" size={22} />
+                  <span>解码</span>
+                </button>
+                <button className="bb" onClick={retry} title="刷新当前视频">
+                  <Icon name="refresh" size={22} />
+                  <span>刷新</span>
+                </button>
+                <button
+                  className="bb"
+                  onClick={() => {
+                    const v = videoRef.current;
+                    if (v) {
+                      v.currentTime = 0;
+                      v.play().catch(() => {});
+                    }
+                  }}
+                  title="从头重播"
+                >
+                  <Icon name="replay" size={22} />
+                  <span>重播</span>
+                </button>
                 {/* 底部弹幕：弹幕样式面板入口（与左中开关区分） */}
-                <button className="bb" onClick={openSubStyle} onTouchStart={openSubStyle} title="弹幕样式"><Icon name="message" size={22} /><span>弹幕</span></button>
+                <button className="bb" onClick={openSubStyle} onTouchStart={openSubStyle} title="弹幕样式">
+                  <Icon name="message" size={22} />
+                  <span>弹幕</span>
+                </button>
                 {/* V3.5.6：#3 图标换回 —— 片头=向左(skip-back)、片尾=向右(skip-forward)；
                     #2 横屏必须能点（不再置灰）：
                        · 已设过时间 → 点击直接跳到该时间点
                        · 未设过    → 点击用当前播放进度一键设定（与竖屏设置浮层同一套 setSkipOneTap 逻辑）
                     并补时间显示：设好后按钮上带出对应时间（竖向小字，见 .land-bottom .bb .skip-num） */}
-                <button className={'bb' + (introSec > 0 ? ' on' : '')} onClick={() => setSkipOneTap('intro')} title={introSec ? `点击取消片头（${fmtTime(introSec)}）` : '点击设定片头'}><Icon name="skip-back" size={22} /><span>{introSec > 0 ? fmtTime(introSec) : '片头'}</span></button>
-                <button className={'bb' + (outroSec > 0 ? ' on' : '')} onClick={() => setSkipOneTap('outro')} title={outroSec ? `点击取消片尾（${fmtTime(outroSec)}）` : '点击设定片尾'}><Icon name="skip-forward" size={22} /><span>{outroSec > 0 ? fmtTime(outroSec) : '片尾'}</span></button>
-                <button className="bb" onClick={() => setEpOpen(true)} title="选集"><Icon name="list" size={22} /><span>选集</span></button>
-                <button className="bb" onClick={() => setSettingsOpen(true)} title="播放器设置"><Icon name="settings" size={22} /><span>设置</span></button>
+                <button
+                  className={'bb' + (introSec > 0 ? ' on' : '')}
+                  onClick={() => setSkipOneTap('intro')}
+                  title={introSec ? `点击取消片头（${fmtTime(introSec)}）` : '点击设定片头'}
+                >
+                  <Icon name="skip-back" size={22} />
+                  <span>{introSec > 0 ? fmtTime(introSec) : '片头'}</span>
+                </button>
+                <button
+                  className={'bb' + (outroSec > 0 ? ' on' : '')}
+                  onClick={() => setSkipOneTap('outro')}
+                  title={outroSec ? `点击取消片尾（${fmtTime(outroSec)}）` : '点击设定片尾'}
+                >
+                  <Icon name="skip-forward" size={22} />
+                  <span>{outroSec > 0 ? fmtTime(outroSec) : '片尾'}</span>
+                </button>
+                <button className="bb" onClick={() => setEpOpen(true)} title="选集">
+                  <Icon name="list" size={22} />
+                  <span>选集</span>
+                </button>
+                <button className="bb" onClick={() => setSettingsOpen(true)} title="播放器设置">
+                  <Icon name="settings" size={22} />
+                  <span>设置</span>
+                </button>
               </div>
             </div>
           </div>
@@ -2120,7 +2702,13 @@ export function VideoPlayer({
             + 遥控提示(play-help) + 快进提示(seek-hint) + OK 暂停(pause-overlay)。
             控制层默认常显（对齐 UI 原型），↑ 收起 / ↓ 调出并聚焦首钮 / OK 暂停。 */}
         {landscape && tvMode && (
-          <div className={'tvp-stage' + (tvPauseOverlay ? ' paused' : '') + (controlsVisible && !seekHideControls ? ' controls' : '')}>
+          <div
+            className={
+              'tvp-stage' +
+              (tvPauseOverlay ? ' paused' : '') +
+              (controlsVisible && !seekHideControls ? ' controls' : '')
+            }
+          >
             {/* V4.5.4 #10：TV 专属播放页的居中「加载中」——解析 / 切集 / 缓冲 / 快进 三种态都在这里显示。
                 旧版转圈只在手机横屏 .land-center 渲染，.tvp-stage 整块没有 → 切集黑屏中间空空无反馈。 */}
             {(resolving || buffering || seekLoading) && !err && !tvPauseOverlay && (
@@ -2135,34 +2723,102 @@ export function VideoPlayer({
             {/* .p-top：左上片名 + 副标题 */}
             <div className="tvp-top">
               <div className="tvp-t1">{detail.title}</div>
-              <div className="tvp-t2">第{epName}集　[ {resText || qualityLabel || '1920 × 800'} ]</div>
+              <div className="tvp-t2">
+                第{epName}集　[ {resText || qualityLabel || '1920 × 800'} ]
+              </div>
             </div>
 
             {/* .p-ctrl：底部控制层（按钮条 + 进度条） */}
             <div className="tvp-ctrl">
               <div className="tvp-btns">
-                <button ref={tvpFirstBtnRef} className={'tvp-btn' + (episodeIndex >= (detail.episodes?.length || 1) - 1 ? ' disabled' : '')} data-tvp-btn="" data-focusable="" onClick={() => episodeIndex < (detail.episodes?.length || 1) - 1 && onSelectEpisode(episodeIndex + 1)}>下集</button>
-                <button className={'tvp-btn' + (episodeIndex <= 0 ? ' disabled' : '')} data-tvp-btn="" data-focusable="" onClick={() => episodeIndex > 0 && onSelectEpisode(episodeIndex - 1)}>上集</button>
-                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={retry}>刷新</button>
-                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={() => { const v = videoRef.current; if (v) { v.currentTime = 0; v.play().catch(() => {}); } }}>重播</button>
-                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={() => setEpOpen(true)}>选集</button>
-                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={cycleSpeed}>x{speedLabel(speed)}</button>
+                <button
+                  ref={tvpFirstBtnRef}
+                  className={'tvp-btn' + (episodeIndex >= (detail.episodes?.length || 1) - 1 ? ' disabled' : '')}
+                  data-tvp-btn=""
+                  data-focusable=""
+                  onClick={() => episodeIndex < (detail.episodes?.length || 1) - 1 && onSelectEpisode(episodeIndex + 1)}
+                >
+                  下集
+                </button>
+                <button
+                  className={'tvp-btn' + (episodeIndex <= 0 ? ' disabled' : '')}
+                  data-tvp-btn=""
+                  data-focusable=""
+                  onClick={() => episodeIndex > 0 && onSelectEpisode(episodeIndex - 1)}
+                >
+                  上集
+                </button>
+                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={retry}>
+                  刷新
+                </button>
+                <button
+                  className="tvp-btn"
+                  data-tvp-btn=""
+                  data-focusable=""
+                  onClick={() => {
+                    const v = videoRef.current;
+                    if (v) {
+                      v.currentTime = 0;
+                      v.play().catch(() => {});
+                    }
+                  }}
+                >
+                  重播
+                </button>
+                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={() => setEpOpen(true)}>
+                  选集
+                </button>
+                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={cycleSpeed}>
+                  x{speedLabel(speed)}
+                </button>
                 {/* V4.5.3 #15：删掉 ijkpro / 解码 / S渲染 三个假键（只改状态字符串、TV WebView 不切内核）；剩 10 键自动等分仍与进度条等宽 */}
-                <button className={'tvp-btn' + (danmaku ? ' on' : '')} data-tvp-btn="" data-focusable="" onClick={toggleDanmaku}>弹幕{danmaku ? '开' : '关'}</button>
-                <button className={'tvp-btn' + (introSec > 0 ? ' on' : '')} data-tvp-btn="" data-focusable="" onClick={() => setSkipOneTap('intro')}>片头{fmtTime(introSec)}</button>
-                <button className={'tvp-btn' + (outroSec > 0 ? ' on' : '')} data-tvp-btn="" data-focusable="" onClick={() => setSkipOneTap('outro')}>片尾{fmtTime(outroSec)}</button>
+                <button
+                  className={'tvp-btn' + (danmaku ? ' on' : '')}
+                  data-tvp-btn=""
+                  data-focusable=""
+                  onClick={toggleDanmaku}
+                >
+                  弹幕{danmaku ? '开' : '关'}
+                </button>
+                <button
+                  className={'tvp-btn' + (introSec > 0 ? ' on' : '')}
+                  data-tvp-btn=""
+                  data-focusable=""
+                  onClick={() => setSkipOneTap('intro')}
+                >
+                  片头{fmtTime(introSec)}
+                </button>
+                <button
+                  className={'tvp-btn' + (outroSec > 0 ? ' on' : '')}
+                  data-tvp-btn=""
+                  data-focusable=""
+                  onClick={() => setSkipOneTap('outro')}
+                >
+                  片尾{fmtTime(outroSec)}
+                </button>
                 {/* V4.5.5 #15：点一下循环画面尺寸，按钮文字显示当前档位（默认→16:9→4:3→填充→原始→裁剪→默认） */}
-                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={cycleScale}>{scaleMode}</button>
+                <button className="tvp-btn" data-tvp-btn="" data-focusable="" onClick={cycleScale}>
+                  {scaleMode}
+                </button>
               </div>
               {/* .pbar：当前时间 + 轨道(fill+dot) + 总时间 */}
               <div className="tvp-pbar">
                 <span>{fmtTime(liveCur)}</span>
-                <div className="tvp-track" onClick={(e) => {
-                  const v = videoRef.current; if (!v || !liveDur) return;
-                  const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-                  const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-                  v.currentTime = ratio * liveDur; setLiveCur(v.currentTime); player.seek(v.currentTime);
-                }} onPointerDown={onBarPointerDown} onPointerMove={onBarPointerMove} onPointerUp={onBarPointerUp}>
+                <div
+                  className="tvp-track"
+                  onClick={(e) => {
+                    const v = videoRef.current;
+                    if (!v || !liveDur) return;
+                    const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                    const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+                    v.currentTime = ratio * liveDur;
+                    setLiveCur(v.currentTime);
+                    player.seek(v.currentTime);
+                  }}
+                  onPointerDown={onBarPointerDown}
+                  onPointerMove={onBarPointerMove}
+                  onPointerUp={onBarPointerUp}
+                >
                   <div className="tvp-fill" style={{ width: `${liveDur ? (liveCur / liveDur) * 100 : 0}%` }} />
                   <div className="tvp-dot" style={{ left: `${liveDur ? (liveCur / liveDur) * 100 : 0}%` }} />
                 </div>
@@ -2175,7 +2831,9 @@ export function VideoPlayer({
             {/* .pause-overlay：OK 暂停态——画面定住，只留中央大暂停图标 + 提示 */}
             {tvPauseOverlay && (
               <div className="tvp-pause">
-                <div className="tvp-pause-ring"><Icon name="pause" size={72} /></div>
+                <div className="tvp-pause-ring">
+                  <Icon name="pause" size={72} />
+                </div>
                 <div className="tvp-pause-tip">已暂停 · 按 OK 继续播放</div>
               </div>
             )}
@@ -2188,33 +2846,48 @@ export function VideoPlayer({
         <div className="vp-body">
           <div className="info-card">
             <div className="info-poster">
-                {/* V3.3.5 B4：本源封面两级加载都失败（onFinalFail）时，跨源找同名封面顶上；
+              {/* V3.3.5 B4：本源封面两级加载都失败（onFinalFail）时，跨源找同名封面顶上；
                     key=src 保证切换回退 URL 时 ProxiedImg 重建内部加载状态 */}
-                {detail.cover ? (
-                  <ProxiedImg
-                    key={coverFallback || detail.cover}
-                    src={coverFallback || detail.cover}
-                    alt=""
-                    fallbackText={detail.title}
-                    onFinalFail={() => {
-                      tryCoverFallback({
-                        key: detail.id,
-                        title: detail.title,
-                        allSources,
-                        onResolved: (u) => setCoverFallback(u),
-                      });
-                    }}
-                  />
-                ) : <span style={{ color: '#fff', fontSize: 26 }}>{initial(detail.title)}</span>}
+              {detail.cover ? (
+                <ProxiedImg
+                  key={coverFallback || detail.cover}
+                  src={coverFallback || detail.cover}
+                  alt=""
+                  fallbackText={detail.title}
+                  onFinalFail={() => {
+                    tryCoverFallback({
+                      key: detail.id,
+                      title: detail.title,
+                      allSources,
+                      onResolved: (u) => setCoverFallback(u),
+                    });
+                  }}
+                />
+              ) : (
+                <span style={{ color: '#fff', fontSize: 26 }}>{initial(detail.title)}</span>
+              )}
             </div>
             <div className="info-body">
               <div className="info-title">{detail.title}</div>
               {/* 对齐原型 .vp-info .meta .s：`年份 · 类型 · 导演 执导` + 主演，两行 12px 灰字（替代旧星级评分块） */}
               <div className="info-sub">
-                {[filmYear, (vr as any)?.vod_type || (vr as any)?.type_name, director ? director + ' 执导' : ''].filter(Boolean).join(' · ')}
-                {actor && <><br />{actor.split(/[,，、]+/).join(' / ')}</>}
+                {[filmYear, (vr as any)?.vod_type || (vr as any)?.type_name, director ? director + ' 执导' : '']
+                  .filter(Boolean)
+                  .join(' · ')}
+                {actor && (
+                  <>
+                    <br />
+                    {actor.split(/[,，、]+/).join(' / ')}
+                  </>
+                )}
               </div>
-              <button className={'fav-btn' + (faved ? ' on' : '')} onClick={() => { library.toggleFavorite(detail); setFaved(library.isFavorite(detail)); }}>
+              <button
+                className={'fav-btn' + (faved ? ' on' : '')}
+                onClick={() => {
+                  library.toggleFavorite(detail);
+                  setFaved(library.isFavorite(detail));
+                }}
+              >
                 {faved && <Icon name="heart-filled" size={15} />}
                 {faved ? '已收藏' : '加入收藏'}
               </button>
@@ -2223,27 +2896,51 @@ export function VideoPlayer({
 
           {/* 对齐原型 .src-badge：cast 图标（accent）+ `源名 · 线路 N`，panel2 圆角条 */}
           <div className="src-chip">
-            <span className="src-cast-ic"><Icon name="cast" size={16} /></span>
-            <span className="src-name">{curSourceName} · 线路 {line + 1}</span>
+            <span className="src-cast-ic">
+              <Icon name="cast" size={16} />
+            </span>
+            <span className="src-name">
+              {curSourceName} · 线路 {line + 1}
+            </span>
           </div>
 
           {/* 4 操作卡片（对齐原型 .ops .op：flex 卡片、icon accent、11px 文字） */}
           <div className="actions">
             {/* #14：缓存改为打开「离线缓存」浮层（原型 #cacheSheet），在浮层内确认清晰度/Wi-Fi/后续集数后再真正入队 */}
-            <button onClick={openCacheSheet} title="缓存"><Icon name="download" size={20} /><span>缓存</span></button>
-            <button className={DECODE_CYCLE.indexOf(decodeMode as any) >= 0 ? 'on' : ''} onClick={toggleDecode} title="解码方式"><Icon name="sliders" size={20} /><span>硬解</span></button>
-            <button onClick={() => setShowCast(true)} title="投屏"><Icon name="tv" size={20} /><span>投屏</span></button>
-            <button onClick={() => setSettingsOpen(true)} title="播放器设置"><Icon name="settings" size={20} /><span>设置</span></button>
+            <button onClick={openCacheSheet} title="缓存">
+              <Icon name="download" size={20} />
+              <span>缓存</span>
+            </button>
+            <button
+              className={DECODE_CYCLE.indexOf(decodeMode as any) >= 0 ? 'on' : ''}
+              onClick={toggleDecode}
+              title="解码方式"
+            >
+              <Icon name="sliders" size={20} />
+              <span>硬解</span>
+            </button>
+            <button onClick={() => setShowCast(true)} title="投屏">
+              <Icon name="tv" size={20} />
+              <span>投屏</span>
+            </button>
+            <button onClick={() => setSettingsOpen(true)} title="播放器设置">
+              <Icon name="settings" size={20} />
+              <span>设置</span>
+            </button>
           </div>
 
           {lines > 0 && (
             <div className="section">
-              <div className="sec-head"><span className="sec-title">线路</span></div>
+              <div className="sec-head">
+                <span className="sec-title">线路</span>
+              </div>
               {/* V3.3.5 A3：优先显示源返回的真实线路名（normal.ts toLineGroups 解析 vod_play_from，
                   如 LZ 的 liangzi / lzm3u8），没有才回退到编号 */}
               <div className="line-row">
                 {Array.from({ length: lines }).map((_, i) => (
-                  <button key={i} className={i === line ? 'active' : ''} onClick={() => onLineChange(i)}>{((detail.raw as any)?.lineNames as string[] | undefined)?.[i] || LINE_NAMES[i] || `线路${i + 1}`}</button>
+                  <button key={i} className={i === line ? 'active' : ''} onClick={() => onLineChange(i)}>
+                    {((detail.raw as any)?.lineNames as string[] | undefined)?.[i] || LINE_NAMES[i] || `线路${i + 1}`}
+                  </button>
                 ))}
               </div>
             </div>
@@ -2257,7 +2954,9 @@ export function VideoPlayer({
               {/* 对齐原型 .lh「选集（倒序）」：顺序并入标题，点击标题切换正/倒序（功能保留） */}
               <div className="sec-left">
                 {detail.episodes && detail.episodes.length > 1 ? (
-                  <span className="sec-title clickable" onClick={() => setAsc((v) => !v)} title="点击切换正/倒序">选集{asc ? '（正序）' : '（倒序）'}</span>
+                  <span className="sec-title clickable" onClick={() => setAsc((v) => !v)} title="点击切换正/倒序">
+                    选集{asc ? '（正序）' : '（倒序）'}
+                  </span>
                 ) : (
                   <span className="sec-title">选集</span>
                 )}
@@ -2272,13 +2971,20 @@ export function VideoPlayer({
                   const win =
                     list.length <= PREVIEW
                       ? list.map((_, i) => i)
-                      : Array.from({ length: PREVIEW }, (_, k) => Math.max(0, Math.min(list.length - PREVIEW, episodeIndex - 4)) + k);
+                      : Array.from(
+                          { length: PREVIEW },
+                          (_, k) => Math.max(0, Math.min(list.length - PREVIEW, episodeIndex - 4)) + k,
+                        );
                   const order = asc ? win : win.slice().reverse();
                   return order.map((i) => {
                     const ep = list[i];
                     const cur = i === episodeIndex;
                     return (
-                      <button key={i} className={(cur ? 'active ep-cur' : '') + (ep.locked ? ' locked' : '')} onClick={() => onSelectEpisode(i)}>
+                      <button
+                        key={i}
+                        className={(cur ? 'active ep-cur' : '') + (ep.locked ? ' locked' : '')}
+                        onClick={() => onSelectEpisode(i)}
+                      >
                         {ep.locked ? '锁' : cleanEp(ep.name, i)}
                       </button>
                     );
@@ -2300,19 +3006,28 @@ export function VideoPlayer({
           {(() => {
             const raw = detail.raw as any;
             // V3.3.3：优先读 detail.desc（toDetail 已统一字段映射），再从 raw 兜底，确保简介能显示
-            const intro = detail.desc || raw?.vod_content || raw?.vod_blurb || raw?.vod_remarks || raw?.vod_des || raw?.desc;
+            const intro =
+              detail.desc || raw?.vod_content || raw?.vod_blurb || raw?.vod_remarks || raw?.vod_des || raw?.desc;
             // 详情解析中 → 介绍位置显示骨架；确认无介绍 → 「暂无介绍」占位
             return (
               <>
                 {detailLoading && (
                   <div className="intro">
-                    <div className="sec-head"><span className="sec-title">简介</span></div>
-                    <div className="skel-block"><div className="skel-line w60" /><div className="skel-line" /><div className="skel-line w40" /></div>
+                    <div className="sec-head">
+                      <span className="sec-title">简介</span>
+                    </div>
+                    <div className="skel-block">
+                      <div className="skel-line w60" />
+                      <div className="skel-line" />
+                      <div className="skel-line w40" />
+                    </div>
                   </div>
                 )}
                 {!detailLoading && (
                   <div className="intro">
-                    <div className="sec-head"><span className="sec-title">简介</span></div>
+                    <div className="sec-head">
+                      <span className="sec-title">简介</span>
+                    </div>
                     {/* 对齐原型 .intro：12px 灰字直接全文（导演/主演已在信息区副行展示，不再重复） */}
                     {intro ? <p>{String(intro)}</p> : <p className="intro-empty">暂无介绍</p>}
                   </div>
@@ -2332,34 +3047,72 @@ export function VideoPlayer({
             <div className="handle" />
             <div className="eh">
               <h4>离线缓存</h4>
-              <button className="ic-btn" onClick={() => setCacheSheetOpen(false)}><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setCacheSheetOpen(false)}>
+                <Icon name="x" size={16} />
+              </button>
             </div>
             <div className="set-list">
               <div className="set-row">
                 <Icon name="film" size={20} className="ic" />
-                <span className="lbl">当前集 · {detail.episodes?.[episodeIndex]?.name || `第${episodeIndex + 1}集`}</span>
+                <span className="lbl">
+                  当前集 · {detail.episodes?.[episodeIndex]?.name || `第${episodeIndex + 1}集`}
+                </span>
                 <span className="val">{qualityLabel || quality}</span>
               </div>
               <div className="set-row">
                 <span className="lbl">清晰度</span>
                 <div className="pill-sel" style={{ margin: 0 }}>
                   {QUALITIES.map((q) => (
-                    <button key={q} className={quality === q ? 'on' : ''} onClick={() => { setQuality(q); localStorage.setItem('rf_quality', q); }}>{q}</button>
+                    <button
+                      key={q}
+                      className={quality === q ? 'on' : ''}
+                      onClick={() => {
+                        setQuality(q);
+                        localStorage.setItem('rf_quality', q);
+                      }}
+                    >
+                      {q}
+                    </button>
                   ))}
                 </div>
               </div>
               <div className="set-row">
                 <span className="lbl">仅 Wi-Fi 下载</span>
-                <div className={'switch' + (cacheWifiOnly ? ' on' : '')} onClick={() => { const v = !cacheWifiOnly; setCacheWifiOnly(v); localStorage.setItem('rf_cache_wifi', v ? '1' : '0'); }} />
+                <div
+                  className={'switch' + (cacheWifiOnly ? ' on' : '')}
+                  onClick={() => {
+                    const v = !cacheWifiOnly;
+                    setCacheWifiOnly(v);
+                    localStorage.setItem('rf_cache_wifi', v ? '1' : '0');
+                  }}
+                />
               </div>
               <div className="set-row">
                 <span className="lbl">同时缓存后续 3 集</span>
-                <div className={'switch' + (cacheNextCount ? ' on' : '')} onClick={() => { const v = !cacheNextCount; setCacheNextCount(v); localStorage.setItem('rf_cache_next', v ? '1' : '0'); }} />
+                <div
+                  className={'switch' + (cacheNextCount ? ' on' : '')}
+                  onClick={() => {
+                    const v = !cacheNextCount;
+                    setCacheNextCount(v);
+                    localStorage.setItem('rf_cache_next', v ? '1' : '0');
+                  }}
+                />
               </div>
             </div>
             <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-              <button className="btn primary" style={{ flex: 1 }} onClick={doCacheCurrent}><Icon name="download" size={16} /> 缓存本集</button>
-              <button className="btn" style={{ flex: 1 }} onClick={() => { setCacheSheetOpen(false); onOpenDownloads?.(); }}><Icon name="list" size={16} /> 查看任务</button>
+              <button className="btn primary" style={{ flex: 1 }} onClick={doCacheCurrent}>
+                <Icon name="download" size={16} /> 缓存本集
+              </button>
+              <button
+                className="btn"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setCacheSheetOpen(false);
+                  onOpenDownloads?.();
+                }}
+              >
+                <Icon name="list" size={16} /> 查看任务
+              </button>
             </div>
           </div>
         </div>
@@ -2373,7 +3126,9 @@ export function VideoPlayer({
             <div className="handle" />
             <div className="eh">
               <h4>选择清晰度</h4>
-              <button className="ic-btn" onClick={() => setLevelOpen(false)}><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setLevelOpen(false)}>
+                <Icon name="x" size={16} />
+              </button>
             </div>
             <div className="line-btns col">
               <button className={getCurrentLevel(videoRef.current) < 0 ? 'on' : ''} onClick={() => pickLevel(-1)}>
@@ -2399,46 +3154,97 @@ export function VideoPlayer({
           .range（accent 主色）；颜色用 .color-row 5 预设；显示区域用 .pill-sel 全屏 / 顶部 / 底部。
           点遮罩 / X 关闭。 */}
       {showSubStyle && (
-        <div className="drawer-mask" onClick={() => { if (Date.now() - subStyleOpenAt.current < 400) return; setShowSubStyle(false); }}>
+        <div
+          className="drawer-mask"
+          onClick={() => {
+            if (Date.now() - subStyleOpenAt.current < 400) return;
+            setShowSubStyle(false);
+          }}
+        >
           <div className="drawer danmaku-style-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="dh">
               <span>弹幕样式</span>
-              <button className="ic-btn" onClick={() => setShowSubStyle(false)}><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setShowSubStyle(false)}>
+                <Icon name="x" size={16} />
+              </button>
             </div>
 
-            <div className="sec"><div className="st">开启弹幕</div><div className={'switch' + (danmaku ? ' on' : '')} onClick={() => toggleDanmaku()} /></div>
-
-            <div className="sec"><div className="st">字号</div>
-              <input className="range" type="range" min={12} max={32} value={ds.size}
-                onChange={(e) => updateSettings({ danmakuStyle: { ...ds, size: Number(e.target.value) } })} />
+            <div className="sec">
+              <div className="st">开启弹幕</div>
+              <div className={'switch' + (danmaku ? ' on' : '')} onClick={() => toggleDanmaku()} />
             </div>
 
-            <div className="sec"><div className="st">颜色</div><div className="color-row">
-              {DANMAKU_COLORS.map((c) => (
-                <span key={c} className={ds.color.toLowerCase() === c.toLowerCase() ? 'on' : ''}
-                  style={{ background: c }} onClick={() => updateSettings({ danmakuStyle: { ...ds, color: c } })} />
-              ))}
-            </div></div>
-
-            <div className="sec"><div className="st">不透明度</div>
-              <input className="range" type="range" min={20} max={100} value={ds.opacity}
-                onChange={(e) => updateSettings({ danmakuStyle: { ...ds, opacity: Number(e.target.value) } })} />
+            <div className="sec">
+              <div className="st">字号</div>
+              <input
+                className="range"
+                type="range"
+                min={12}
+                max={32}
+                value={ds.size}
+                onChange={(e) => updateSettings({ danmakuStyle: { ...ds, size: Number(e.target.value) } })}
+              />
             </div>
 
-            <div className="sec"><div className="st">滚动速度</div>
-              <input className="range" type="range" min={1} max={10} value={ds.speed}
-                onChange={(e) => updateSettings({ danmakuStyle: { ...ds, speed: Number(e.target.value) } })} />
+            <div className="sec">
+              <div className="st">颜色</div>
+              <div className="color-row">
+                {DANMAKU_COLORS.map((c) => (
+                  <span
+                    key={c}
+                    className={ds.color.toLowerCase() === c.toLowerCase() ? 'on' : ''}
+                    style={{ background: c }}
+                    onClick={() => updateSettings({ danmakuStyle: { ...ds, color: c } })}
+                  />
+                ))}
+              </div>
             </div>
 
-            <div className="sec"><div className="st">显示区域</div><div className="pill-sel">
-              {(['full', 'top', 'bottom'] as const).map((a) => (
-                <button key={a} className={ds.area === a ? 'on' : ''}
-                  onClick={() => updateSettings({ danmakuStyle: { ...ds, area: a } })}>{AREA_LABEL[a]}</button>
-              ))}
-            </div></div>
+            <div className="sec">
+              <div className="st">不透明度</div>
+              <input
+                className="range"
+                type="range"
+                min={20}
+                max={100}
+                value={ds.opacity}
+                onChange={(e) => updateSettings({ danmakuStyle: { ...ds, opacity: Number(e.target.value) } })}
+              />
+            </div>
 
-            <div className="sec"><div className="st">描边</div>
-              <div className={'switch' + (ds.outline ? ' on' : '')} onClick={() => updateSettings({ danmakuStyle: { ...ds, outline: !ds.outline } })} />
+            <div className="sec">
+              <div className="st">滚动速度</div>
+              <input
+                className="range"
+                type="range"
+                min={1}
+                max={10}
+                value={ds.speed}
+                onChange={(e) => updateSettings({ danmakuStyle: { ...ds, speed: Number(e.target.value) } })}
+              />
+            </div>
+
+            <div className="sec">
+              <div className="st">显示区域</div>
+              <div className="pill-sel">
+                {(['full', 'top', 'bottom'] as const).map((a) => (
+                  <button
+                    key={a}
+                    className={ds.area === a ? 'on' : ''}
+                    onClick={() => updateSettings({ danmakuStyle: { ...ds, area: a } })}
+                  >
+                    {AREA_LABEL[a]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="sec">
+              <div className="st">描边</div>
+              <div
+                className={'switch' + (ds.outline ? ' on' : '')}
+                onClick={() => updateSettings({ danmakuStyle: { ...ds, outline: !ds.outline } })}
+              />
             </div>
           </div>
         </div>
@@ -2448,36 +3254,79 @@ export function VideoPlayer({
           + .sec[.st 标题 + 控件]。字号 .range(14~36)；颜色 .color-row 3 预设；位置 .pill-sel 底部 / 顶部；
           描边 / 背景条用 .switch。点遮罩 / X 关闭。 */}
       {showSubtitleStyle && (
-        <div className="drawer-mask" onClick={() => { if (Date.now() - subStyleOpenAt.current < 400) return; setShowSubtitleStyle(false); }}>
+        <div
+          className="drawer-mask"
+          onClick={() => {
+            if (Date.now() - subStyleOpenAt.current < 400) return;
+            setShowSubtitleStyle(false);
+          }}
+        >
           <div className="drawer subtitle-style-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="dh">
               <span>外挂字幕样式</span>
-              <button className="ic-btn" onClick={() => setShowSubtitleStyle(false)}><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setShowSubtitleStyle(false)}>
+                <Icon name="x" size={16} />
+              </button>
             </div>
 
-            <div className="sec"><div className="st">字号</div>
-              <input className="range" type="range" min={14} max={36} value={ss.size}
-                onChange={(e) => updateSettings({ subtitleStyle: { ...ss, size: Number(e.target.value) } })} />
+            <div className="sec">
+              <div className="st">字号</div>
+              <input
+                className="range"
+                type="range"
+                min={14}
+                max={36}
+                value={ss.size}
+                onChange={(e) => updateSettings({ subtitleStyle: { ...ss, size: Number(e.target.value) } })}
+              />
             </div>
 
-            <div className="sec"><div className="st">颜色</div><div className="color-row">
-              {SUBTITLE_COLORS.map((c) => (
-                <span key={c} className={ss.color.toLowerCase() === c.toLowerCase() ? 'on' : ''}
-                  style={{ background: c }} onClick={() => updateSettings({ subtitleStyle: { ...ss, color: c } })} />
-              ))}
-            </div></div>
-
-            <div className="sec"><div className="st">位置</div><div className="pill-sel">
-              <button className={ss.position === 'bottom' ? 'on' : ''} onClick={() => updateSettings({ subtitleStyle: { ...ss, position: 'bottom' } })}>底部</button>
-              <button className={ss.position === 'top' ? 'on' : ''} onClick={() => updateSettings({ subtitleStyle: { ...ss, position: 'top' } })}>顶部</button>
-            </div></div>
-
-            <div className="sec"><div className="st">描边</div>
-              <div className={'switch' + (ss.outline ? ' on' : '')} onClick={() => updateSettings({ subtitleStyle: { ...ss, outline: !ss.outline } })} />
+            <div className="sec">
+              <div className="st">颜色</div>
+              <div className="color-row">
+                {SUBTITLE_COLORS.map((c) => (
+                  <span
+                    key={c}
+                    className={ss.color.toLowerCase() === c.toLowerCase() ? 'on' : ''}
+                    style={{ background: c }}
+                    onClick={() => updateSettings({ subtitleStyle: { ...ss, color: c } })}
+                  />
+                ))}
+              </div>
             </div>
 
-            <div className="sec"><div className="st">背景条</div>
-              <div className={'switch' + (ss.bg ? ' on' : '')} onClick={() => updateSettings({ subtitleStyle: { ...ss, bg: !ss.bg } })} />
+            <div className="sec">
+              <div className="st">位置</div>
+              <div className="pill-sel">
+                <button
+                  className={ss.position === 'bottom' ? 'on' : ''}
+                  onClick={() => updateSettings({ subtitleStyle: { ...ss, position: 'bottom' } })}
+                >
+                  底部
+                </button>
+                <button
+                  className={ss.position === 'top' ? 'on' : ''}
+                  onClick={() => updateSettings({ subtitleStyle: { ...ss, position: 'top' } })}
+                >
+                  顶部
+                </button>
+              </div>
+            </div>
+
+            <div className="sec">
+              <div className="st">描边</div>
+              <div
+                className={'switch' + (ss.outline ? ' on' : '')}
+                onClick={() => updateSettings({ subtitleStyle: { ...ss, outline: !ss.outline } })}
+              />
+            </div>
+
+            <div className="sec">
+              <div className="st">背景条</div>
+              <div
+                className={'switch' + (ss.bg ? ' on' : '')}
+                onClick={() => updateSettings({ subtitleStyle: { ...ss, bg: !ss.bg } })}
+              />
             </div>
           </div>
         </div>
@@ -2493,48 +3342,119 @@ export function VideoPlayer({
             <div className="handle" />
             <div className="eh">
               <h4>播放器设置</h4>
-              <button className="ic-btn" onClick={() => setSettingsOpen(false)}><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setSettingsOpen(false)}>
+                <Icon name="x" size={16} />
+              </button>
             </div>
 
-            <div className="sec"><div className="st">倍速</div><div className="pill-sel">
-              {SPEEDS.map((s) => (
-                <button key={s} className={speed === s ? 'on' : ''} onClick={() => setSpeed(s)}>{speedLabel(s)}</button>
-              ))}
-            </div></div>
+            <div className="sec">
+              <div className="st">倍速</div>
+              <div className="pill-sel">
+                {SPEEDS.map((s) => (
+                  <button key={s} className={speed === s ? 'on' : ''} onClick={() => setSpeed(s)}>
+                    {speedLabel(s)}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-            <div className="sec"><div className="st">音效</div><div className="pill-sel">
-              {AUDIO_OPTS.map((a) => (
-                <button key={a} className={audioMode === a ? 'on' : ''} onClick={() => { setAudioMode(a); localStorage.setItem('rf_audio', a); }}>{a}</button>
-              ))}
-            </div></div>
+            <div className="sec">
+              <div className="st">音效</div>
+              <div className="pill-sel">
+                {AUDIO_OPTS.map((a) => (
+                  <button
+                    key={a}
+                    className={audioMode === a ? 'on' : ''}
+                    onClick={() => {
+                      setAudioMode(a);
+                      localStorage.setItem('rf_audio', a);
+                    }}
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* V3.3.7 六：弹幕样式 / 外挂字幕样式入口（工具栏不再占「字幕」按钮位） */}
-            <div className="sec"><div className="st">字幕与弹幕</div><div className="line-btns">
-              <button onClick={() => { setSettingsOpen(false); openSubStyle(); }}>弹幕样式</button>
-              <button onClick={() => { subStyleOpenAt.current = Date.now(); setSettingsOpen(false); setShowSubtitleStyle(true); }}>外挂字幕</button>
-            </div></div>
+            <div className="sec">
+              <div className="st">字幕与弹幕</div>
+              <div className="line-btns">
+                <button
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    openSubStyle();
+                  }}
+                >
+                  弹幕样式
+                </button>
+                <button
+                  onClick={() => {
+                    subStyleOpenAt.current = Date.now();
+                    setSettingsOpen(false);
+                    setShowSubtitleStyle(true);
+                  }}
+                >
+                  外挂字幕
+                </button>
+              </div>
+            </div>
 
             {!landscape && (
-            <div className="sec"><div className="st">快捷操作</div><div className="line-btns">
-              <button className={introSec ? 'on' : ''} onClick={() => setSkipOneTap('intro')}>{introSec > 0 ? <span className="skip-num">{fmtTime(introSec)}</span> : '片头'}</button>
-              <button className={outroSec ? 'on' : ''} onClick={() => setSkipOneTap('outro')}>{outroSec > 0 ? <span className="skip-num">{fmtTime(outroSec)}</span> : '片尾'}</button>
-              <button className={autoPlay ? 'on' : ''} onClick={() => { setAutoPlay((v) => { localStorage.setItem('rf_autoplay', v ? '0' : '1'); return !v; }); }}>连播</button>
-              <button onClick={retry}>刷新</button>
-            </div></div>
+              <div className="sec">
+                <div className="st">快捷操作</div>
+                <div className="line-btns">
+                  <button className={introSec ? 'on' : ''} onClick={() => setSkipOneTap('intro')}>
+                    {introSec > 0 ? <span className="skip-num">{fmtTime(introSec)}</span> : '片头'}
+                  </button>
+                  <button className={outroSec ? 'on' : ''} onClick={() => setSkipOneTap('outro')}>
+                    {outroSec > 0 ? <span className="skip-num">{fmtTime(outroSec)}</span> : '片尾'}
+                  </button>
+                  <button
+                    className={autoPlay ? 'on' : ''}
+                    onClick={() => {
+                      setAutoPlay((v) => {
+                        localStorage.setItem('rf_autoplay', v ? '0' : '1');
+                        return !v;
+                      });
+                    }}
+                  >
+                    连播
+                  </button>
+                  <button onClick={retry}>刷新</button>
+                </div>
+              </div>
             )}
 
-            <div className="sec"><div className="st">解码器</div><div className="pill-sel">
-              {DECODE_CYCLE.map((d) => (
-                <button key={d} className={decodeMode === d ? 'on' : ''} onClick={() => setDecode(d)}>{DECODE_LABEL[d]}</button>
-              ))}
-            </div></div>
+            <div className="sec">
+              <div className="st">解码器</div>
+              <div className="pill-sel">
+                {DECODE_CYCLE.map((d) => (
+                  <button key={d} className={decodeMode === d ? 'on' : ''} onClick={() => setDecode(d)}>
+                    {DECODE_LABEL[d]}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* 画面缩放：原型 playerDrawer 无此项，软件功能保留 */}
-            <div className="sec"><div className="st">画面缩放</div><div className="pill-sel">
-              {SCALE_OPTS.map((s) => (
-                <button key={s} className={scaleMode === s ? 'on' : ''} onClick={() => { setScaleMode(s); localStorage.setItem('rf_scale', s); }}>{s}</button>
-              ))}
-            </div></div>
+            <div className="sec">
+              <div className="st">画面缩放</div>
+              <div className="pill-sel">
+                {SCALE_OPTS.map((s) => (
+                  <button
+                    key={s}
+                    className={scaleMode === s ? 'on' : ''}
+                    onClick={() => {
+                      setScaleMode(s);
+                      localStorage.setItem('rf_scale', s);
+                    }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="sec-hint">{SCALE_HINT[scaleMode] || SCALE_HINT['默认']}</div>
           </div>
         </div>
@@ -2549,10 +3469,16 @@ export function VideoPlayer({
             <div className="eh">
               <h4>选集·共 {detail.episodes?.length ?? 0} 集</h4>
               <div className="pill-sel">
-                <button className={asc ? 'on' : ''} onClick={() => setAsc(true)}>正序</button>
-                <button className={!asc ? 'on' : ''} onClick={() => setAsc(false)}>倒序</button>
+                <button className={asc ? 'on' : ''} onClick={() => setAsc(true)}>
+                  正序
+                </button>
+                <button className={!asc ? 'on' : ''} onClick={() => setAsc(false)}>
+                  倒序
+                </button>
               </div>
-              <button className="ic-btn" onClick={() => setEpSheetOpen(false)} title="关闭"><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setEpSheetOpen(false)} title="关闭">
+                <Icon name="x" size={16} />
+              </button>
             </div>
             <div className="ep-eps" style={{ gridTemplateColumns: 'repeat(6,1fr)' }}>
               {(() => {
@@ -2565,7 +3491,10 @@ export function VideoPlayer({
                     <button
                       key={i}
                       className={(cur ? 'on cur' : '') + (ep?.locked ? ' locked' : '')}
-                      onClick={() => { onSelectEpisode(i); setEpSheetOpen(false); }}
+                      onClick={() => {
+                        onSelectEpisode(i);
+                        setEpSheetOpen(false);
+                      }}
                     >
                       {ep?.locked ? '锁' : cleanEp(ep?.name, i)}
                     </button>
@@ -2598,7 +3527,10 @@ export function VideoPlayer({
                       data-grid-col={pos % COLS}
                       data-grid-row={Math.floor(pos / COLS)}
                       {...(isCur ? { 'data-autofocus': '' } : {})}
-                      onClick={() => { onSelectEpisode(i); setEpOpen(false); }}
+                      onClick={() => {
+                        onSelectEpisode(i);
+                        setEpOpen(false);
+                      }}
                     >
                       {ep?.locked ? '锁' : cleanEp(ep?.name, i)}
                     </button>
@@ -2614,12 +3546,23 @@ export function VideoPlayer({
       {ended && (
         <div className="vp-ended" onClick={() => setEnded(false)}>
           <div className="vp-ended-inner" onClick={(e) => e.stopPropagation()}>
-            <button className="replay-btn" onClick={() => {
-              const v = videoRef.current;
-              if (v) { v.currentTime = 0; v.play().catch(() => {}); }
-              setEnded(false);
-            }}><Icon name="replay" size={26} /><span>重播</span></button>
-            <button className="mini" onClick={() => setEnded(false)}>关闭</button>
+            <button
+              className="replay-btn"
+              onClick={() => {
+                const v = videoRef.current;
+                if (v) {
+                  v.currentTime = 0;
+                  v.play().catch(() => {});
+                }
+                setEnded(false);
+              }}
+            >
+              <Icon name="replay" size={26} />
+              <span>重播</span>
+            </button>
+            <button className="mini" onClick={() => setEnded(false)}>
+              关闭
+            </button>
           </div>
         </div>
       )}
@@ -2639,12 +3582,22 @@ export function VideoPlayer({
 // 弹幕：从源提供的真实弹幕文本数组随机飘屏（无数据则不应被渲染）
 // V3.3.7 六：样式参数由 settings.danmakuStyle 透传（此前弹幕写死 18px 白字，面板改了没反应）
 function Danmaku({
-  active, seed, items, style,
+  active,
+  seed,
+  items,
+  style,
 }: {
   active: boolean;
   seed: string;
   items: string[];
-  style: { size: number; color: string; opacity: number; speed: number; area: 'full' | 'top' | 'bottom'; outline: boolean };
+  style: {
+    size: number;
+    color: string;
+    opacity: number;
+    speed: number;
+    area: 'full' | 'top' | 'bottom';
+    outline: boolean;
+  };
 }) {
   const [bullets, setBullets] = useState<{ id: number; text: string; top: number; dur: number }[]>([]);
   useEffect(() => {
@@ -2683,7 +3636,9 @@ function Danmaku({
             color: style.color,
             opacity: Math.max(0.1, Math.min(1, style.opacity / 100)),
           }}
-        >{b.text}</span>
+        >
+          {b.text}
+        </span>
       ))}
     </div>
   );

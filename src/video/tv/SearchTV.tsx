@@ -36,8 +36,14 @@ export function SearchTV({
 
   useEffect(() => {
     let alive = true;
-    fetchHot().then((d) => { if (alive && d) setHot(d); }).catch(() => {});
-    return () => { alive = false; };
+    fetchHot()
+      .then((d) => {
+        if (alive && d) setHot(d);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
 
   // V4.3.8：订阅「源片名预热索引」，后台预热完成后重算联想。
@@ -71,20 +77,31 @@ export function SearchTV({
       if (hits.length) return hits.slice(0, 60);
       const f0 = CHIPS.find((c) => c.key === chip)?.field;
       const fallback = f0 ? hot.categories[f0].map((x) => x.name) : [];
-      return (fallback.length ? fallback : [...hot.categories.tv, ...hot.categories.movie].map((x) => x.name)).slice(0, 30);
+      return (fallback.length ? fallback : [...hot.categories.tv, ...hot.categories.movie].map((x) => x.name)).slice(
+        0,
+        30,
+      );
     }
     const f = CHIPS.find((c) => c.key === chip)?.field;
     const ns = f ? hot.categories[f].map((x) => x.name) : [];
-    return (ns.length ? ns : [
-      ...hot.categories.tv, ...hot.categories.movie, ...hot.categories.variety, ...hot.categories.anime,
-    ].map((x) => x.name)).slice(0, 60);
+    return (
+      ns.length
+        ? ns
+        : [...hot.categories.tv, ...hot.categories.movie, ...hot.categories.variety, ...hot.categories.anime].map(
+            (x) => x.name,
+          )
+    ).slice(0, 60);
   }, [text, chip, indexes, hot]);
 
   const press = (k: string) => {
     if (k === '删除') setText((t) => t.slice(0, -1));
     else if (k === '清空') setText('');
-    else if (k === '搜索') { if (text.trim()) { library.addSearch(text.trim()); onSearch(text.trim()); } }
-    else if (k === '远程搜索') onRemote();
+    else if (k === '搜索') {
+      if (text.trim()) {
+        library.addSearch(text.trim());
+        onSearch(text.trim());
+      }
+    } else if (k === '远程搜索') onRemote();
     else setText((t) => t + k);
   };
 
@@ -104,7 +121,9 @@ export function SearchTV({
         <div className="tv-histcol">
           <div className="tv-histbox-head">
             <span>搜索历史</span>
-            <span className="tv-histbox-clear" data-focusable="" onClick={() => library.clearSearch()} role="button">清空</span>
+            <span className="tv-histbox-clear" data-focusable="" onClick={() => library.clearSearch()} role="button">
+              清空
+            </span>
           </div>
           <div className="tv-histwrap">
             {searchHistory.slice(0, 10).map((h) => (
@@ -123,15 +142,25 @@ export function SearchTV({
         </div>
         <div className="tv-kb-grid">
           {LETTERS.map((k) => (
-            <div key={k} className="tv-key" data-focusable="" onClick={() => press(k)} role="button">{k}</div>
+            <div key={k} className="tv-key" data-focusable="" onClick={() => press(k)} role="button">
+              {k}
+            </div>
           ))}
         </div>
         {/* #15：4 个功能键 2×2 大按钮，独立成键盘下方（影视仓式） */}
         <div className="tv-kb-actions">
-          <div className="tv-key fn primary" data-focusable="" onClick={() => press('搜索')} role="button">搜索</div>
-          <div className="tv-key fn" data-focusable="" onClick={() => press('清空')} role="button">清空</div>
-          <div className="tv-key fn" data-focusable="" onClick={() => press('远程搜索')} role="button">远程搜索</div>
-          <div className="tv-key fn danger" data-focusable="" onClick={() => press('删除')} role="button">删除</div>
+          <div className="tv-key fn primary" data-focusable="" onClick={() => press('搜索')} role="button">
+            搜索
+          </div>
+          <div className="tv-key fn" data-focusable="" onClick={() => press('清空')} role="button">
+            清空
+          </div>
+          <div className="tv-key fn" data-focusable="" onClick={() => press('远程搜索')} role="button">
+            远程搜索
+          </div>
+          <div className="tv-key fn danger" data-focusable="" onClick={() => press('删除')} role="button">
+            删除
+          </div>
         </div>
       </div>
 
@@ -161,7 +190,13 @@ export function SearchTV({
             <div className="tv-empty">{text ? '无匹配，按「搜索」全站查找' : '暂无热门搜索'}</div>
           ) : (
             tags.map((name, i) => (
-              <div key={`${name}-${i}`} className="tv-wall-tag" data-focusable="" onClick={() => pickTag(name)} role="button">
+              <div
+                key={`${name}-${i}`}
+                className="tv-wall-tag"
+                data-focusable=""
+                onClick={() => pickTag(name)}
+                role="button"
+              >
                 {name}
               </div>
             ))

@@ -109,11 +109,17 @@ function stripHtml(s: unknown): string {
 // vod_class/vod_tag、vod_score/vod_douban_score…），这里统一映射 + 空值兜底，
 // 保证详情页不会因为某个字段缺失而整片空白（V3.3.2 #3 修复点）。
 function toDetail(raw: any, cfg: SourceConfig): MediaItem {
-  const cover =
-    raw?.vod_pic || raw?.vod_pic_slide?.split?.('$$$')?.[0] || raw?.pic || '';
+  const cover = raw?.vod_pic || raw?.vod_pic_slide?.split?.('$$$')?.[0] || raw?.pic || '';
   // V3.3.3：简介/年份/类型/评分/播放地址 兼容更多苹果CMS变体字段名（LZ等站点字段命名不统一）。
   const desc = stripHtml(
-    raw?.vod_content || raw?.vod_blurb || raw?.vod_remarks || raw?.vod_des || raw?.des || raw?.vod_plot || raw?.remark || ''
+    raw?.vod_content ||
+      raw?.vod_blurb ||
+      raw?.vod_remarks ||
+      raw?.vod_des ||
+      raw?.des ||
+      raw?.vod_plot ||
+      raw?.remark ||
+      '',
   );
   const genre = raw?.vod_class || raw?.vod_tag || raw?.type_name || '';
   const year = raw?.vod_year || raw?.vod_pubdate || raw?.year || '';
@@ -208,7 +214,9 @@ export async function resolvePlayUrl(url: string): Promise<string> {
     const m =
       text.match(/(?:var|const|let)\s+vid\s*=\s*["']([^"']+\.m3u8[^"']*)["']/i) ||
       text.match(/(?:var|const|let)\s+main\s*=\s*["']([^"']+\.m3u8[^"']*)["']/i) ||
-      text.match(/(?:var|const|let)\s+(?:url|m3u8|play_url|video_url|videoUrl|source)\s*=\s*["']([^"']+\.m3u8[^"']*)["']/i) ||
+      text.match(
+        /(?:var|const|let)\s+(?:url|m3u8|play_url|video_url|videoUrl|source)\s*=\s*["']([^"']+\.m3u8[^"']*)["']/i,
+      ) ||
       text.match(/["'](?:url|src|file|source)["']\s*:\s*["']([^"']+\.m3u8[^"']*)["']/i) ||
       text.match(/src\s*[:=]\s*["']([^"']+\.m3u8[^"']*)["']/i) ||
       // 更宽的兜底——不管变量名叫什么，页面里只要出现引号包裹的 m3u8 路径就取它。

@@ -102,10 +102,7 @@ export function createSource(cfg: SourceConfig): MediaSource {
 // 子站 ID（形如 `s_xxx::drpy_jyzy`，`::` 前是父级配置 id）。
 // 这里优先返回**具体子站配置**（name / api / spider 都对位），让详情/播放精确路由；
 // 子站索引未命中时回退父级，保留兜底。
-export function findSourceConfig(
-  sources: SourceConfig[],
-  sourceId: string | undefined,
-): SourceConfig | undefined {
+export function findSourceConfig(sources: SourceConfig[], sourceId: string | undefined): SourceConfig | undefined {
   if (!sourceId) return undefined;
   const exact = sources.find((s) => s.id === sourceId);
   if (exact) return exact;
@@ -122,10 +119,7 @@ export function findSourceConfig(
 
 // 把 tvbox 配置展开为子站列表（供搜索页左侧源栏等使用）。
 // 非 tvbox 源原样返回；limit 用于限制子站数量（首页聚合等场景）。
-export async function expandSources(
-  sources: SourceConfig[],
-  opts: { limit?: number } = {}
-): Promise<SourceConfig[]> {
+export async function expandSources(sources: SourceConfig[], opts: { limit?: number } = {}): Promise<SourceConfig[]> {
   const active = sources.filter((s) => s.enabled).sort((a, b) => a.priority - b.priority);
   const out: SourceConfig[] = [];
   for (const s of active) {
@@ -183,11 +177,9 @@ export async function aggregateSearch(
      * 只能一开始就把全部子站铺满左侧；有了它，UI 就能做到「搜完一个、出现一个」。
      */
     onSourceDone?: (info: { sourceId: string; sourceName: string; count: number; error?: string }) => void;
-  } = {}
+  } = {},
 ): Promise<{ items: MediaItem[]; errors: { sourceId: string; sourceName: string; message: string }[] }> {
-  const active = sources
-    .filter((s) => s.enabled)
-    .sort((a, b) => a.priority - b.priority);
+  const active = sources.filter((s) => s.enabled).sort((a, b) => a.priority - b.priority);
 
   // 按源下标分桶：emit 时按下标（= 优先级）顺序展开，
   // 这样"谁快谁先上"的同时，最终列表顺序不会被响应速度打乱。
@@ -225,10 +217,7 @@ export async function aggregateSearch(
           perTimeout = Math.min(perTimeout, 3000);
         }
         // V3.6.5 #2 搜索分页：把 page 透传给 search(keyword, page)（drpy/tvbox 等支持分页的源生效）
-        const items = await withTimeout(
-          createSource(s).search(keyword, opts.page ?? 1),
-          perTimeout
-        );
+        const items = await withTimeout(createSource(s).search(keyword, opts.page ?? 1), perTimeout);
         buckets[i] = items;
         markSourceOk(s.id); // 成功 → 重置连续失败计数
         emit(); // 这个源一回来就先把它的结果显示出去
@@ -252,7 +241,7 @@ export async function aggregateSearch(
           error: errMsg || undefined,
         });
       }
-    })
+    }),
   );
 
   let items = dedupe(buckets.flat());
@@ -266,7 +255,7 @@ export async function aggregateSearch(
 //         ③ 单源超时默认 20s，死/慢源更快放弃，不阻塞整页。
 export async function aggregateHome(
   sources: SourceConfig[],
-  opts: { timeout?: number; limit?: number; onPartial?: (items: MediaItem[]) => void } = {}
+  opts: { timeout?: number; limit?: number; onPartial?: (items: MediaItem[]) => void } = {},
 ): Promise<{ items: MediaItem[]; errors: { sourceId: string; sourceName: string; message: string }[] }> {
   const active = sources.filter((s) => s.enabled).sort((a, b) => a.priority - b.priority);
   const expanded = await expandSources(active, { limit: opts.limit ?? 50 });
@@ -284,11 +273,15 @@ export async function aggregateHome(
         opts.onPartial?.(items);
         return { ok: true as const, items };
       } catch (e: any) {
-        const err = { sourceId: (s as any).parentId ?? s.id, sourceName: s.name, message: e?.message ?? '首页加载失败' };
+        const err = {
+          sourceId: (s as any).parentId ?? s.id,
+          sourceName: s.name,
+          message: e?.message ?? '首页加载失败',
+        };
         errors.push(err);
         return { ok: false as const, err };
       }
-    })
+    }),
   );
   const items = results.flatMap((r) => (r.ok ? r.items : []));
   const map = new Map<string, MediaItem>();
@@ -329,7 +322,7 @@ function homeWriteLocal(key: string, data: { items: MediaItem[]; errors: any[] }
 }
 export async function aggregateHomeCached(
   sources: SourceConfig[],
-  opts: { timeout?: number; limit?: number; force?: boolean; onPartial?: (items: MediaItem[]) => void } = {}
+  opts: { timeout?: number; limit?: number; force?: boolean; onPartial?: (items: MediaItem[]) => void } = {},
 ): Promise<{ items: MediaItem[]; errors: any[]; fromCache: boolean }> {
   const key = homeCacheKey(sources);
   if (!opts.force && _homeCache && _homeCache.key === key && Date.now() - _homeCache.ts < HOME_CACHE_TTL) {
@@ -363,7 +356,7 @@ function livesCacheKey(sources: SourceConfig[]): string {
 
 export async function aggregateLives(
   sources: SourceConfig[],
-  opts: { force?: boolean } = {}
+  opts: { force?: boolean } = {},
 ): Promise<{ groups: { sourceId: string; sourceName: string; channels: LiveChannelSource[] }[]; errors: string[] }> {
   const key = livesCacheKey(sources);
   if (!opts.force && _livesCache && _livesCache.key === key) {
@@ -382,7 +375,7 @@ export async function aggregateLives(
       } catch (e: any) {
         errors.push(`${s.name}：${e?.message ?? '直播源加载失败'}`);
       }
-    })
+    }),
   );
   const data = { groups, errors };
   _livesCache = { key, data };
@@ -422,7 +415,8 @@ export class SourceManager {
     if (i < 0) return;
     const j = i + dir;
     if (j < 0 || j >= sorted.length) return;
-    const a = sorted[i], b = sorted[j];
+    const a = sorted[i],
+      b = sorted[j];
     const pa = a.priority;
     a.priority = b.priority;
     b.priority = pa;

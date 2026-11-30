@@ -1,0 +1,13 @@
+# 不参与格式化：依赖、构建产物、生成工程、锁文件、归档
+node_modules
+dist
+release
+pnpm-lock.yaml
+src-tauri/target
+src-tauri/gen
+docs/archive
+*.apng
+*.png
+*.ico
+*.icns
+*.svg

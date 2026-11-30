@@ -64,13 +64,19 @@ function registerActions() {
       /* 该平台不支持此动作，忽略 */
     }
   };
-  set('play', () => { if (!player.getState().isPlaying) player.toggle(); });
-  set('pause', () => { if (player.getState().isPlaying) player.toggle(); });
+  set('play', () => {
+    if (!player.getState().isPlaying) player.toggle();
+  });
+  set('pause', () => {
+    if (player.getState().isPlaying) player.toggle();
+  });
   set('previoustrack', () => player.prev());
   set('nexttrack', () => player.next());
   set('seekbackward', (d) => player.seek(Math.max(0, player.getState().progress - (d.seekOffset || 10))));
   set('seekforward', (d) => player.seek(player.getState().progress + (d.seekOffset || 10)));
-  set('seekto', (d) => { if (d.seekTime != null) player.seek(d.seekTime); });
+  set('seekto', (d) => {
+    if (d.seekTime != null) player.seek(d.seekTime);
+  });
   set('stop', () => player.clearQueue());
 }
 
@@ -91,7 +97,11 @@ export function initMediaSession(): void {
       syncPlayback(s);
     } else {
       lastId = null;
-      try { navigator.mediaSession.metadata = null; } catch { /* ignore */ }
+      try {
+        navigator.mediaSession.metadata = null;
+      } catch {
+        /* ignore */
+      }
     }
   };
   player.subscribe(apply);

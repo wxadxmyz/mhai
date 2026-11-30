@@ -79,7 +79,9 @@ export function AddSourceModal({
 
         <div className="modal-actions">
           <button onClick={onClose}>取消</button>
-          <button className="primary" onClick={submit}>保存</button>
+          <button className="primary" onClick={submit}>
+            保存
+          </button>
         </div>
       </div>
     </div>

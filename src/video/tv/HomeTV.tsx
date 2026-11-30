@@ -19,8 +19,14 @@ export function HomeTV({ onSearch }: { onSearch: (q: string, from?: 'home-card' 
 
   useEffect(() => {
     let alive = true;
-    fetchHot().then((d) => { if (alive && d) setHot(d); }).catch(() => {});
-    return () => { alive = false; };
+    fetchHot()
+      .then((d) => {
+        if (alive && d) setHot(d);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
 
   if (!hot) {
@@ -96,7 +102,13 @@ export function HomeTV({ onSearch }: { onSearch: (q: string, from?: 'home-card' 
               data-nav-right={idx < CATS.length - 1 ? `#tvcat-${CATS[idx + 1].key}` : `#tvcat-${c.key}`}
               data-ok-handled=""
               onClick={() => setCat(c.key)}
-              onKeyDown={(e) => { if (isTvConfirmKey(e)) { e.preventDefault(); e.stopPropagation(); setCat(c.key); } }}
+              onKeyDown={(e) => {
+                if (isTvConfirmKey(e)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setCat(c.key);
+                }
+              }}
               role="button"
             >
               {c.label}

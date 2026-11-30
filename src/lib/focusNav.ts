@@ -19,8 +19,16 @@ import { dispatchBack } from './backStack';
 export function isTvConfirmKey(e: { key?: string; keyCode?: number; which?: number }): boolean {
   const k = e.key;
   const code = e.keyCode || e.which || 0;
-  return k === 'Enter' || k === 'OK' || k === 'Select' || k === ' ' || k === 'Spacebar' ||
-    code === 13 || code === 23 || code === 66;
+  return (
+    k === 'Enter' ||
+    k === 'OK' ||
+    k === 'Select' ||
+    k === ' ' ||
+    k === 'Spacebar' ||
+    code === 13 ||
+    code === 23 ||
+    code === 66
+  );
 }
 
 export function isFocusNavActive(): boolean {
@@ -135,14 +143,17 @@ function focusEl(el: HTMLElement) {
         if (above && el.closest('section')) {
           const sec = el.closest('section')!;
           const grid = el.closest('.tv-grid');
-          const firstRow = grid && Array.from(grid.children).indexOf(el) < (parseInt(el.getAttribute('data-grid-col') || '0', 10) + 1);
+          const firstRow =
+            grid && Array.from(grid.children).indexOf(el) < parseInt(el.getAttribute('data-grid-col') || '0', 10) + 1;
           if (sec === scrollBox.querySelector('section') && firstRow) {
             scrollBox.scrollTop = 0;
           }
         }
       }
     } else {
-      const inView = r.top >= 0 && r.left >= 0 &&
+      const inView =
+        r.top >= 0 &&
+        r.left >= 0 &&
         r.bottom <= (window.innerHeight || document.documentElement.clientHeight) &&
         r.right <= (window.innerWidth || document.documentElement.clientWidth);
       if (!inView) {
@@ -204,8 +215,9 @@ function bestCandidate(dir: Dir, cur: HTMLElement, list: HTMLElement[]): HTMLEle
 function scrollScope(dir: Dir, scope: HTMLElement) {
   // 当前方向上没有候选：把可滚动容器滚一屏，让后续焦点有机会匹配（电视无滚轮兜底）。
   const scroller =
-    (scope.matches('.tv-scroll, [data-scroll]') ? scope : scope.querySelector<HTMLElement>('.tv-scroll, [data-scroll]')) ||
-    null;
+    (scope.matches('.tv-scroll, [data-scroll]')
+      ? scope
+      : scope.querySelector<HTMLElement>('.tv-scroll, [data-scroll]')) || null;
   if (!scroller) return;
   const step = Math.max(120, scroller.clientHeight * 0.8);
   // V4.5.1 #11：smooth 滚动在老电视 WebView 上拖慢光标反馈，改瞬时。
@@ -228,7 +240,8 @@ function onKeyDown(e: KeyboardEvent) {
   if (!isFocusNavActive()) return;
   // 真实输入框（如网盘粘贴）交给系统，不劫持方向键
   const tag = (document.activeElement as HTMLElement | null)?.tagName;
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable) return;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement | null)?.isContentEditable)
+    return;
 
   const key = e.key;
   let dir: Dir | null = null;
@@ -259,8 +272,8 @@ function onKeyDown(e: KeyboardEvent) {
     // 不影响其它页面/弹层的确认逻辑。
     const okRoot = document.querySelector<HTMLElement>('[data-ok-once-root]');
     if (okRoot && !okRoot.hasAttribute('data-ok-once-done')) {
-      const target = okRoot.querySelector<HTMLElement>('[data-autofocus]') ||
-        okRoot.querySelector<HTMLElement>('[data-focusable]');
+      const target =
+        okRoot.querySelector<HTMLElement>('[data-autofocus]') || okRoot.querySelector<HTMLElement>('[data-focusable]');
       if (target) {
         okRoot.setAttribute('data-ok-once-done', '1');
         e.preventDefault();
@@ -271,7 +284,14 @@ function onKeyDown(e: KeyboardEvent) {
     }
     return;
   }
-  if (key === 'Backspace' || key === 'Escape' || key === 'GoBack' || key === 'BrowserBack' || key === 'Back' || key === 'Go back') {
+  if (
+    key === 'Backspace' ||
+    key === 'Escape' ||
+    key === 'GoBack' ||
+    key === 'BrowserBack' ||
+    key === 'Back' ||
+    key === 'Go back'
+  ) {
     e.preventDefault();
     dispatchBack();
     return;
@@ -326,11 +346,21 @@ function onKeyDown(e: KeyboardEvent) {
           if (el.getAttribute('data-grid-col') !== String(targetCol)) return false;
           return (el.getAttribute('data-grid-row') || '') === (grows || '');
         });
-        if (cand) { focusEl(cand); return; }
+        if (cand) {
+          focusEl(cand);
+          return;
+        }
       }
       // V4.5.10 #13：结果页卡片已到最左列（col=0）→ 回进来时的子站 pill。
       // 只有最左列才回，避免「任意卡片左键都跳回子站」。
-      if (dir === 'left' && col === 0 && inResultScope && lastSrcPill && lastSrcPill.isConnected && scope.contains(lastSrcPill)) {
+      if (
+        dir === 'left' &&
+        col === 0 &&
+        inResultScope &&
+        lastSrcPill &&
+        lastSrcPill.isConnected &&
+        scope.contains(lastSrcPill)
+      ) {
         focusEl(lastSrcPill);
         lastSrcPill = null;
         return;
@@ -347,7 +377,10 @@ function onKeyDown(e: KeyboardEvent) {
         const r2 = el.getAttribute('data-grid-row');
         return c2 === String(col) && r2 !== null && parseInt(r2, 10) === targetRow;
       });
-      if (cand) { focusEl(cand); return; }
+      if (cand) {
+        focusEl(cand);
+        return;
+      }
       // V4.5.10 #14：结果页卡片上下到底/到顶 → 原地封底，不走 bestCandidate 跨区几何匹配
       // （旧逻辑会跳到别的子站卡片/别的区域）。只有非结果页才交给 data-nav / 几何匹配。
       if (inResultScope) return;

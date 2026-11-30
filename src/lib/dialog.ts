@@ -60,11 +60,7 @@ export function showAlert(message: string, title = '提示'): Promise<void> {
 //   · 多行 textarea（影视源 JSON 与分享码都是多行长文本，单行 input 根本没法用）
 //   · 字号 16px：低于 16px 时 iOS Safari 聚焦会自动放大页面，弹窗会被顶变形
 //   · 点遮罩 / 取消 → resolve(null)，与原生 prompt 取消返回 null 的语义一致
-export function showPrompt(
-  title: string,
-  hint = '',
-  defaultValue = ''
-): Promise<string | null> {
+export function showPrompt(title: string, hint = '', defaultValue = ''): Promise<string | null> {
   return new Promise((resolve) => {
     const wrap = document.createElement('div');
     wrap.style.cssText =
@@ -118,8 +114,7 @@ export function showPrompt(
     if (hint) {
       const h = document.createElement('div');
       h.textContent = hint;
-      h.style.cssText =
-        'padding:10px 16px 0;font-size:12px;line-height:1.6;color:#9a9a9a;white-space:pre-wrap;';
+      h.style.cssText = 'padding:10px 16px 0;font-size:12px;line-height:1.6;color:#9a9a9a;white-space:pre-wrap;';
       parts.push(h);
     }
     parts.push(ta, foot);

@@ -10,9 +10,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { setDanmakuConfig } from '../engine/danmaku';
 
 export type FetchResult =
-  | { kind: 'sources'; sources: any[] }
-  | { kind: 'links'; links: string[] }
-  | { kind: 'error'; message: string };
+  { kind: 'sources'; sources: any[] } | { kind: 'links'; links: string[] } | { kind: 'error'; message: string };
 
 function toAbsolute(href: string, base: string): string {
   try {
@@ -119,8 +117,14 @@ function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error(msg)), ms);
     p.then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); }
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      },
     );
   });
 }
@@ -213,8 +217,7 @@ function parseFetched(text: string, url: string): FetchResult {
       // 影视仓 / TVBox 聚合配置：整体作为 1 个 tvbox 源导入，
       // 由 createTvboxSource 在搜索/播放时自动展开 sites 中的 drpy 与苹果CMS 子站。
       if (isTvboxConfig(data)) {
-        const cfgName =
-          typeof data.name === 'string' && data.name.trim() ? data.name.trim() : nameFromUrl(url);
+        const cfgName = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : nameFromUrl(url);
         return {
           kind: 'sources',
           sources: [{ name: cfgName, type: 'tvbox', baseUrl: url }],
@@ -241,11 +244,7 @@ function parseFetched(text: string, url: string): FetchResult {
   let a2: RegExpExecArray | null;
   while ((a2 = attrRe.exec(text))) {
     const href = a2[1].trim();
-    if (
-      href &&
-      /^https?:\/\//i.test(href) &&
-      !/\.(css|js|png|jpe?g|svg|gif|ico|font)(\?|#|$)/i.test(href)
-    ) {
+    if (href && /^https?:\/\//i.test(href) && !/\.(css|js|png|jpe?g|svg|gif|ico|font)(\?|#|$)/i.test(href)) {
       links.push(toAbsolute(href, url));
     }
   }
@@ -280,8 +279,7 @@ export function parsePasted(text: string): { sources: any[]; error?: string } {
     if (isTvboxConfig(data)) {
       return {
         sources: [],
-        error:
-          '检测到 TVBox/影视仓聚合配置，请通过上方「配置地址」输入链接导入，以整体作为 1 个聚合源。',
+        error: '检测到 TVBox/影视仓聚合配置，请通过上方「配置地址」输入链接导入，以整体作为 1 个聚合源。',
       };
     }
     const valid = normalize(toSourceList(data));

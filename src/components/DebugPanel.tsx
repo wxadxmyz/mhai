@@ -83,9 +83,15 @@ export function DebugPanel() {
       <p className="muted sm">搜索/首页空白时点「复制报错日志」，把内容发给开发者即可定位问题（无需电脑 ADB）。</p>
 
       <div className="debug-tools">
-        <button className="btn sm" onClick={copySpiderLog}>{copied ? '已复制' : '复制报错日志'}</button>
-        <button className="btn sm" onClick={() => setShowPreview((v) => !v)}>{showPreview ? '隐藏响应' : '显示响应'}</button>
-        <button className="btn sm" onClick={() => debugLog.clear()}>清空</button>
+        <button className="btn sm" onClick={copySpiderLog}>
+          {copied ? '已复制' : '复制报错日志'}
+        </button>
+        <button className="btn sm" onClick={() => setShowPreview((v) => !v)}>
+          {showPreview ? '隐藏响应' : '显示响应'}
+        </button>
+        <button className="btn sm" onClick={() => debugLog.clear()}>
+          清空
+        </button>
       </div>
 
       {/* V3.6.8：播放链路诊断。播放器转圈/解码错误时点这里，把整份报告复制给开发者。 */}
@@ -93,8 +99,8 @@ export function DebugPanel() {
         <div>
           <div className="lbl">播放链路诊断</div>
           <div className="desc">
-            点「复制诊断报告」，把「前端事件 + 本地代理真实请求记录 + 累计计数」一起复制出来。
-            排查播放转圈 / 解码错误必用（先点「清空」，复现一次，再复制）。
+            点「复制诊断报告」，把「前端事件 + 本地代理真实请求记录 + 累计计数」一起复制出来。 排查播放转圈 /
+            解码错误必用（先点「清空」，复现一次，再复制）。
           </div>
         </div>
       </div>
@@ -102,7 +108,9 @@ export function DebugPanel() {
         <button className="btn sm" disabled={mediaBusy} onClick={copyMediaReport}>
           {mediaBusy ? '生成中…' : mediaCopied ? '已复制' : '复制诊断报告'}
         </button>
-        <button className="btn sm" onClick={clearMedia}>清空链路记录</button>
+        <button className="btn sm" onClick={clearMedia}>
+          清空链路记录
+        </button>
       </div>
 
       <div className="set-list debug-list">
@@ -113,13 +121,21 @@ export function DebugPanel() {
               <span
                 className={'val dbg-dot ' + (e.ok ? 'ok' : 'fail')}
                 style={{ color: e.ok ? 'var(--ok)' : 'var(--danger)' }}
-              >●</span>
-              <span className="lbl" style={{ fontSize: 12, fontWeight: 500 }}>{e.method} {e.url}</span>
+              >
+                ●
+              </span>
+              <span className="lbl" style={{ fontSize: 12, fontWeight: 500 }}>
+                {e.method} {e.url}
+              </span>
               <span className="muted sm">
-                {e.status ? `HTTP ${e.status} · ` : ''}{e.durationMs}ms
+                {e.status ? `HTTP ${e.status} · ` : ''}
+                {e.durationMs}ms
               </span>
             </div>
-            <div className="muted sm dbg-ts">{fmtTime(e.ts)}{e.error ? ' · ' + e.error : ''}</div>
+            <div className="muted sm dbg-ts">
+              {fmtTime(e.ts)}
+              {e.error ? ' · ' + e.error : ''}
+            </div>
             {showPreview && e.preview && <pre className="dbg-preview">{e.preview}</pre>}
           </div>
         ))}

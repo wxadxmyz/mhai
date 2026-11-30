@@ -49,7 +49,26 @@ function FallbackCard({ className, text }: { className?: string; text?: string }
   return (
     <div
       className={className ? `${className} img-fallback` : 'img-fallback'}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '10px', background: 'linear-gradient(135deg,#2b2b3e,#3a2747)', color: 'rgba(255,255,255,.85)', fontWeight: 700, fontSize: '14px', lineHeight: 1.35, textAlign: 'center', letterSpacing: '0.3px', userSelect: 'none', overflow: 'hidden' }}
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '10px',
+        background: 'linear-gradient(135deg,#2b2b3e,#3a2747)',
+        color: 'rgba(255,255,255,.85)',
+        fontWeight: 700,
+        fontSize: '14px',
+        lineHeight: 1.35,
+        textAlign: 'center',
+        letterSpacing: '0.3px',
+        userSelect: 'none',
+        overflow: 'hidden',
+      }}
     >
       {/* V3.3.5 A1：片名过长时在 110×150 小海报框内截断为 3 行，不再溢出框外 */}
       <span style={clampStyle}>{text || ''}</span>
@@ -57,10 +76,22 @@ function FallbackCard({ className, text }: { className?: string; text?: string }
   );
 }
 
-export function ProxiedImg({ src, alt = '', className, fallbackText, onFinalFail }: { src?: string; alt?: string; className?: string; fallbackText?: string; onFinalFail?: () => void }) {
+export function ProxiedImg({
+  src,
+  alt = '',
+  className,
+  fallbackText,
+  onFinalFail,
+}: {
+  src?: string;
+  alt?: string;
+  className?: string;
+  fallbackText?: string;
+  onFinalFail?: () => void;
+}) {
   // V3.3.0 #6：useState 惰性初始化直接读模块级 cache——缓存命中时首帧渲染就是真图，
   // 不再出现"先渐变占位一帧再变图"的闪烁（useEffect 在首次绘制之后才跑，靠它恢复必闪）。
-  const [dataUrl, setDataUrl] = useState<string | null>(() => (src ? cache.get(src) ?? null : null));
+  const [dataUrl, setDataUrl] = useState<string | null>(() => (src ? (cache.get(src) ?? null) : null));
   const [proxyFailed, setProxyFailed] = useState(false); // 代理取图失败 → 转由 webview 原生加载
   const [nativeFailed, setNativeFailed] = useState(false); // 原生也失败 → 才是真失败
   const [visible, setVisible] = useState(false); // #5：进入过视口才加载
@@ -88,7 +119,7 @@ export function ProxiedImg({ src, alt = '', className, fallbackText, onFinalFail
           io.disconnect();
         }
       },
-      { rootMargin: '200px 0px' }
+      { rootMargin: '200px 0px' },
     );
     io.observe(el);
     return () => io.disconnect();
@@ -113,7 +144,7 @@ export function ProxiedImg({ src, alt = '', className, fallbackText, onFinalFail
         })
         .catch(() => {
           if (alive) setProxyFailed(true);
-        })
+        }),
     );
     return () => {
       alive = false;
@@ -130,14 +161,7 @@ export function ProxiedImg({ src, alt = '', className, fallbackText, onFinalFail
 
   // 代理没拿到 → 让 webview 自己直接加载一次（UA/Referer 与代理不同，未必一起失败）
   if (proxyFailed && !nativeFailed) {
-    return (
-      <img
-        src={src}
-        alt={alt}
-        className={className}
-        onError={() => setNativeFailed(true)}
-      />
-    );
+    return <img src={src} alt={alt} className={className} onError={() => setNativeFailed(true)} />;
   }
 
   // 真失败：渐变 + 完整标题的文字卡（V3.2.5 #4 的设计），个别图床挂了也像有设计感的卡片。
@@ -151,7 +175,25 @@ export function ProxiedImg({ src, alt = '', className, fallbackText, onFinalFail
     <div
       ref={holderRef}
       className={className ? `${className} img-loading` : 'img-loading'}
-      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '10px', background: 'linear-gradient(135deg,#23232f,#33334a)', color: 'rgba(255,255,255,.82)', fontWeight: 700, fontSize: '14px', lineHeight: 1.35, textAlign: 'center', overflow: 'hidden', userSelect: 'none' }}
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '10px',
+        background: 'linear-gradient(135deg,#23232f,#33334a)',
+        color: 'rgba(255,255,255,.82)',
+        fontWeight: 700,
+        fontSize: '14px',
+        lineHeight: 1.35,
+        textAlign: 'center',
+        overflow: 'hidden',
+        userSelect: 'none',
+      }}
     >
       {/* V3.3.5 A1：同上，小海报框内 3 行截断 */}
       <span style={clampStyle}>{fallbackText || ''}</span>
@@ -166,6 +208,8 @@ export function clearProxiedCache() {
 // ⑪ 暴露给设置页：估算 base64 图片缓存占用的字节数（用于副标题实时显示缓存大小）
 export function proxiedCacheBytes(): number {
   let n = 0;
-  cache.forEach((v) => { n += v.length; });
+  cache.forEach((v) => {
+    n += v.length;
+  });
   return n;
 }

@@ -48,14 +48,21 @@ export function SearchResultTV({
     setActiveSource(ALL_KEY);
     (async () => {
       let ex: SourceConfig[] = [];
-      try { ex = await expandSources(sources); if (my === seq.current) setExpanded(ex); } catch { ex = sources; }
+      try {
+        ex = await expandSources(sources);
+        if (my === seq.current) setExpanded(ex);
+      } catch {
+        ex = sources;
+      }
       try {
         // V4.5.10 #11：恢复 onPartial 分批显示——哪个子站先加载先显示，不再白屏等全部源。
         // 关键：分批期间不落焦（落焦统一延到 loading 完成后的 effect，见上），
         // 且只 setItems 不触发横向滚动，避免「卡片一秒后往左跑」。
         const r = await aggregateSearch(ex, query, {
           timeout: 18000,
-          onPartial: (p) => { if (my === seq.current) setItems(p); },
+          onPartial: (p) => {
+            if (my === seq.current) setItems(p);
+          },
         });
         if (my !== seq.current) return;
         setItems(r.items);
@@ -81,7 +88,9 @@ export function SearchResultTV({
     const counts = new Map<string, number>();
     items.forEach((it) => counts.set(it.sourceName, (counts.get(it.sourceName) ?? 0) + 1));
     const errs = new Map<string, string>();
-    errors.forEach((e) => { if (!errs.has(e.sourceId)) errs.set(e.sourceId, e.message); });
+    errors.forEach((e) => {
+      if (!errs.has(e.sourceId)) errs.set(e.sourceId, e.message);
+    });
     expanded.forEach((s) => {
       const pid = (s as any).parentId || s.id;
       if (errs.has(pid)) map.set(s.id, { kind: 'error', message: errs.get(pid)! });
@@ -113,11 +122,17 @@ export function SearchResultTV({
       <div className="tv-result-srcs">
         <div
           ref={allRef}
-          className="tv-result-src active" data-focusable="" data-autofocus="" data-src-pill=""
+          className="tv-result-src active"
+          data-focusable=""
+          data-autofocus=""
+          data-src-pill=""
           onFocus={() => setActiveSource(ALL_KEY)}
-          onClick={() => setActiveSource(ALL_KEY)} role="button"
+          onClick={() => setActiveSource(ALL_KEY)}
+          role="button"
         >
-          <span className="nm" title="全部">全部</span>
+          <span className="nm" title="全部">
+            全部
+          </span>
         </div>
         {expanded
           .filter((s) => !loading || sourceState.get(s.id)?.kind === 'ok')
@@ -127,12 +142,15 @@ export function SearchResultTV({
               <div
                 key={s.id}
                 className={'tv-result-src' + (activeSource === s.id ? ' active' : '')}
-                data-focusable="" data-src-pill=""
+                data-focusable=""
+                data-src-pill=""
                 onFocus={() => setActiveSource(s.id)}
                 onClick={() => setActiveSource(s.id)}
                 role="button"
               >
-                <span className="nm" title={s.name}>{s.name}</span>
+                <span className="nm" title={s.name}>
+                  {s.name}
+                </span>
               </div>
             );
           })}

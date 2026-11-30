@@ -31,7 +31,11 @@ function stripMd5(u: string): string {
 // 把相对路径 spider 引用解析成绝对 URL（针对 ddys-tvbox 之类的 "./spider/x.js"）
 function resolveUrl(ref: string, base: string): string {
   if (/^https?:\/\//i.test(ref)) return ref;
-  try { return new URL(ref, base).toString(); } catch { return ref; }
+  try {
+    return new URL(ref, base).toString();
+  } catch {
+    return ref;
+  }
 }
 
 // 问题 #10 修复：TVBox 配置普遍是带 // 行注释、/* */ 块注释的 JS 风格文本，
@@ -117,7 +121,9 @@ async function collectSpiders(cfg: SourceConfig): Promise<SourceConfig[]> {
       return [{ ...cfg, type: 'js', name: cfg.name, ...sf } as SourceConfig];
     }
     if (typeof data.api === 'string' && /\.js(\?|$)/i.test(data.api)) {
-      return [{ ...cfg, type: 'js', name: cfg.name, spiderUrl: resolveUrl(stripMd5(data.api), cfg.baseUrl) } as SourceConfig];
+      return [
+        { ...cfg, type: 'js', name: cfg.name, spiderUrl: resolveUrl(stripMd5(data.api), cfg.baseUrl) } as SourceConfig,
+      ];
     }
     // v2.5.9：普通解析单线路（如用户直接粘贴 api.php/provide/vod 裸接口）
     const ep = typeof data.api === 'string' ? data.api : cfg.baseUrl;
@@ -133,10 +139,7 @@ async function collectSpiders(cfg: SourceConfig): Promise<SourceConfig[]> {
   let sharedCode: string | null = null;
   // 仅当存在「需要共享蜘蛛」的站点时才预拉取
   const nonCspNeedsShared = data.sites.some(
-    (s: any) =>
-      !s.spider &&
-      !s.spiderUrl &&
-      !(typeof s.api === 'string' && /\.js(\?|$)/i.test(s.api)),
+    (s: any) => !s.spider && !s.spiderUrl && !(typeof s.api === 'string' && /\.js(\?|$)/i.test(s.api)),
   );
   if (nonCspNeedsShared && manager) {
     if (manager.spider) {
@@ -264,7 +267,7 @@ export function createTvboxSource(cfg: SourceConfig): MediaSource {
             errors.push(`${c.name}: ${e?.message ?? '搜索失败'}`);
             return [] as MediaItem[];
           }
-        })
+        }),
       );
       const items = results.flat();
       if (!items.length) {
@@ -336,7 +339,7 @@ export function createTvboxSource(cfg: SourceConfig): MediaSource {
             errors.push(`${c.name}: ${e?.message ?? '首页加载失败'}`);
             return [] as MediaItem[];
           }
-        })
+        }),
       );
       const items = results.flat();
       if (!items.length) {

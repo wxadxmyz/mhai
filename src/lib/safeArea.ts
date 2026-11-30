@@ -62,8 +62,7 @@ function measure(varExpr: string): number {
   probe.setAttribute('aria-hidden', 'true');
   // 用 padding-top 而不是 height 承载 env()：padding 上的 env() 支持面最广。
   probe.style.cssText =
-    'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
-    `padding-top:${varExpr};`;
+    'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' + `padding-top:${varExpr};`;
   document.body.appendChild(probe);
   const h = probe.getBoundingClientRect().height;
   probe.remove();
@@ -93,12 +92,7 @@ function sync(): void {
   // V4.1.4 ③：优先级 = 系统实测(原生) > env() 探测 > 经验兜底。
   // 原生值来自 status_bar_height/density，冷启动与从网盘页返回都是同一个数，不会再出现
   // 「正常进不压、返回后压住」的漂移。
-  const top =
-    nativeTop >= MIN_TOP
-      ? nativeTop
-      : envTop >= MIN_TOP
-        ? envTop
-        : FALLBACK_TOP;
+  const top = nativeTop >= MIN_TOP ? nativeTop : envTop >= MIN_TOP ? envTop : FALLBACK_TOP;
   root.style.setProperty('--sat', `${top}px`);
   const bottom = measure('env(safe-area-inset-bottom, 0px)');
   // V4.1.1 ④：--sab = max(env()实测, 12px 兜底, 原生导航栏高度)。
@@ -138,8 +132,22 @@ export function installSafeAreaFallback(): void {
     /* 老 WebView 无 MutationObserver：下面还有定时兜底 */
   }
   // 与原生推送时刻对齐的两次兜底（慢机型 WebView 注入可能晚于首次 sync）
-  window.setTimeout(() => { try { sync(); } catch { /* ignore */ } fetchNativeTop(); }, 300);
-  window.setTimeout(() => { try { sync(); } catch { /* ignore */ } fetchNativeTop(); }, 1500);
+  window.setTimeout(() => {
+    try {
+      sync();
+    } catch {
+      /* ignore */
+    }
+    fetchNativeTop();
+  }, 300);
+  window.setTimeout(() => {
+    try {
+      sync();
+    } catch {
+      /* ignore */
+    }
+    fetchNativeTop();
+  }, 1500);
   // V4.1.4 ③：首次立即取原生值（异步，取到后会再 sync 一次）
   fetchNativeTop();
   // 从网盘登录页返回时页面可能是 BFCache 恢复（不触发 load/resize），
@@ -147,7 +155,11 @@ export function installSafeAreaFallback(): void {
   try {
     window.addEventListener('pageshow', () => {
       fetchNativeTop();
-      try { sync(); } catch { /* ignore */ }
+      try {
+        sync();
+      } catch {
+        /* ignore */
+      }
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) fetchNativeTop();

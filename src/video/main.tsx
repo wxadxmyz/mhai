@@ -23,5 +23,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <VideoApp />
       </ToastProvider>
     </ThemeProvider>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

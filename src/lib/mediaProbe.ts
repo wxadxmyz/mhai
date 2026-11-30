@@ -95,11 +95,7 @@ export const mediaLog = {
 /** 格式化毫秒时间戳 → `HH:mm:ss.SSS` */
 function fmtTime(ts: number): string {
   const d = new Date(ts);
-  return (
-    d.toLocaleTimeString('zh-CN', { hour12: false }) +
-    '.' +
-    String(d.getMilliseconds()).padStart(3, '0')
-  );
+  return d.toLocaleTimeString('zh-CN', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
 }
 
 function fmtSize(n: number): string {
@@ -163,13 +159,7 @@ export async function buildMediaReport(extra?: Record<string, string>): Promise<
       lines.push('（无事件）');
     } else {
       for (const e of parsed.events) {
-        const parts = [
-          `#${e.seq}`,
-          fmtTime(e.ts),
-          e.method,
-          `HTTP ${e.status}`,
-          fmtSize(e.body_len),
-        ];
+        const parts = [`#${e.seq}`, fmtTime(e.ts), e.method, `HTTP ${e.status}`, fmtSize(e.body_len)];
         if (e.range) parts.push(`range=${e.range}${e.fwd_range ? ` → 转发 ${e.fwd_range}` : ' → 转全量 200'}`);
         if (e.m3u8) parts.push('[m3u8]');
         if (e.note) parts.push(e.note);

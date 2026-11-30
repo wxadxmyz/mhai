@@ -9,10 +9,7 @@ import { pushBackHandler } from '../lib/backStack';
 import { player } from '../lib/playerStore';
 import { devLog } from '../lib/log';
 
-type SourceState =
-  | { kind: 'ok'; count: number }
-  | { kind: 'empty' }
-  | { kind: 'error'; message: string };
+type SourceState = { kind: 'ok'; count: number } | { kind: 'empty' } | { kind: 'error'; message: string };
 
 const ALL_KEY = '__all__';
 
@@ -21,13 +18,21 @@ const ALL_KEY = '__all__';
 // 故把「选中的子站 + 当前搜索词」暂存 sessionStorage，mount 时若搜索词一致则恢复。
 const MH_SRCKEY = 'mh_search_src_v2';
 function saveSrcPref(src: string, kw: string) {
-  try { sessionStorage.setItem(MH_SRCKEY, JSON.stringify({ src, kw })); } catch {}
+  try {
+    sessionStorage.setItem(MH_SRCKEY, JSON.stringify({ src, kw }));
+  } catch {}
 }
 function loadSrcPref(): { src: string; kw: string } | null {
-  try { return JSON.parse(sessionStorage.getItem(MH_SRCKEY) || 'null'); } catch { return null; }
+  try {
+    return JSON.parse(sessionStorage.getItem(MH_SRCKEY) || 'null');
+  } catch {
+    return null;
+  }
 }
 function clearSrcPref() {
-  try { sessionStorage.removeItem(MH_SRCKEY); } catch {}
+  try {
+    sessionStorage.removeItem(MH_SRCKEY);
+  } catch {}
 }
 // V3.8.7 #1：保留子站选中态，只把 pref 里的搜索词更新为本次实际搜索的词。
 // 用于 initialQuery 触发的自动搜索（resetSrc=false）——此时不清 pref，
@@ -118,12 +123,13 @@ export function SearchView({
         // 退出播放，此时回到的搜索页子站已被暗中重置。这正是「播放返回后子站变回全部」的根因。
         if (player.getState().current) return false;
         if (activeSourceRef.current !== ALL_KEY) {
-          setActiveSource(ALL_KEY); clearSrcPref();
+          setActiveSource(ALL_KEY);
+          clearSrcPref();
           return true; // 已逐级退一层（子站 → 全部）
         }
         return false; // 无内部层级：交还栈下一层
       }),
-    []
+    [],
   );
 
   // 子站 id <-> name 映射（供过滤）
@@ -163,8 +169,10 @@ export function SearchView({
     setKw(query);
     setLoading(true);
     setSearched(true);
-    if (resetSrc) { setActiveSource(ALL_KEY); clearSrcPref(); }
-    else updateSrcKw(query); // V3.8.7 #1：保持子站选中，同步 pref 的搜索词
+    if (resetSrc) {
+      setActiveSource(ALL_KEY);
+      clearSrcPref();
+    } else updateSrcKw(query); // V3.8.7 #1：保持子站选中，同步 pref 的搜索词
     setPage(1); // V3.6.5：新搜索回到第 1 页
     setDoneSources(new Set()); // V4.1.7：清空「已结束子站」，左侧从空开始逐个长出
     setProgressText('跨源搜索中…');
@@ -186,9 +194,7 @@ export function SearchView({
         // V3.7.3：传展开子站 → 逐源并发、进度报真实子站数；先回的源先显示
         onProgress: (done, total) => {
           if (mySeq !== searchSeqRef.current) return;
-          setProgressText(
-            done < total ? `已返回 ${done}/${total} 个源…` : `已搜完 ${total} 个源`
-          );
+          setProgressText(done < total ? `已返回 ${done}/${total} 个源…` : `已搜完 ${total} 个源`);
         },
         // V4.1.7：某个源一结束就把它记进已完成集合，左侧子站随之「长出一个」
         onSourceDone: (info) => {
@@ -202,7 +208,9 @@ export function SearchView({
         },
         // #5：哪个源先回来就把它的结果先显示出来，不再干等最慢的源
         // V3.3.4：过期搜索的增量回调直接丢弃，不再覆盖最新结果
-        onPartial: (partial) => { if (mySeq === searchSeqRef.current) setItems(partial); },
+        onPartial: (partial) => {
+          if (mySeq === searchSeqRef.current) setItems(partial);
+        },
       });
       if (mySeq !== searchSeqRef.current) return; // 已被更新的搜索取代：整体丢弃过期结果
       setItems(r.items);
@@ -230,7 +238,11 @@ export function SearchView({
     // 翻页同样走展开子站（与 run 一致），避免仍走 tvbox 父源一次性返回
     let ex: SourceConfig[] = expanded.length ? expanded : [];
     if (ex.length === 0) {
-      try { ex = await expandSources(sources); } catch { ex = sources; }
+      try {
+        ex = await expandSources(sources);
+      } catch {
+        ex = sources;
+      }
     }
     try {
       const r = await aggregateSearch(ex, query, {
@@ -279,9 +291,15 @@ export function SearchView({
   // 竞态守卫用 suggestSeqRef 只认最新一次；300ms 防抖 + 单源 4s 超时，控制请求量与延迟。
   useEffect(() => {
     const q = kw.trim();
-    if (!q || sources.length === 0) { setSuggest([]); return; }
+    if (!q || sources.length === 0) {
+      setSuggest([]);
+      return;
+    }
     // 带初始词进入（点热榜/历史卡片直搜）：run() 已立即搜索，跳过这次联想请求避免重复打源
-    if (initialQuery && q === (initialQuery ?? '').trim()) { setSuggest([]); return; }
+    if (initialQuery && q === (initialQuery ?? '').trim()) {
+      setSuggest([]);
+      return;
+    }
     const mySeq = ++suggestSeqRef.current;
     const timer = window.setTimeout(async () => {
       try {
@@ -293,8 +311,8 @@ export function SearchView({
             Promise.race<any>([
               createSource(s).search(q, 1),
               new Promise((_, rej) => window.setTimeout(() => rej(new Error('timeout')), 4000)),
-            ])
-          )
+            ]),
+          ),
         );
         if (mySeq !== suggestSeqRef.current) return;
         const seen = new Set<string>();
@@ -302,7 +320,10 @@ export function SearchView({
         for (const r of results) {
           if (r.status === 'fulfilled' && Array.isArray(r.value)) {
             for (const it of r.value as MediaItem[]) {
-              if (it.title && !seen.has(it.title)) { seen.add(it.title); out.push(it.title); }
+              if (it.title && !seen.has(it.title)) {
+                seen.add(it.title);
+                out.push(it.title);
+              }
             }
           }
         }
@@ -330,7 +351,9 @@ export function SearchView({
           </button>
         )}
         <div className="sinput">
-          <span className="search-ico"><Icon name="search" size={18} /></span>
+          <span className="search-ico">
+            <Icon name="search" size={18} />
+          </span>
           {/*
             #8：
             - type="search" + enterKeyHint="search" → 安卓/鸿蒙输入法右下角显示「搜索」键（不是换行）
@@ -347,9 +370,16 @@ export function SearchView({
             autoCapitalize="off"
             spellCheck={false}
             value={kw}
-            onChange={(e) => { setKw(e.target.value); setSuggest([]); }}
-            onCompositionStart={() => { composingRef.current = true; }}
-            onCompositionEnd={() => { composingRef.current = false; }}
+            onChange={(e) => {
+              setKw(e.target.value);
+              setSuggest([]);
+            }}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={() => {
+              composingRef.current = false;
+            }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' && (e as any).keyCode !== 66) return;
               if (composingRef.current) return; // 拼音组字中：放行给输入法上屏，不搜索
@@ -359,7 +389,17 @@ export function SearchView({
             }}
             placeholder={placeholder}
           />
-          {kw ? <span className="sclear" onClick={() => { setKw(''); setSuggest([]); }}>×</span> : null}
+          {kw ? (
+            <span
+              className="sclear"
+              onClick={() => {
+                setKw('');
+                setSuggest([]);
+              }}
+            >
+              ×
+            </span>
+          ) : null}
           {/* 搜索联想（方案 A）：实时调用各源 search()，把返回片名当候选词。仅 kw 非空且未搜索时显示 */}
           {suggest.length > 0 && !searched && (
             <div className="search-suggest">
@@ -367,27 +407,39 @@ export function SearchView({
                 <div
                   key={s}
                   className="sg-item"
-                  onClick={() => { setKw(s); setSuggest([]); run(s); }}
+                  onClick={() => {
+                    setKw(s);
+                    setSuggest([]);
+                    run(s);
+                  }}
                 >
-                  <span className="sg-ico"><Icon name="search" size={15} /></span>
+                  <span className="sg-ico">
+                    <Icon name="search" size={15} />
+                  </span>
                   <span className="sg-txt">{s}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
-        <button className="primary" onClick={() => run()}>搜索</button>
+        <button className="primary" onClick={() => run()}>
+          搜索
+        </button>
       </div>
 
       {/* 无源提示：进入搜索页后若没有任何视频源，正文区给出居中空态（不拦截页面进入）。
           文案仅描述状态、不引导配置第三方接口，安全合规；「去添加」跳源管理让用户自行配置合法源。 */}
       {sources.length === 0 && (
         <div className="search-nosource">
-          <span className="ic"><Icon name="cast" size={44} /></span>
+          <span className="ic">
+            <Icon name="cast" size={44} />
+          </span>
           <div className="big">当前暂无可用源，无法搜索</div>
           <div className="sm">点击下方按钮导入你自己的合法源</div>
           {onOpenSources && (
-            <button className="act" onClick={onOpenSources}>去添加</button>
+            <button className="act" onClick={onOpenSources}>
+              去添加
+            </button>
           )}
         </div>
       )}
@@ -396,7 +448,12 @@ export function SearchView({
         <div className="search-count">
           <span>
             共 <b>{visibleItems.length}</b> 部
-            {activeSource === ALL_KEY ? <> · 来自 <b>{okSourceCount}</b> 个源</> : null}
+            {activeSource === ALL_KEY ? (
+              <>
+                {' '}
+                · 来自 <b>{okSourceCount}</b> 个源
+              </>
+            ) : null}
           </span>
           {loading && <span className="search-count-tip">{progressText || '跨源搜索中…'}</span>}
         </div>
@@ -407,13 +464,21 @@ export function SearchView({
           <div className="search-history">
             <div className="sh-head">
               <span>搜索历史</span>
-              <button className="link" onClick={() => library.clearSearch()}>清空</button>
+              <button className="link" onClick={() => library.clearSearch()}>
+                清空
+              </button>
             </div>
             <div className="bubbles">
               {library.lib.searchHistory.map((h) => (
                 <span key={h} className="bub" onClick={() => run(h)}>
                   {h}
-                  <span className="bub-x" onClick={(e) => { e.stopPropagation(); library.removeSearch(h); }}>
+                  <span
+                    className="bub-x"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      library.removeSearch(h);
+                    }}
+                  >
                     <Icon name="x" size={12} />
                   </span>
                 </span>
@@ -424,14 +489,17 @@ export function SearchView({
       ) : (
         <div className="search-body">
           <aside className="search-sources" aria-label="视频源">
-              <div
-                className={'search-source' + (activeSource === ALL_KEY ? ' active' : '')}
-                onClick={() => { setActiveSource(ALL_KEY); saveSrcPref(ALL_KEY, kw); }}
-                role="button"
-              >
-                <span className="search-source-name">全部</span>
-                <span className="search-source-count">{totalCount}</span>
-              </div>
+            <div
+              className={'search-source' + (activeSource === ALL_KEY ? ' active' : '')}
+              onClick={() => {
+                setActiveSource(ALL_KEY);
+                saveSrcPref(ALL_KEY, kw);
+              }}
+              role="button"
+            >
+              <span className="search-source-name">全部</span>
+              <span className="search-source-count">{totalCount}</span>
+            </div>
             {expanded
               .filter((src) => {
                 // V4.1.7：搜索中 → 只显示「已结束且有结果」的子站，随每个源返回逐个出现
@@ -443,30 +511,33 @@ export function SearchView({
                 return sourceState.get(src.id)?.kind === 'ok';
               })
               .map((src) => {
-              const st = sourceState.get(src.id);
-              const isError = st?.kind === 'error';
-              const isActive = activeSource === src.id;
-              return (
-                <div
-                  key={src.id}
-                  className={
-                    'search-source' +
-                    (isActive ? ' active' : '') +
-                    (isError ? ' error' : '')
-                  }
-                  onClick={() => { if (!isError) { setActiveSource(src.id); saveSrcPref(src.id, kw); } }}
-                  role="button"
-                  title={isError ? '该源暂不可用，可换其它源' : src.name}
-                >
-                  <span className="search-source-name">{src.name}</span>
-                  {isError ? (
-                    <span className="search-source-off" aria-label="暂不可用">暂</span>
-                  ) : (
-                    <span className="search-source-count">{st?.kind === 'ok' ? st.count : 0}</span>
-                  )}
-                </div>
-              );
-            })}
+                const st = sourceState.get(src.id);
+                const isError = st?.kind === 'error';
+                const isActive = activeSource === src.id;
+                return (
+                  <div
+                    key={src.id}
+                    className={'search-source' + (isActive ? ' active' : '') + (isError ? ' error' : '')}
+                    onClick={() => {
+                      if (!isError) {
+                        setActiveSource(src.id);
+                        saveSrcPref(src.id, kw);
+                      }
+                    }}
+                    role="button"
+                    title={isError ? '该源暂不可用，可换其它源' : src.name}
+                  >
+                    <span className="search-source-name">{src.name}</span>
+                    {isError ? (
+                      <span className="search-source-off" aria-label="暂不可用">
+                        暂
+                      </span>
+                    ) : (
+                      <span className="search-source-count">{st?.kind === 'ok' ? st.count : 0}</span>
+                    )}
+                  </div>
+                );
+              })}
           </aside>
 
           <main className="search-grid-wrap">
@@ -475,40 +546,37 @@ export function SearchView({
               <div className="search-grid-error">
                 <div className="search-grid-error-title">部分源暂不支持搜索</div>
                 <div className="search-grid-error-msg">
-                  有源返回了非标准数据（可能是该源搜索接口暂不可用）。可换其他源，或在浏览器打开该源站点搜索后回 App 播放。
+                  有源返回了非标准数据（可能是该源搜索接口暂不可用）。可换其他源，或在浏览器打开该源站点搜索后回 App
+                  播放。
                 </div>
               </div>
             )}
-            {activeSource !== ALL_KEY &&
-              sourceState.get(activeSource)?.kind === 'error' && (
-                <div className="search-grid-error">
-                  <div className="search-grid-error-title">该源暂不可用</div>
-                  <div className="search-grid-error-msg">
-                    该源暂未返回内容，可切换其它源，或在浏览器打开该源站点搜索后回 App 播放。
-                  </div>
+            {activeSource !== ALL_KEY && sourceState.get(activeSource)?.kind === 'error' && (
+              <div className="search-grid-error">
+                <div className="search-grid-error-title">该源暂不可用</div>
+                <div className="search-grid-error-msg">
+                  该源暂未返回内容，可切换其它源，或在浏览器打开该源站点搜索后回 App 播放。
                 </div>
-              )}
+              </div>
+            )}
 
             {(activeSource === ALL_KEY || sourceState.get(activeSource)?.kind !== 'error') &&
               (visibleItems.length > 0 ? (
                 <div className="search-grid">
                   {visibleItems.map((it) => (
-                    <div
-                      className="search-card"
-                      key={it.sourceId + it.id}
-                      onClick={() => onPlay(it)}
-                    >
+                    <div className="search-card" key={it.sourceId + it.id} onClick={() => onPlay(it)}>
                       <div className="search-poster">
                         {/* V3.3.1 Q2：补 fallbackText——封面取不到时显示片名文字卡，
                             不再是一块看不出所以然的空白渐变 */}
                         {(() => {
                           const key = it.sourceId + it.id;
                           const show = cross[key] ?? it.cover;
-                          if (!show) return (
-                            <div className="search-poster-fallback">
-                              <Icon name={it.mediaType === 'music' ? 'music' : 'film'} size={32} />
-                            </div>
-                          );
+                          if (!show)
+                            return (
+                              <div className="search-poster-fallback">
+                                <Icon name={it.mediaType === 'music' ? 'music' : 'film'} size={32} />
+                              </div>
+                            );
                           return (
                             <ProxiedImg
                               key={cross[key] ? 'x' + key : key}
@@ -541,11 +609,10 @@ export function SearchView({
                   ))}
                 </div>
               ) : (
-                !loading && searched && (
+                !loading &&
+                searched && (
                   <div className="empty">
-                    {activeSource === ALL_KEY
-                      ? '没有找到结果，换个关键词或检查影视源。'
-                      : '该源暂无相关内容。'}
+                    {activeSource === ALL_KEY ? '没有找到结果，换个关键词或检查影视源。' : '该源暂无相关内容。'}
                   </div>
                 )
               ))}
@@ -560,7 +627,7 @@ export function SearchView({
             )}
           </main>
         </div>
-        )}
+      )}
     </div>
   );
 }

@@ -111,7 +111,11 @@ function decodeFetchmediaResult(r: unknown): string {
   if (typeof r === 'string') {
     const s = r.trim();
     if (s.startsWith('{')) {
-      try { b64 = String((JSON.parse(s) as any)?.data ?? ''); } catch { return ''; }
+      try {
+        b64 = String((JSON.parse(s) as any)?.data ?? '');
+      } catch {
+        return '';
+      }
     } else {
       b64 = s;
     }
@@ -187,8 +191,7 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig): Promise<s
     // 1) 搜索视频（B站风控：需 Referer + buvid3 cookie）
     const kw = encodeURIComponent(title);
     const searchUrl =
-      `https://api.bilibili.com/x/web-interface/search/type` +
-      `?search_type=video&keyword=${kw}&page=1`;
+      `https://api.bilibili.com/x/web-interface/search/type` + `?search_type=video&keyword=${kw}&page=1`;
     const searchHeaders: Record<string, string> = {
       'User-Agent': BILI_UA,
       Referer: 'https://search.bilibili.com/',

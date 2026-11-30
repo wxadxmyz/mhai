@@ -13,10 +13,7 @@ import { withTimeout } from '../http';
 
 // V3.6.5 #1：jx/parse 二次解析助手。把中间地址经本地流式代理 fetch（代理跟随上游重定向），
 // 用回传的 x-proxy-final-url 作为真直链。代理不可用时返回 null（调用方回退原始中间地址）。
-async function resolveViaProxy(
-  url: string,
-  headers?: Record<string, string>
-): Promise<string | null> {
+async function resolveViaProxy(url: string, headers?: Record<string, string>): Promise<string | null> {
   if (!isTauri()) return null;
   const proxied = buildProxyUrl(url, headers ?? null);
   try {
@@ -38,16 +35,23 @@ async function resolveViaProxy(
 //            ③ 其余 http(s) → 经本地代理做 1 字节探测读 Content-Type，命中 HTML 即报错。
 // 返回非空字符串 = 明确的不可播原因（调用方应 throw，而非让它转圈）；返回 null = 放行。
 const WEB_PLAYER_HOSTS = [
-  'bilibili.com', 'bilibili.cn', 'iqiyi.com', 'iqiyi.cn', 'mgtv.com',
-  'v.qq.com', 'youku.com', 'v.youku.com', 'le.com', 'letv.com',
-  'sohu.com', 'tudou.com', 'acfun.cn',
+  'bilibili.com',
+  'bilibili.cn',
+  'iqiyi.com',
+  'iqiyi.cn',
+  'mgtv.com',
+  'v.qq.com',
+  'youku.com',
+  'v.youku.com',
+  'le.com',
+  'letv.com',
+  'sohu.com',
+  'tudou.com',
+  'acfun.cn',
 ];
 const MEDIA_EXT_RE = /\.(m3u8|m3u|mp4|ts|flv|webm|mov|m4v|m4a)(\?|#|$)/i;
 
-async function guardPlayable(
-  url: string,
-  headers?: Record<string, string>
-): Promise<string | null> {
+async function guardPlayable(url: string, headers?: Record<string, string>): Promise<string | null> {
   try {
     const host = new URL(url).hostname.toLowerCase();
     if (WEB_PLAYER_HOSTS.some((h) => host === h || host.endsWith('.' + h))) {
@@ -172,7 +176,10 @@ function parseOneLine(group: string): { name: string; url: string }[] {
 // V3.8.9：drpy 源已回退到 toEpisodesWithFlag，本函数当前不再被 drpy 链路调用，
 // 保留仅为将来需要「线路分组」时可直接复用。苹果CMS 源用的是 normal.ts 里那份同名实现，
 // 两者互不影响。
-export function toLineGroups(raw: any, opts?: { sort?: boolean }): {
+export function toLineGroups(
+  raw: any,
+  opts?: { sort?: boolean },
+): {
   lineGroups: { name: string; url: string }[][];
   lineNames: string[];
   episodes: EpisodeWithFlag[];
@@ -243,10 +250,7 @@ function extractRuleHost(code: string): string {
   return m ? m[1].replace(/\/+$/, '') : '';
 }
 
-export function createDrpy3Source(
-  cfg: SourceConfig,
-  loadCode: () => Promise<string>,
-): MediaSource {
+export function createDrpy3Source(cfg: SourceConfig, loadCode: () => Promise<string>): MediaSource {
   const jsCfg = cfg as any;
   let inited = false;
   // 源真实 host（从规则脚本解析，用于 play 补 Referer），懒加载并缓存一次
@@ -415,8 +419,13 @@ export function createDrpy3Source(
         const msg = String(e?.message || e || '');
         if (msg === 'timeout') {
           return {
-            id: itemId, sourceId: cfg.id, sourceName: cfg.name, title: '', mediaType: 'video',
-            desc: '【详情获取超时】该源超过 12 秒未返回（当前网络较慢或站点限流）。\n\n' +
+            id: itemId,
+            sourceId: cfg.id,
+            sourceName: cfg.name,
+            title: '',
+            mediaType: 'video',
+            desc:
+              '【详情获取超时】该源超过 12 秒未返回（当前网络较慢或站点限流）。\n\n' +
               '建议：① 换个网络（Wi-Fi 优于移动数据）；② 稍后重试；③ 换一个源。',
           } as MediaItem;
         }
@@ -453,7 +462,11 @@ export function createDrpy3Source(
         }
         for (const e of allEps) rememberFlag(cfg.id, e.url, e.flag);
         const firstLine = lineNames[0] ?? '';
-        rememberFirstEp(cfg.id, itemId, allEps.filter((e) => e.flag === firstLine));
+        rememberFirstEp(
+          cfg.id,
+          itemId,
+          allEps.filter((e) => e.flag === firstLine),
+        );
         it.episodes = lineGroups[0] ?? allEps.map((e) => ({ name: e.name, url: e.url }));
       }
       // V3.6.7 修复④：电影 / 动漫剧场版等「单集片」在 detail 阶段常常不给 vod_play_url
@@ -468,7 +481,11 @@ export function createDrpy3Source(
           rememberFlag(cfg.id, fallback.url, fallback.flag);
           rememberFirstEp(cfg.id, itemId, [fallback]);
           // 同步写回 raw，供 lineGroups 消费方（VideoApp.playEpisode）读取
-          it.raw = { ...(it.raw ?? {}), vod_play_url: `${fallback.name}$${fallback.url}`, vod_play_from: fallback.flag };
+          it.raw = {
+            ...(it.raw ?? {}),
+            vod_play_url: `${fallback.name}$${fallback.url}`,
+            vod_play_from: fallback.flag,
+          };
         }
       }
       return (

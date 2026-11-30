@@ -3,15 +3,7 @@ import { useSettings } from '../lib/settings';
 import { resetProxyPort } from '../lib/hlsPlayer';
 
 /** 单行：左「标题 + 说明」、右控件。版式对齐原型 .set-line（无行图标、下划线分隔）。 */
-function Line({
-  label,
-  desc,
-  children,
-}: {
-  label: string;
-  desc?: string;
-  children: React.ReactNode;
-}) {
+function Line({ label, desc, children }: { label: string; desc?: string; children: React.ReactNode }) {
   return (
     <div className="set-line">
       <div>

@@ -4,13 +4,7 @@ import { alistClient, AlistFile } from '../../lib/alistClient';
 import { debugLog } from '../../lib/debug';
 import { Icon } from '../../components/Icon';
 import { toast } from '../../lib/toast';
-import {
-  getAllNetdiskTokens,
-  listNetdiskFiles,
-  providerOf,
-  type NdFile,
-  type NetdiskKey,
-} from '../../lib/netdisk';
+import { getAllNetdiskTokens, listNetdiskFiles, providerOf, type NdFile, type NetdiskKey } from '../../lib/netdisk';
 
 // ─────────────────────────────────────────────────────────────
 // V4.1.3 #7：已登录网盘文件浏览（本地 App 内授权的 ali / quark / uc）
@@ -28,9 +22,7 @@ function Ndbrowser({
 }) {
   const p = providerOf(ndKey);
   // 路径栈：{ id, name }，首页为 root
-  const [stack, setStack] = useState<{ id: string; name: string }[]>([
-    { id: 'root', name: '根目录' },
-  ]);
+  const [stack, setStack] = useState<{ id: string; name: string }[]>([{ id: 'root', name: '根目录' }]);
   const [files, setFiles] = useState<NdFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,9 +118,7 @@ function Ndbrowser({
                   <Icon name={f.isDir ? 'folder' : isVid ? 'film' : 'file'} size={30} />
                 </span>
                 <div className="nm">{f.name}</div>
-                {!f.isDir && (f.size ?? 0) > 0 && (
-                  <div className="nm sz">{((f.size ?? 0) / 1e9).toFixed(2)} GB</div>
-                )}
+                {!f.isDir && (f.size ?? 0) > 0 && <div className="nm sz">{((f.size ?? 0) / 1e9).toFixed(2)} GB</div>}
               </div>
             );
           })}
@@ -311,9 +301,7 @@ export function CloudBrowse({
                 <Icon name={f.isDir ? 'folder' : isVid ? 'film' : 'file'} size={30} />
               </span>
               <div className="nm">{f.name}</div>
-              {!f.isDir && (f.size ?? 0) > 0 && (
-                <div className="nm sz">{((f.size ?? 0) / 1e9).toFixed(2)} GB</div>
-              )}
+              {!f.isDir && (f.size ?? 0) > 0 && <div className="nm sz">{((f.size ?? 0) / 1e9).toFixed(2)} GB</div>}
             </div>
           );
         })}

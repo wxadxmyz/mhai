@@ -103,9 +103,9 @@ async function alistGetUrl(cfg: SourceConfig, path: string): Promise<string | nu
 // 已挂载的网盘（alist 管理接口 /api/admin/storage/list，需管理员 Token）
 export interface AlistStorage {
   id: number;
-  name: string;        // 挂载名
-  mountPath: string;   // 挂载路径（如 /阿里云盘）
-  driver: string;      // 驱动（如 aliyundrive_open / quark / uc）
+  name: string; // 挂载名
+  mountPath: string; // 挂载路径（如 /阿里云盘）
+  driver: string; // 驱动（如 aliyundrive_open / quark / uc）
 }
 
 // 取某 alist 网关下已挂载的盘列表；失败/非管理员 Token 一律回退空数组（不阻塞页面）
@@ -125,7 +125,12 @@ export async function listStorages(cfg: SourceConfig): Promise<AlistStorage[]> {
     const content = data?.data?.content || [];
     return content
       .filter((s: any) => s && !s.disabled)
-      .map((s: any) => ({ id: s.id, name: s.mount_path || s.name || s.driver, mountPath: s.mount_path || '/', driver: s.driver || '' }));
+      .map((s: any) => ({
+        id: s.id,
+        name: s.mount_path || s.name || s.driver,
+        mountPath: s.mount_path || '/',
+        driver: s.driver || '',
+      }));
   } catch {
     return [];
   }
@@ -143,7 +148,11 @@ export interface SyncResult {
 // alist 上传接口：PUT /api/fs/put?path=<完整文件路径>，请求体为文件原始内容。
 async function cloudBackup(cfg: SourceConfig | null, payload: string): Promise<SyncResult> {
   if (!cfg?.baseUrl) {
-    return { ok: false, where: 'none', message: '未配置 alist 源，云同步未启用（请在「影视源管理」添加一个 alist 源）。' };
+    return {
+      ok: false,
+      where: 'none',
+      message: '未配置 alist 源，云同步未启用（请在「影视源管理」添加一个 alist 源）。',
+    };
   }
   const base = cfg.baseUrl.replace(/\/$/, '');
   const url = `${base}/api/fs/put?path=${encodeURIComponent('/mps_backup.json')}`;
@@ -166,7 +175,11 @@ async function cloudBackup(cfg: SourceConfig | null, payload: string): Promise<S
 // 云同步恢复：取回网盘中的 /mps_backup.json 直链并下载内容。
 async function cloudRestore(cfg: SourceConfig | null): Promise<SyncResult> {
   if (!cfg?.baseUrl) {
-    return { ok: false, where: 'none', message: '未配置 alist 源，云同步未启用（请在「影视源管理」添加一个 alist 源）。' };
+    return {
+      ok: false,
+      where: 'none',
+      message: '未配置 alist 源，云同步未启用（请在「影视源管理」添加一个 alist 源）。',
+    };
   }
   const base = cfg.baseUrl.replace(/\/$/, '');
   try {
@@ -182,7 +195,9 @@ async function cloudRestore(cfg: SourceConfig | null): Promise<SyncResult> {
     const data = await res.json();
     const rawUrl = data?.data?.raw_url || data?.data?.url;
     if (!rawUrl) return { ok: false, where: 'none', message: '云盘中未找到备份文件（/mps_backup.json）。' };
-    const text = await fetch(rawUrl).then((r) => (r.ok ? r.text() : null)).catch(() => null);
+    const text = await fetch(rawUrl)
+      .then((r) => (r.ok ? r.text() : null))
+      .catch(() => null);
     if (text == null) return { ok: false, where: 'none', message: '读取备份内容失败（直链不可达或被防盗链拦截）。' };
     return { ok: true, where: 'cloud', message: `已从云盘恢复（${cfg.name}）。`, data: text };
   } catch (e: any) {
@@ -190,4 +205,11 @@ async function cloudRestore(cfg: SourceConfig | null): Promise<SyncResult> {
   }
 }
 
-export const alistClient = { VIDEO_EXT, list: alistList, getUrl: alistGetUrl, listStorages, backup: cloudBackup, restore: cloudRestore };
+export const alistClient = {
+  VIDEO_EXT,
+  list: alistList,
+  getUrl: alistGetUrl,
+  listStorages,
+  backup: cloudBackup,
+  restore: cloudRestore,
+};

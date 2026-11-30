@@ -21,7 +21,11 @@ function rawText(...vals: any[]): string {
   for (const v of vals) {
     if (v == null) continue;
     let s = String(v);
-    try { s = s.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' '); } catch { /* ignore */ }
+    try {
+      s = s.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ');
+    } catch {
+      /* ignore */
+    }
     s = s.replace(/\s+/g, ' ').trim();
     if (s) return s;
   }
@@ -52,7 +56,7 @@ export function DetailTV({
 }) {
   const groups = useMemo(
     () => ((item.raw?.lineGroups as any[] | undefined) ?? [item.episodes ?? []]) as Episode[][],
-    [item]
+    [item],
   );
   // V4.5.0 #8/#9：用大屏返回的集数/线路初始化，返回详情时接着选中的集，不回到第 1 集。
   const [line, setLine] = useState(initialLine);
@@ -79,8 +83,14 @@ export function DetailTV({
   const authKeyOf = (lineIdx: number) => `${item.id}:${lineIdx}`;
   const maybeAuth = (lineIdx: number, force = false) => {
     const k = lineNetdiskKey(item.raw, lineIdx);
-    if (!k) { setAuthProvider(null); return; }
-    if (getNetdiskToken(k)) { setAuthProvider(null); return; } // 已授权不弹
+    if (!k) {
+      setAuthProvider(null);
+      return;
+    }
+    if (getNetdiskToken(k)) {
+      setAuthProvider(null);
+      return;
+    } // 已授权不弹
     const key = authKeyOf(lineIdx);
     if (!force && authDismissedRef.current.has(key)) return; // 用户已关闭该线路弹窗
     setAuthProvider(k);
@@ -121,15 +131,19 @@ export function DetailTV({
           // .tv-main（position:relative），把小窗+信息区+线路行+分段行高度全算进去，数值虚高约
           // 350~400px → 新片/第1集也会被滚到「第19集」位置、前三行被顶出视口。
           // getBoundingClientRect 差值 + 当前 scrollTop = 元素相对容器内容顶部的真实偏移。
-          const relativeTop =
-            ep.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+          const relativeTop = ep.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
           box.scrollTop = Math.max(0, relativeTop - 58 - 9); // 留一行，让当前集落在第二行
         }
       };
       // 双帧：第一帧等 React 提交，第二帧等布局完成，确保 offsetTop 准确
-      raf2 = window.requestAnimationFrame(() => { raf2 = window.requestAnimationFrame(place); });
+      raf2 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(place);
+      });
     }, 120);
-    return () => { window.clearTimeout(t); if (raf2) window.cancelAnimationFrame(raf2); };
+    return () => {
+      window.clearTimeout(t);
+      if (raf2) window.cancelAnimationFrame(raf2);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, initialIndex, initialLine, index, seg, returnTick]);
 
@@ -137,9 +151,14 @@ export function DetailTV({
   // 改为按需触发——点该网盘线路（344行 force）或点播放（playOrAuth）时才弹，避免一进子站就弹窗。
 
   // V4.5.0 #8：集数/线路变化时通知外壳记录，切集返回可直接续播+焦点还原。
-  useEffect(() => { onIndexChange?.(index, line); }, [index, line]);
+  useEffect(() => {
+    onIndexChange?.(index, line);
+  }, [index, line]);
   // 切换影片时重置倒序/分段（沿用初始集所在分段）
-  useEffect(() => { setReverse(false); setSeg(Math.floor(initialIndex / SEG)); }, [item.id]);
+  useEffect(() => {
+    setReverse(false);
+    setSeg(Math.floor(initialIndex / SEG));
+  }, [item.id]);
   // V4.5.4 #6：详情在大屏播放期间只是 display:none 保持挂载（方案C 复用 video），
   // useState(initialIndex) 只在首次挂载生效——大屏切集/换源后外壳 detailIndex 变了，
   // 但内部 index 仍是旧值，返回详情就落到旧集。这里让内部 state 跟随 prop 变化，
@@ -188,7 +207,9 @@ export function DetailTV({
         if (!alive || !resolved.playUrl) return;
         await attachHlsWithBackend(v, resolved.playUrl, {
           headers: resolved.raw?.headers as Record<string, string> | undefined,
-          onError: () => { if (alive) setMiniPlaying(false); },
+          onError: () => {
+            if (alive) setMiniPlaying(false);
+          },
         });
         if (!alive) return;
         v.muted = true; // 先静音确保自动播放成功
@@ -205,24 +226,42 @@ export function DetailTV({
           const applySeek = () => {
             if (!alive || saved <= 1 || !isFinite(v.duration) || v.duration <= 0) return;
             if (saved >= v.duration - 3) return; // 接近片尾不跳
-            try { v.currentTime = saved; } catch { /* ignore */ }
+            try {
+              v.currentTime = saved;
+            } catch {
+              /* ignore */
+            }
           };
           if (v.readyState >= 1) applySeek();
           else v.addEventListener('loadedmetadata', applySeek, { once: true });
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         try {
           await v.play();
-          if (alive) { setMiniPlaying(true); setMiniLoading(false); }
+          if (alive) {
+            setMiniPlaying(true);
+            setMiniLoading(false);
+          }
           // V4.5.1 #4：小窗与大屏音量统一交给系统媒体音量——两端 video 固定 volume=1、只切静音。
-          try { v.volume = 1; v.muted = false; } catch { /* ignore */ }
-        } catch { /* 自动播放被拦则停在黑屏加载态 */ }
+          try {
+            v.volume = 1;
+            v.muted = false;
+          } catch {
+            /* ignore */
+          }
+        } catch {
+          /* 自动播放被拦则停在黑屏加载态 */
+        }
         // V4.4.2 #17：播放中节流写回进度（5 秒一次），供进全屏/返回时无缝衔接
         timeUpdateHandler = () => {
           // V4.5.1 方案 C：共用 video 时，大屏进度条/时钟依赖 player store，实时同步（不受 5 秒节流限制）
           try {
             player.setProgress(v.currentTime);
             if (v.duration > 0) player.setDuration(v.duration);
-          } catch { /* ignore */ }
+          } catch {
+            /* ignore */
+          }
           const now = Date.now();
           if (!alive || now - lastSave < 5000) return;
           const t = v.currentTime;
@@ -231,18 +270,40 @@ export function DetailTV({
           library.setProgressBoth(resumeKey, t, `${item.sourceId}:${item.id}`, index, item.title, item.sourceId);
         };
         v.addEventListener('timeupdate', timeUpdateHandler);
-      } catch { /* 解析失败：保持封面底图，不影响进详情/点播放 */ }
+      } catch {
+        /* 解析失败：保持封面底图，不影响进详情/点播放 */
+      }
     })();
     return () => {
       alive = false;
-      if (timeUpdateHandler) { try { v.removeEventListener('timeupdate', timeUpdateHandler); } catch { /* ignore */ } }
+      if (timeUpdateHandler) {
+        try {
+          v.removeEventListener('timeupdate', timeUpdateHandler);
+        } catch {
+          /* ignore */
+        }
+      }
       // 离开小窗前补写一次当前进度（进全屏时进度不丢）
       try {
         if (v.currentTime > 0 && isFinite(v.currentTime)) {
-          library.setProgressBoth(resumeKey, v.currentTime, `${item.sourceId}:${item.id}`, index, item.title, item.sourceId);
+          library.setProgressBoth(
+            resumeKey,
+            v.currentTime,
+            `${item.sourceId}:${item.id}`,
+            index,
+            item.title,
+            item.sourceId,
+          );
         }
-      } catch { /* ignore */ }
-      try { detachHls(v); v.pause(); } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
+      try {
+        detachHls(v);
+        v.pause();
+      } catch {
+        /* ignore */
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, item.sourceId, index, line]);
@@ -258,7 +319,10 @@ export function DetailTV({
   // 正文已去掉 data-focusable，弹层内唯一可聚焦元素就是关闭，方向键不会把焦点移到正文。
   useEffect(() => {
     if (!showDesc) return;
-    return pushBackHandler(() => { closeDesc(); return true; });
+    return pushBackHandler(() => {
+      closeDesc();
+      return true;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDesc]);
 
@@ -270,10 +334,23 @@ export function DetailTV({
     const k = e.key;
     const code = (e as any).keyCode || 0;
     const step = 80;
-    if (k === 'ArrowDown' || k === 'Down' || code === 20) { e.stopPropagation(); e.preventDefault(); box.scrollTop += step; }
-    else if (k === 'ArrowUp' || k === 'Up' || code === 19) { e.stopPropagation(); e.preventDefault(); box.scrollTop -= step; }
-    else if (k === 'PageDown' || code === 93) { e.stopPropagation(); e.preventDefault(); box.scrollTop += box.clientHeight; }
-    else if (k === 'PageUp' || code === 92) { e.stopPropagation(); e.preventDefault(); box.scrollTop -= box.clientHeight; }
+    if (k === 'ArrowDown' || k === 'Down' || code === 20) {
+      e.stopPropagation();
+      e.preventDefault();
+      box.scrollTop += step;
+    } else if (k === 'ArrowUp' || k === 'Up' || code === 19) {
+      e.stopPropagation();
+      e.preventDefault();
+      box.scrollTop -= step;
+    } else if (k === 'PageDown' || code === 93) {
+      e.stopPropagation();
+      e.preventDefault();
+      box.scrollTop += box.clientHeight;
+    } else if (k === 'PageUp' || code === 92) {
+      e.stopPropagation();
+      e.preventDefault();
+      box.scrollTop -= box.clientHeight;
+    }
   };
 
   // V4.5.0 #14：影视仓详情信息——来源 / 演员 / 导演 / 播放地址 / 简介（过长省略号）
@@ -304,18 +381,45 @@ export function DetailTV({
           // V4.5.7 #12：小窗↓→线路（有则）→分集（有则）→集数第一行
           data-nav-down={groups.length > 1 ? '.tv-line-pill' : eps.length > SEG ? '.tv-ep-seg' : '#dt-ep-lefttop'}
           onClick={() => playOrAuth(index, line)}
-          onKeyDown={(e) => { const c = (e as any).keyCode || 0; if (['Enter', 'OK', 'Select', ' '].includes(e.key) || c === 13 || c === 23 || c === 66) { e.preventDefault(); playOrAuth(index, line); } }}
+          onKeyDown={(e) => {
+            const c = (e as any).keyCode || 0;
+            if (['Enter', 'OK', 'Select', ' '].includes(e.key) || c === 13 || c === 23 || c === 66) {
+              e.preventDefault();
+              playOrAuth(index, line);
+            }
+          }}
           role="button"
           title="立即播放"
         >
-          {cover ? <img src={cover} alt="" /> : <div className="ph-big" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 90, color: '#fff' }}>{name.slice(0, 1)}</div>}
+          {cover ? (
+            <img src={cover} alt="" />
+          ) : (
+            <div
+              className="ph-big"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'grid',
+                placeItems: 'center',
+                fontSize: 90,
+                color: '#fff',
+              }}
+            >
+              {name.slice(0, 1)}
+            </div>
+          )}
           {/* V4.4.1 D1：小窗内嵌 <video> 真实循环预览；起播成功盖住封面底图 */}
           <video
             ref={miniVideoRef}
             className={'tv-detail-mini-video' + (miniPlaying ? ' on' : '')}
-            muted playsInline loop preload="metadata"
+            muted
+            playsInline
+            loop
+            preload="metadata"
             onPlay={() => setMiniPaused(false)}
-            onPause={() => { if (miniPlaying) setMiniPaused(true); }}
+            onPause={() => {
+              if (miniPlaying) setMiniPaused(true);
+            }}
           />
           {/* V4.5.1 #7：加载期间纯黑遮罩盖住封面 + 转圈 +「正在加载中」，起播成功后淡出 */}
           {miniLoading && (
@@ -325,10 +429,14 @@ export function DetailTV({
             </div>
           )}
           <div className="dshade" />
-          <div className="dplay"><Icon name="play" size={38} /></div>
+          <div className="dplay">
+            <Icon name="play" size={38} />
+          </div>
           {/* V4.5.4 #21：暂停态符号——大屏暂停后返回详情，小窗画面定住并显示中央暂停符号 */}
           {miniPaused && !miniLoading && (
-            <div className="mini-pause"><Icon name="pause" size={44} /></div>
+            <div className="mini-pause">
+              <Icon name="pause" size={44} />
+            </div>
           )}
           {/* V4.4.5 #8：去掉「XX·立即播放」文字标签，让播放画面本身成为焦点高亮（文字会抢视觉焦点） */}
         </div>
@@ -337,22 +445,72 @@ export function DetailTV({
           <h1 className="tv-detail-title">{name}</h1>
           {/* V4.5.0 #14：影视仓详情信息 —— 来源 / 年份 / 地区 / 类型 / 演员 / 导演 / 播放地址 / 简介 */}
           <div className="vinfo">
-            <div className="vinfo-line"><span className="vk">来源：</span><span className="vv">{infoSource || '未知'}{infoRes ? ` | ${infoRes}` : ''}{infoYear ? `　年份：${infoYear}` : ''}{infoArea ? `　地区：${infoArea}` : ''}{infoType ? `　类型：${infoType}` : ''}</span></div>
-            {infoActor && <div className="vinfo-line"><span className="vk">演员：</span><span className="vv">{infoActor}</span></div>}
-            {infoDirector && <div className="vinfo-line"><span className="vk">导演：</span><span className="vv">{infoDirector}</span></div>}
-            {infoPlayUrl && <div className="vinfo-line"><span className="vk">播放地址：</span><span className="vv vv-ellipsis">{infoPlayUrl}</span></div>}
+            <div className="vinfo-line">
+              <span className="vk">来源：</span>
+              <span className="vv">
+                {infoSource || '未知'}
+                {infoRes ? ` | ${infoRes}` : ''}
+                {infoYear ? `　年份：${infoYear}` : ''}
+                {infoArea ? `　地区：${infoArea}` : ''}
+                {infoType ? `　类型：${infoType}` : ''}
+              </span>
+            </div>
+            {infoActor && (
+              <div className="vinfo-line">
+                <span className="vk">演员：</span>
+                <span className="vv">{infoActor}</span>
+              </div>
+            )}
+            {infoDirector && (
+              <div className="vinfo-line">
+                <span className="vk">导演：</span>
+                <span className="vv">{infoDirector}</span>
+              </div>
+            )}
+            {infoPlayUrl && (
+              <div className="vinfo-line">
+                <span className="vk">播放地址：</span>
+                <span className="vv vv-ellipsis">{infoPlayUrl}</span>
+              </div>
+            )}
             {/* V4.5.10 #8：简介整段顶格——标签与正文同一内联流，第一行跟标签，第二/三行顶格与「内容简介」左对齐 */}
-            {infoDesc && <div className="vinfo-desc-inline"><span className="vk">内容简介：</span>{infoDesc}</div>}
+            {infoDesc && (
+              <div className="vinfo-desc-inline">
+                <span className="vk">内容简介：</span>
+                {infoDesc}
+              </div>
+            )}
           </div>
           {/* V4.5.0 #10：胶囊按影视仓 —— 快速搜索(改为倒序) / 加入收藏 / 内容简介（不要播放按钮） */}
           <div className="tv-pillrow">
-            <button ref={playRef} id="dt-pill-reverse" className="tv-pill p-play" data-focusable="" data-nav-left="#dt-mini" data-nav-down="#dt-ep-righttop" onClick={() => setReverse((v) => !v)}>
+            <button
+              ref={playRef}
+              id="dt-pill-reverse"
+              className="tv-pill p-play"
+              data-focusable=""
+              data-nav-left="#dt-mini"
+              data-nav-down="#dt-ep-righttop"
+              onClick={() => setReverse((v) => !v)}
+            >
               <Icon name="list" size={20} /> {reverse ? '顺序' : '倒序'}
             </button>
-            <button id="dt-pill-fav" className={'tv-pill p-fav' + (fav ? ' active' : '')} data-focusable="" data-nav-down="#dt-ep-righttop" onClick={() => library.toggleFavorite(item)}>
+            <button
+              id="dt-pill-fav"
+              className={'tv-pill p-fav' + (fav ? ' active' : '')}
+              data-focusable=""
+              data-nav-down="#dt-ep-righttop"
+              onClick={() => library.toggleFavorite(item)}
+            >
               <Icon name={fav ? 'heart-filled' : 'heart'} size={20} /> {fav ? '已收藏' : '加入收藏'}
             </button>
-            <button ref={descBtnRef} id="dt-pill-desc" className="tv-pill p-desc" data-focusable="" data-nav-down="#dt-ep-righttop" onClick={() => setShowDesc(true)}>
+            <button
+              ref={descBtnRef}
+              id="dt-pill-desc"
+              className="tv-pill p-desc"
+              data-focusable=""
+              data-nav-down="#dt-ep-righttop"
+              onClick={() => setShowDesc(true)}
+            >
               <Icon name="file-text" size={20} /> 内容简介
             </button>
           </div>
@@ -373,7 +531,12 @@ export function DetailTV({
                   // V4.5.7 #12：线路↑→小窗，↓→分集（有则）→集数第一行；左右在同类线路间由几何就近处理
                   data-nav-up="#dt-mini"
                   data-nav-down={eps.length > SEG ? '.tv-ep-seg' : '#dt-ep-lefttop'}
-                  onClick={() => { setLine(i); setIndex(0); setSeg(0); maybeAuth(i, true); }}
+                  onClick={() => {
+                    setLine(i);
+                    setIndex(0);
+                    setSeg(0);
+                    maybeAuth(i, true);
+                  }}
                   role="button"
                 >
                   {/* V4.5.3：用站点自己的线路名（网盘站套谐音），不再写死「线路N」 */}
@@ -411,45 +574,57 @@ export function DetailTV({
         <div className={'tv-ep-grid' + (epLong ? ' long' : '')}>
           {eps.length === 0 ? (
             <div className="tv-empty">暂无选集</div>
-          ) : (() => {
-            // 当前分段内的全局索引列表；倒序时反转显示但保留真实 index
-            const start = seg * SEG;
-            const end = Math.min(start + SEG, eps.length);
-            const ids: number[] = [];
-            for (let i = start; i < end; i++) ids.push(i);
-            if (reverse) ids.reverse();
-            // V4.5.3 #14：集元素补网格坐标（每行 6 个，长名 4 个），方向键按网格移动、配合 focusEl 自动滚入视口；
-            // 保持「只移光标、OK 才切集」的现有设计，不改变点击才切集的行为。
-            const COLS = epLong ? 4 : 6;
-            const HALF = COLS / 2;
-            return ids.map((i, pos) => {
-              const row = Math.floor(pos / COLS);
-              const col = pos % COLS;
-              const topLeft = row === 0 && col === 0;
-              const topRight = row === 0 && col === HALF;
-              // V4.5.7 #12：顶行左半↑→分集→线路→小窗；顶行右半↑→胶囊（倒序/收藏/简介）
-              const upTarget = row !== 0 ? undefined
-                : col < HALF
-                  ? (eps.length > SEG ? '#dt-seg-first' : groups.length > 1 ? '#dt-line-first' : '#dt-mini')
-                  : '#dt-pill-reverse';
-              return (
-                <div
-                  key={i}
-                  id={topLeft ? 'dt-ep-lefttop' : topRight ? 'dt-ep-righttop' : undefined}
-                  ref={index === i ? activeEpRef : undefined}
-                  className={'tv-ep' + (index === i ? ' active' : '')}
-                  data-focusable=""
-                  data-grid-col={col}
-                  data-grid-row={row}
-                  data-nav-up={upTarget}
-                  onClick={() => { setIndex(i); onIndexChange?.(i, line); playOrAuth(i, line); }}
-                  role="button"
-                >
-                  {eps[i]?.name || `第${i + 1}集`}
-                </div>
-              );
-            });
-          })()}
+          ) : (
+            (() => {
+              // 当前分段内的全局索引列表；倒序时反转显示但保留真实 index
+              const start = seg * SEG;
+              const end = Math.min(start + SEG, eps.length);
+              const ids: number[] = [];
+              for (let i = start; i < end; i++) ids.push(i);
+              if (reverse) ids.reverse();
+              // V4.5.3 #14：集元素补网格坐标（每行 6 个，长名 4 个），方向键按网格移动、配合 focusEl 自动滚入视口；
+              // 保持「只移光标、OK 才切集」的现有设计，不改变点击才切集的行为。
+              const COLS = epLong ? 4 : 6;
+              const HALF = COLS / 2;
+              return ids.map((i, pos) => {
+                const row = Math.floor(pos / COLS);
+                const col = pos % COLS;
+                const topLeft = row === 0 && col === 0;
+                const topRight = row === 0 && col === HALF;
+                // V4.5.7 #12：顶行左半↑→分集→线路→小窗；顶行右半↑→胶囊（倒序/收藏/简介）
+                const upTarget =
+                  row !== 0
+                    ? undefined
+                    : col < HALF
+                      ? eps.length > SEG
+                        ? '#dt-seg-first'
+                        : groups.length > 1
+                          ? '#dt-line-first'
+                          : '#dt-mini'
+                      : '#dt-pill-reverse';
+                return (
+                  <div
+                    key={i}
+                    id={topLeft ? 'dt-ep-lefttop' : topRight ? 'dt-ep-righttop' : undefined}
+                    ref={index === i ? activeEpRef : undefined}
+                    className={'tv-ep' + (index === i ? ' active' : '')}
+                    data-focusable=""
+                    data-grid-col={col}
+                    data-grid-row={row}
+                    data-nav-up={upTarget}
+                    onClick={() => {
+                      setIndex(i);
+                      onIndexChange?.(i, line);
+                      playOrAuth(i, line);
+                    }}
+                    role="button"
+                  >
+                    {eps[i]?.name || `第${i + 1}集`}
+                  </div>
+                );
+              });
+            })()
+          )}
         </div>
       </div>
 
@@ -469,7 +644,9 @@ export function DetailTV({
               <p className="tv-detail-desc" style={{ margin: 0, display: 'block', WebkitLineClamp: 'unset' }}>
                 {item.desc || '暂无简介信息。'}
               </p>
-              <div style={{ marginTop: 16, fontSize: 15, color: 'var(--muted)' }}>按遥控器 ↑ / ↓ 键上下滚动查看完整简介</div>
+              <div style={{ marginTop: 16, fontSize: 15, color: 'var(--muted)' }}>
+                按遥控器 ↑ / ↓ 键上下滚动查看完整简介
+              </div>
             </div>
           </div>
         </div>
@@ -483,7 +660,10 @@ export function DetailTV({
             authDismissedRef.current.add(authKeyOf(line));
             setAuthProvider(null);
           }}
-          onAuthed={() => { authDismissedRef.current.clear(); onPlay(index, line); }}
+          onAuthed={() => {
+            authDismissedRef.current.clear();
+            onPlay(index, line);
+          }}
         />
       )}
     </div>

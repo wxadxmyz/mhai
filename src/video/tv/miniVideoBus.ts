@@ -13,8 +13,8 @@
 
 export interface MiniVideoEntry {
   video: HTMLVideoElement;
-  slot: HTMLElement;      // 小窗 video 的原始父容器（详情页里）
-  key: string;            // `${sourceId}:${id}:${index}`，用于确认是同一集
+  slot: HTMLElement; // 小窗 video 的原始父容器（详情页里）
+  key: string; // `${sourceId}:${id}:${index}`，用于确认是同一集
 }
 
 let entry: MiniVideoEntry | null = null;

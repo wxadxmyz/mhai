@@ -164,7 +164,12 @@ async function realDownload(item: MediaItem): Promise<void> {
     URL.revokeObjectURL(a.href);
     return;
   }
-  const ext = (url.split('?')[0].split('#')[0].match(/\.([a-z0-9]+)$/i)?.[1] || (item.mediaType === 'music' ? 'mp3' : 'mp4')).toLowerCase();
+  const ext = (
+    url
+      .split('?')[0]
+      .split('#')[0]
+      .match(/\.([a-z0-9]+)$/i)?.[1] || (item.mediaType === 'music' ? 'mp3' : 'mp4')
+  ).toLowerCase();
   const filename = `${item.title}.${ext}`;
 
   if (isTauri()) {

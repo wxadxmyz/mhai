@@ -3,7 +3,7 @@ import { debugLog } from '../lib/debug';
 // 轻量 HTTP 工具：带超时、JSON 解析，并写入调试日志缓冲
 export async function fetchJson(
   url: string,
-  opts: { method?: string; body?: any; headers?: Record<string, string>; timeout?: number } = {}
+  opts: { method?: string; body?: any; headers?: Record<string, string>; timeout?: number } = {},
 ): Promise<any> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), opts.timeout ?? 30000);

@@ -45,7 +45,9 @@ export function loadSuggestIndex(): PinyinEntry[] {
 /** 订阅索引更新（预热完成后通知 SearchTV 重算）。返回取消订阅函数。 */
 export function subscribeSuggest(fn: () => void): () => void {
   listeners.add(fn);
-  return () => { listeners.delete(fn); };
+  return () => {
+    listeners.delete(fn);
+  };
 }
 
 function commitNames(names: string[]): number {
@@ -53,8 +55,18 @@ function commitNames(names: string[]): number {
   if (!uniq.length) return 0;
   cacheNames = uniq;
   cache = buildPinyinIndex(uniq);
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), names: uniq })); } catch { /* ignore */ }
-  listeners.forEach((f) => { try { f(); } catch { /* ignore */ } });
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), names: uniq }));
+  } catch {
+    /* ignore */
+  }
+  listeners.forEach((f) => {
+    try {
+      f();
+    } catch {
+      /* ignore */
+    }
+  });
   return uniq.length;
 }
 
@@ -80,7 +92,9 @@ async function fetchCloudSuggestNames(): Promise<string[]> {
           return obj.names.filter((x: any) => typeof x === 'string');
         }
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     const ctrl = new AbortController();
     const timer = window.setTimeout(() => ctrl.abort(), 5000);
     let names: string[] = [];
@@ -90,7 +104,11 @@ async function fetchCloudSuggestNames(): Promise<string[]> {
         const data: any = await res.json();
         if (data && Array.isArray(data.names)) {
           names = data.names.filter((x: any) => typeof x === 'string' && x.trim());
-          try { localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify({ ts: Date.now(), names })); } catch { /* ignore */ }
+          try {
+            localStorage.setItem(CLOUD_CACHE_KEY, JSON.stringify({ ts: Date.now(), names }));
+          } catch {
+            /* ignore */
+          }
         }
       }
     } finally {
@@ -115,14 +133,23 @@ export async function prewarmSuggestIndex(sources: SourceConfig[]): Promise<numb
   // V4.5.0：云端词库优先并入（经典片 + 每日更新的新片），FCWR→非诚勿扰 靠它命中。
   // 即使无源也要拉云端词库，保证搜索联想可用。
   let cloud: string[] = [];
-  try { cloud = await fetchCloudSuggestNames(); } catch { /* ignore */ }
+  try {
+    cloud = await fetchCloudSuggestNames();
+  } catch {
+    /* ignore */
+  }
   if (cloud.length) names.push(...cloud);
   if (!active.length) return commitNames(names);
   try {
     // ① 各源首页片名（limit 60 → 120，覆盖面更广）
     const r = await aggregateHomeCached(active, { timeout: 12000, limit: 120 });
-    r.items.forEach((i) => { const t = (i.title || '').trim(); if (t) names.push(t); });
-  } catch { /* 首页拉取失败不影响第二步 */ }
+    r.items.forEach((i) => {
+      const t = (i.title || '').trim();
+      if (t) names.push(t);
+    });
+  } catch {
+    /* 首页拉取失败不影响第二步 */
+  }
 
   // ② 热榜 4 类各 10 部当关键词，跑一轮全站搜索收片名
   let keywords: string[] = [];
@@ -134,9 +161,13 @@ export async function prewarmSuggestIndex(sources: SourceConfig[]): Promise<numb
         ...(hot.categories?.movie ?? []),
         ...(hot.categories?.variety ?? []),
         ...(hot.categories?.anime ?? []),
-      ].map((x) => x.name).filter(Boolean);
+      ]
+        .map((x) => x.name)
+        .filter(Boolean);
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   keywords = Array.from(new Set(keywords.map((k) => k.trim()).filter(Boolean))).slice(0, 40);
 
   // 关键词并发跑全站搜索（限并发 6）
@@ -144,12 +175,19 @@ export async function prewarmSuggestIndex(sources: SourceConfig[]): Promise<numb
     const CONC = 6;
     for (let i = 0; i < keywords.length; i += CONC) {
       const batch = keywords.slice(i, i + CONC);
-      await Promise.all(batch.map(async (kw) => {
-        try {
-          const res = await aggregateSearch(active, kw, { timeout: 9000 });
-          res.items.forEach((it) => { const t = (it.title || '').trim(); if (t) names.push(t); });
-        } catch { /* 单个关键词失败忽略 */ }
-      }));
+      await Promise.all(
+        batch.map(async (kw) => {
+          try {
+            const res = await aggregateSearch(active, kw, { timeout: 9000 });
+            res.items.forEach((it) => {
+              const t = (it.title || '').trim();
+              if (t) names.push(t);
+            });
+          } catch {
+            /* 单个关键词失败忽略 */
+          }
+        }),
+      );
     }
   }
 

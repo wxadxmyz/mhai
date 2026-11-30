@@ -13,7 +13,7 @@ export async function resolvePlay(item: MediaItem, sources: SourceConfig[]): Pro
   if (!cfg) {
     throw new Error(
       `找不到源配置（sourceId=${item.sourceId || '(空)'}，当前共 ${sources.length} 个源）。` +
-        '常见原因：该条目来自已删除/已禁用的源，或来自展开出的子站而源列表里只有父级配置。'
+        '常见原因：该条目来自已删除/已禁用的源，或来自展开出的子站而源列表里只有父级配置。',
     );
   }
   try {
@@ -21,12 +21,19 @@ export async function resolvePlay(item: MediaItem, sources: SourceConfig[]): Pro
     // V4.2.6 Q1：把「直链阶段」的结果写进媒体链路诊断，转圈时不再两眼一抹黑。
     // 只记键名不记值（Cookie 是敏感凭证），足够区分「没取到」与「取到了但播不动」。
     let host = '';
-    try { host = new URL(url).host; } catch { /* 相对地址忽略 */ }
+    try {
+      host = new URL(url).host;
+    } catch {
+      /* 相对地址忽略 */
+    }
     const hk = headers ? Object.keys(headers) : [];
-    markMedia(url ? 'ok' : 'fail', '直链解析',
+    markMedia(
+      url ? 'ok' : 'fail',
+      '直链解析',
       url
         ? `已取到直链 host=${host}｜携带请求头：${hk.length ? hk.join(',') : '无'}${hk.some((k) => /cookie/i.test(k)) ? '（含 Cookie）' : '（⚠️ 无 Cookie，网盘直链可能 403）'}｜下一步交给播放器/本地代理`
-        : '源未返回播放地址（play() 返回空），请换线路或换源');
+        : '源未返回播放地址（play() 返回空），请换线路或换源',
+    );
     return { ...item, playUrl: url, raw: { ...item.raw, headers } };
   } catch (e: any) {
     // V3.7.1：保留底层真实错误（如 B1 的"网页不可播"、源站 404、超时），

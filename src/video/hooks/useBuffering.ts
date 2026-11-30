@@ -14,7 +14,10 @@ export function useBuffering() {
     bufferingTimer.current = window.setTimeout(() => setBuffering(true), 120);
   }, []);
   const clearBuffering = useCallback(() => {
-    if (bufferingTimer.current) { window.clearTimeout(bufferingTimer.current); bufferingTimer.current = undefined; }
+    if (bufferingTimer.current) {
+      window.clearTimeout(bufferingTimer.current);
+      bufferingTimer.current = undefined;
+    }
     setBuffering(false);
   }, []);
   // ⑨：用户主动快进/拖动时的加载转圈（独立于 overlay，控件隐藏也显示；控件显示时滑动则隐藏其余控件）
@@ -35,7 +38,10 @@ export function useBuffering() {
     // 抬手时若仍在缓冲（视频还没出新画面），交给 onSeeked→clearSeekLoadingOnSettled 清 seekLoading，
     // 此时常驻缓冲圈(buffering)已接力，避免"转一下就黑屏无圈"；仅未缓冲时才用 350ms 兜底清。
     if (buffering) return;
-    seekLoadingTimer.current = window.setTimeout(() => { setSeekLoading(false); setSeekHideControls(false); }, 350);
+    seekLoadingTimer.current = window.setTimeout(() => {
+      setSeekLoading(false);
+      setSeekHideControls(false);
+    }, 350);
   }, [buffering]);
   const clearSeekLoadingOnSettled = useCallback(() => {
     if (!seekGestureActive.current) {

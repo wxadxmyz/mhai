@@ -68,4 +68,8 @@ for (const key of keys) {
     }
   }
 }
-console.log(count ? `\n完成：${count} 个安装包已归入 release/（文件名含版本号 ${VER}）` : '\n未发现构建产物（先执行 tauri build / tauri android build）');
+console.log(
+  count
+    ? `\n完成：${count} 个安装包已归入 release/（文件名含版本号 ${VER}）`
+    : '\n未发现构建产物（先执行 tauri build / tauri android build）',
+);

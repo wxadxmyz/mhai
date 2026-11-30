@@ -4,7 +4,11 @@
 import { save } from '@tauri-apps/plugin-dialog';
 import { writeFile } from '@tauri-apps/plugin-fs';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
-import { enable as autostartEnable, disable as autostartDisable, isEnabled as autostartIsEnabled } from '@tauri-apps/plugin-autostart';
+import {
+  enable as autostartEnable,
+  disable as autostartDisable,
+  isEnabled as autostartIsEnabled,
+} from '@tauri-apps/plugin-autostart';
 import { register as gsRegister } from '@tauri-apps/plugin-global-shortcut';
 import { check as updaterCheck } from '@tauri-apps/plugin-updater';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -29,12 +33,22 @@ export function exitApp(): void {
       bridge.exit();
       return;
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   if (isTauri()) {
-    try { void getCurrentWindow().close(); } catch { /* ignore */ }
+    try {
+      void getCurrentWindow().close();
+    } catch {
+      /* ignore */
+    }
     return;
   }
-  try { window.close(); } catch { /* ignore */ }
+  try {
+    window.close();
+  } catch {
+    /* ignore */
+  }
 }
 
 export type DownloadResult = { ok: boolean; path?: string; error?: string };
@@ -114,7 +128,7 @@ export async function notify(title: string, body?: string): Promise<boolean> {
   if (isTauri()) {
     try {
       let granted = await isPermissionGranted();
-      if (!granted) granted = await requestPermission() === 'granted';
+      if (!granted) granted = (await requestPermission()) === 'granted';
       if (!granted) return false;
       sendNotification({ title, body });
       return true;
@@ -190,8 +204,7 @@ export async function minimizeToTray(): Promise<void> {
 }
 
 export type UpdateCheck =
-  | { available: false }
-  | { available: true; version: string; notes?: string; updated: boolean; error?: string };
+  { available: false } | { available: true; version: string; notes?: string; updated: boolean; error?: string };
 
 /** 检查并安装更新（侧载分发强烈建议）。仅 Tauri 桌面端有效。 */
 export async function checkForUpdate(): Promise<UpdateCheck> {

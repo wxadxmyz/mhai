@@ -10,12 +10,20 @@ import { toast } from '../../lib/toast';
 import { focusElement, isTvConfirmKey } from '../../lib/focusNav';
 import { pushBackHandler } from '../../lib/backStack';
 
-interface Channel { name: string; sources: string[]; group?: string; headers?: Record<string, string>; }
+interface Channel {
+  name: string;
+  sources: string[];
+  group?: string;
+  headers?: Record<string, string>;
+}
 
 function parseM3U(text: string): Channel[] {
   const lines = text.split(/\r?\n/);
   const raw: { name: string; url: string; group?: string; headers?: Record<string, string> }[] = [];
-  let name = '', group = '', logo = '', curHeaders: Record<string, string> | undefined;
+  let name = '',
+    group = '',
+    logo = '',
+    curHeaders: Record<string, string> | undefined;
   for (const t of lines) {
     const s = t.trim();
     if (s.startsWith('#EXTINF')) {
@@ -33,7 +41,12 @@ function parseM3U(text: string): Channel[] {
       name = idx >= 0 ? s.slice(idx + 1).trim() : '';
     } else if (s && !s.startsWith('#')) {
       let url = /^https?:\/\//.test(s) ? s : (s.match(/,\s*(https?:\/\/\S+)\s*$/)?.[1] ?? '');
-      if (url) { raw.push({ name: name || url, url, group, headers: curHeaders }); name = ''; group = ''; curHeaders = undefined; }
+      if (url) {
+        raw.push({ name: name || url, url, group, headers: curHeaders });
+        name = '';
+        group = '';
+        curHeaders = undefined;
+      }
     }
   }
   const map = new Map<string, Channel>();
@@ -99,7 +112,10 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
     channels.forEach((c) => c.group && set.add(c.group));
     return [ALL_CAT, ...Array.from(set)];
   }, [channels]);
-  const visible = useMemo(() => !channels ? [] : cat === ALL_CAT ? channels : channels.filter((c) => c.group === cat), [channels, cat]);
+  const visible = useMemo(
+    () => (!channels ? [] : cat === ALL_CAT ? channels : channels.filter((c) => c.group === cat)),
+    [channels, cat],
+  );
 
   const openLive = async (live: LiveChannelSource & { sourceName: string }, srcEl?: HTMLElement, srcIndex?: number) => {
     setError('');
@@ -109,17 +125,30 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
     if (typeof srcIndex === 'number') enteredSrcIndexRef.current = srcIndex;
     try {
       const text = await (async () => {
-        try { return await (await import('@tauri-apps/api/core')).invoke<string>('fetchsource', { url: live.url }); }
-        catch { const res = await fetch(live.url, { redirect: 'follow' }); if (!res.ok) throw new Error('HTTP ' + res.status); return await res.text(); }
+        try {
+          return await (await import('@tauri-apps/api/core')).invoke<string>('fetchsource', { url: live.url });
+        } catch {
+          const res = await fetch(live.url, { redirect: 'follow' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return await res.text();
+        }
       })();
       const ch = parseM3U(text);
-      if (!ch.length) { setError('该直播地址解析为空'); return; }
+      if (!ch.length) {
+        setError('该直播地址解析为空');
+        return;
+      }
       // V4.5.7 #20：点源即进影视仓式全屏直播（不再先停在频道列表）
-      setChannels(ch); setCat(ALL_CAT); setActiveName(ch[0].name); setActiveSrc(1);
+      setChannels(ch);
+      setCat(ALL_CAT);
+      setActiveName(ch[0].name);
+      setActiveSrc(1);
       headersRef.current = ch[0].headers ?? null;
       setStageLoading(true); // V4.5.8 #3：进全屏先黑屏加载
       setPlaying(true);
-    } catch (e: any) { setError(e?.message ?? '加载失败'); }
+    } catch (e: any) {
+      setError(e?.message ?? '加载失败');
+    }
   };
 
   const pick = (name: string, ch?: Channel) => {
@@ -127,7 +156,9 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
     if (!c) return;
     headersRef.current = c.headers ?? null;
     setStageLoading(true); // V4.5.8 #3：选台先黑屏加载
-    setActiveName(name); setActiveSrc(1); setPlaying(true);
+    setActiveName(name);
+    setActiveSrc(1);
+    setPlaying(true);
   };
 
   const curChannel = channels?.find((c) => c.name === activeName) ?? null;
@@ -152,7 +183,7 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
   const stepSource = (delta: number) => {
     const c = curChannelRef.current;
     if (!c || c.sources.length <= 1) return; // 单线路左右键不动
-    const next = ((activeSrcRef.current - 1 + delta) + c.sources.length) % c.sources.length + 1;
+    const next = ((activeSrcRef.current - 1 + delta + c.sources.length) % c.sources.length) + 1;
     setStageLoading(true); // V4.5.8 #3：换线路先黑屏加载
     setActiveSrc(next);
   };
@@ -178,28 +209,57 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
   useEffect(() => {
     if (!curUrl || !playing || !videoRef.current) return;
     const el = videoRef.current;
-    let hls: Hls | null = null; let cancelled = false;
+    let hls: Hls | null = null;
+    let cancelled = false;
     const headers = headersRef.current;
     const prefersBackend = !!headers;
     const suffixHls = /\.m3u8(\?|$)/i.test(curUrl);
     const attach = (backend: boolean) => {
       if (cancelled || !videoRef.current) return;
       const v = videoRef.current;
-      if (!Hls.isSupported()) { v.src = curUrl; return; }
+      if (!Hls.isSupported()) {
+        v.src = curUrl;
+        return;
+      }
       const loader = backend ? createBackendLoader(headers) : undefined;
-      hls = new Hls(loader ? { loader, pLoader: loader } : {
-        xhrSetup: (xhr, u) => { for (const [k, val] of Object.entries(streamHeaders(u, headers))) xhr.setRequestHeader(k, val); },
-      });
-      hls.loadSource(curUrl); hls.attachMedia(v);
+      hls = new Hls(
+        loader
+          ? { loader, pLoader: loader }
+          : {
+              xhrSetup: (xhr, u) => {
+                for (const [k, val] of Object.entries(streamHeaders(u, headers))) xhr.setRequestHeader(k, val);
+              },
+            },
+      );
+      hls.loadSource(curUrl);
+      hls.attachMedia(v);
       hls.on(Hls.Events.ERROR, (_e, d: any) => {
         if (d.fatal) toast('直播播放失败：' + (d.details || d.type));
       });
     };
     if (el.canPlayType('application/vnd.apple.mpegurl') && !prefersBackend) el.src = curUrl;
-    else if (prefersBackend) { if (Hls.isSupported()) attach(true); else el.src = curUrl; }
-    else if (suffixHls) { if (Hls.isSupported()) attach(false); else el.src = curUrl; }
-    else peekIsHls(curUrl, headers).then((isH) => { if (cancelled) return; if (isH && Hls.isSupported()) attach(true); else el.src = curUrl; }).catch(() => { if (!cancelled) el.src = curUrl; });
-    return () => { cancelled = true; if (hls) hls.destroy(); el.removeAttribute('src'); el.load(); };
+    else if (prefersBackend) {
+      if (Hls.isSupported()) attach(true);
+      else el.src = curUrl;
+    } else if (suffixHls) {
+      if (Hls.isSupported()) attach(false);
+      else el.src = curUrl;
+    } else
+      peekIsHls(curUrl, headers)
+        .then((isH) => {
+          if (cancelled) return;
+          if (isH && Hls.isSupported()) attach(true);
+          else el.src = curUrl;
+        })
+        .catch(() => {
+          if (!cancelled) el.src = curUrl;
+        });
+    return () => {
+      cancelled = true;
+      if (hls) hls.destroy();
+      el.removeAttribute('src');
+      el.load();
+    };
   }, [curUrl, playing]);
 
   // V4.5.7 #20：全屏画面时的遥控器接管（window 捕获，早于全局焦点导航）。
@@ -212,15 +272,29 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (panelOpenRef.current) return; // 面板内交给焦点导航
       if (isTvConfirmKey(e)) {
-        e.preventDefault(); e.stopPropagation();
+        e.preventDefault();
+        e.stopPropagation();
         setPanelOpen(true);
         return;
       }
       const k = e.key;
-      if (k === 'ArrowUp' || k === 'Up') { e.preventDefault(); e.stopPropagation(); stepChannel(-1); }
-      else if (k === 'ArrowDown' || k === 'Down') { e.preventDefault(); e.stopPropagation(); stepChannel(1); }
-      else if (k === 'ArrowLeft' || k === 'Left') { e.preventDefault(); e.stopPropagation(); stepSource(-1); }
-      else if (k === 'ArrowRight' || k === 'Right') { e.preventDefault(); e.stopPropagation(); stepSource(1); }
+      if (k === 'ArrowUp' || k === 'Up') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepChannel(-1);
+      } else if (k === 'ArrowDown' || k === 'Down') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepChannel(1);
+      } else if (k === 'ArrowLeft' || k === 'Left') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepSource(-1);
+      } else if (k === 'ArrowRight' || k === 'Right') {
+        e.preventDefault();
+        e.stopPropagation();
+        stepSource(1);
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -228,13 +302,20 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
   }, [channels]);
 
   // V4.5.7 #20：全屏播放态的返回键——面板开着先关面板，否则退出回源列表
-  useEffect(() => pushBackHandler(() => {
-    if (!playingRef.current) return false;
-    if (panelOpenRef.current) { setPanelOpen(false); return true; }
-    exitLive();
-    return true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), []);
+  useEffect(
+    () =>
+      pushBackHandler(() => {
+        if (!playingRef.current) return false;
+        if (panelOpenRef.current) {
+          setPanelOpen(false);
+          return true;
+        }
+        exitLive();
+        return true;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }),
+    [],
+  );
 
   if (channels && playing) {
     return (
@@ -243,7 +324,10 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
         {/* V4.5.8 #3：原生 video 在 WebView 会露出中央播放占位三角，故始终用黑底承载；
             playing/loadeddata 真正出帧后才揭开转圈遮罩，避免「先播放三角、后黑屏」的错位观感。 */}
         <video
-          ref={videoRef} autoPlay playsInline className="tv-live-fullvideo"
+          ref={videoRef}
+          autoPlay
+          playsInline
+          className="tv-live-fullvideo"
           onPlaying={() => setStageLoading(false)}
           onLoadedData={() => setStageLoading(false)}
         />
@@ -267,10 +351,18 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
                     className={'tv-cat' + (cat === c ? ' active' : '')}
                     data-focusable=""
                     data-nav-right=".tv-live-panel .tv-live-chs .tv-live-ch"
-                    onFocus={() => { setCat(c); setEnterCat(c); }}
-                    onClick={() => { setCat(c); setEnterCat(c); }}
+                    onFocus={() => {
+                      setCat(c);
+                      setEnterCat(c);
+                    }}
+                    onClick={() => {
+                      setCat(c);
+                      setEnterCat(c);
+                    }}
                     role="button"
-                  >{c}</div>
+                  >
+                    {c}
+                  </div>
                 ))}
               </div>
               <div className="tv-live-chs">
@@ -282,8 +374,13 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
                     // 当前频道设为面板打开后的初始焦点；左键回到进来的分类
                     data-autofocus={c.name === activeName ? '' : undefined}
                     data-nav-left={`#live-cat-${Math.max(0, cats.indexOf(enterCat))}`}
-                    onFocus={() => { if (c.group && cats.includes(c.group) && c.group !== cat) setCat(c.group); }}
-                    onClick={() => { pick(c.name, c); setPanelOpen(false); }}
+                    onFocus={() => {
+                      if (c.group && cats.includes(c.group) && c.group !== cat) setCat(c.group);
+                    }}
+                    onClick={() => {
+                      pick(c.name, c);
+                      setPanelOpen(false);
+                    }}
                     role="button"
                   >
                     {/* V4.5.10 #3：影视仓式频道数字序号 */}
@@ -304,12 +401,26 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
       <div className="tv-live-body tv-flush-top">
         <div className="tv-live-cats">
           {cats.map((c) => (
-            <div key={c} className={'tv-cat' + (cat === c ? ' active' : '')} data-focusable="" onClick={() => setCat(c)} role="button">{c}</div>
+            <div
+              key={c}
+              className={'tv-cat' + (cat === c ? ' active' : '')}
+              data-focusable=""
+              onClick={() => setCat(c)}
+              role="button"
+            >
+              {c}
+            </div>
           ))}
         </div>
         <div className="tv-live-chs">
           {visible.map((c) => (
-            <div key={c.name} className={'tv-live-ch' + (c.name === activeName ? ' on' : '')} data-focusable="" onClick={() => pick(c.name, c)} role="button">
+            <div
+              key={c.name}
+              className={'tv-live-ch' + (c.name === activeName ? ' on' : '')}
+              data-focusable=""
+              onClick={() => pick(c.name, c)}
+              role="button"
+            >
               {c.name}
             </div>
           ))}
@@ -332,7 +443,13 @@ export function LiveTV({ sources }: { sources: SourceConfig[] }) {
     <div className="tv-live-list tv-flush-top">
       {/* V4.5.8 #6：点击源时把元素与索引传给 openLive 记录，退出直播据此还原光标到点进去的源。 */}
       {lives.map((l, i) => (
-        <div key={i} className="tv-live-src" data-focusable="" onClick={(e) => openLive(l, e.currentTarget, i)} role="button">
+        <div
+          key={i}
+          className="tv-live-src"
+          data-focusable=""
+          onClick={(e) => openLive(l, e.currentTarget, i)}
+          role="button"
+        >
           <Icon name="tv" size={22} />
           <div>
             <div>{l.name}</div>

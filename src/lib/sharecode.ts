@@ -4,7 +4,10 @@ import { SourceConfig, SourceType, uuid } from '../engine';
 // 格式：MPS1.<base64url(json)>
 
 function b64urlEncode(s: string): string {
-  return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(unescape(encodeURIComponent(s)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
 }
 function b64urlDecode(s: string): string {
   const pad = s.length % 4 ? 4 - (s.length % 4) : 0;

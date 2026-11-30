@@ -19,7 +19,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
   }, []);
 
-  useEffect(() => { registerToast(push); return () => registerToast(() => {}); }, [push]);
+  useEffect(() => {
+    registerToast(push);
+    return () => registerToast(() => {});
+  }, [push]);
 
   return (
     <Ctx.Provider value={{ push }}>
@@ -28,7 +31,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           不依赖 .tv ~ .toast-wrap 兄弟选择器（DOM 层级常常不满足）。 */}
       <div className={'toast-wrap' + (isTV() ? ' tv-toast' : '')}>
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type}`} onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>
+          <div
+            key={t.id}
+            className={`toast toast-${t.type}`}
+            onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
+          >
             {t.text}
           </div>
         ))}

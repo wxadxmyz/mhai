@@ -37,7 +37,9 @@ async function fetchText(url: string): Promise<string> {
 }
 
 // 解析 m3u / txt 直播列表；同名频道多个 URL 聚合为 sources[]（换源）
-function parseM3U(text: string): { name: string; sources: string[]; logo?: string; group?: string; headers?: Record<string, string> }[] {
+function parseM3U(
+  text: string,
+): { name: string; sources: string[]; logo?: string; group?: string; headers?: Record<string, string> }[] {
   const lines = text.split(/\r?\n/);
   const raw: Channel[] = [];
   let name = '';
@@ -83,7 +85,10 @@ function parseM3U(text: string): { name: string; sources: string[]; logo?: strin
     }
   }
   // 同名聚合
-  const map = new Map<string, { name: string; sources: string[]; logo?: string; group?: string; headers?: Record<string, string> }>();
+  const map = new Map<
+    string,
+    { name: string; sources: string[]; logo?: string; group?: string; headers?: Record<string, string> }
+  >();
   for (const c of raw) {
     const key = c.name;
     if (!map.has(key)) map.set(key, { name: c.name, sources: [], logo: c.logo, group: c.group, headers: c.headers });
@@ -107,7 +112,7 @@ function qualityFromHeight(h: number): string {
   return '流畅';
 }
 
-  export function Live({ sources, onOpenSources }: { sources: SourceConfig[]; onOpenSources: () => void }) {
+export function Live({ sources, onOpenSources }: { sources: SourceConfig[]; onOpenSources: () => void }) {
   const [lives, setLives] = useState<(LiveChannelSource & { sourceName: string })[]>([]);
   const [channels, setChannels] = useState<ReturnType<typeof parseM3U> | null>(null);
   // V3.4.7 #1：当前播放频道的自定义请求头（来自 M3U #EXTINF），切台/换源时刷新，供 HLS xhrSetup 透传
@@ -142,7 +147,10 @@ function qualityFromHeight(h: number): string {
   // 按钮动作已经执行完（比如退出了横屏），迟到的定时器才到点，又把控件状态翻一次，
   // 表现就是"控件莫名其妙自己藏起来"。所有控件按钮的 onClick 都会先调它。
   const clearTapTimer = useCallback(() => {
-    if (landClickTimer.current) { window.clearTimeout(landClickTimer.current); landClickTimer.current = undefined; }
+    if (landClickTimer.current) {
+      window.clearTimeout(landClickTimer.current);
+      landClickTimer.current = undefined;
+    }
   }, []);
   const videoRef = useRef<HTMLVideoElement>(null);
   // V3.5.8 #5：回看时间轴拖动中标记（拖动期间由指针事件驱动 seek，避免与手势/定时器打架）
@@ -168,7 +176,10 @@ function qualityFromHeight(h: number): string {
     if (paused) return;
     // v3.1.1：锁定态 3 秒后只隐藏「小锁」（lockHidden），整层 landControls 维持 true（其余控件已由 .locked CSS 隐藏），
     //           这样锁不再随整层 .hide 一起消失，解决"点一下锁就没了点不回来"
-    if (locked) { landHideTimer.current = window.setTimeout(() => setLockHidden(true), 3000); return; }
+    if (locked) {
+      landHideTimer.current = window.setTimeout(() => setLockHidden(true), 3000);
+      return;
+    }
     landHideTimer.current = window.setTimeout(() => setLandControls(false), 3000);
   }, [paused, locked]);
   const showLandControls = useCallback(() => {
@@ -187,10 +198,18 @@ function qualityFromHeight(h: number): string {
   // ② 原生画中画状态回调：进入时隐藏控件；退出小窗回到横屏（小窗全屏钮语义）
   useEffect(() => {
     (window as any).__onPipChanged = (entered: boolean) => {
-      if (entered) { setLandControls(false); setLocked(false); }
-      else if (!isFullscreen) { setIsFullscreen(true); requestOrientation('landscape'); requestImmersive(true); }
+      if (entered) {
+        setLandControls(false);
+        setLocked(false);
+      } else if (!isFullscreen) {
+        setIsFullscreen(true);
+        requestOrientation('landscape');
+        requestImmersive(true);
+      }
     };
-    return () => { (window as any).__onPipChanged = undefined; };
+    return () => {
+      (window as any).__onPipChanged = undefined;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFullscreen]);
 
@@ -215,8 +234,13 @@ function qualityFromHeight(h: number): string {
   const togglePlay = () => {
     const el = videoRef.current;
     if (!el) return;
-    if (el.paused) { el.play().catch(() => {}); setPaused(false); }
-    else { el.pause(); setPaused(true); }
+    if (el.paused) {
+      el.play().catch(() => {});
+      setPaused(false);
+    } else {
+      el.pause();
+      setPaused(true);
+    }
   };
   // V5/V6：删除了原先绑在 <video onClick> 的第二套定时器（onLiveStageClick + liveClickTimer）。
   // 之前它与 stage 的 onTouchEnd(landClickTimer) 各自独立计数，点一下会同时触发两套逻辑，
@@ -225,7 +249,10 @@ function qualityFromHeight(h: number): string {
 
   // 投屏：打开真实 DLNA 设备列表（后端 dlnascan/castvideo），把当前频道 URL 推送到电视
   const handleCast = () => {
-    if (!curUrl) { toast('当前没有可投屏的直播地址'); return; }
+    if (!curUrl) {
+      toast('当前没有可投屏的直播地址');
+      return;
+    }
     setShowCast(true);
   };
   // 锁屏（直播）：B 组 8 条模型
@@ -237,7 +264,10 @@ function qualityFromHeight(h: number): string {
     setLocked(next);
     // ④ 锁定/解锁给出明确 toast 反馈，避免「点了像没反应」
     toast(next ? '已锁定屏幕（点小锁可解锁）' : '已解锁');
-    if (lockTimer.current) { window.clearTimeout(lockTimer.current); lockTimer.current = undefined; }
+    if (lockTimer.current) {
+      window.clearTimeout(lockTimer.current);
+      lockTimer.current = undefined;
+    }
     if (next) {
       setLandControls(true); // 锁定态保持整层可见（小锁在 .locked 下始终可点），不被 3 秒隐藏整层
       setLockHidden(false);
@@ -245,7 +275,7 @@ function qualityFromHeight(h: number): string {
     } else {
       setLockHidden(false);
       setLandControls(true); // 解锁恢复全部控件
-      scheduleLandHide();    // 3 秒后自动隐藏
+      scheduleLandHide(); // 3 秒后自动隐藏
     }
   };
 
@@ -262,13 +292,23 @@ function qualityFromHeight(h: number): string {
     const el = videoRef.current;
     if (!el) return false;
     const sb = el.seekable;
-    if (!sb || sb.length === 0) { toast('当前直播源不支持回看'); return false; }
+    if (!sb || sb.length === 0) {
+      toast('当前直播源不支持回看');
+      return false;
+    }
     const start = sb.start(0);
     const end = sb.end(0);
-    if (end - start < 1) { toast('直播缓冲不足，暂无可回看内容'); return false; }
+    if (end - start < 1) {
+      toast('直播缓冲不足，暂无可回看内容');
+      return false;
+    }
     const r = Math.max(0, Math.min(1, ratio));
     const t = start + r * (end - start);
-    try { el.currentTime = t; } catch { /* 部分源 seek 受限，静默 */ }
+    try {
+      el.currentTime = t;
+    } catch {
+      /* 部分源 seek 受限，静默 */
+    }
     setIsReplay(true);
     setReplayLabel(fmtReplay(end - t));
     setReplayPct(r * 100); // 立即跟手，不等 500ms 同步定时器
@@ -283,7 +323,11 @@ function qualityFromHeight(h: number): string {
     e.stopPropagation();
     const el = e.currentTarget;
     tsDragRef.current = true;
-    try { el.setPointerCapture(e.pointerId); } catch { /* 部分 WebView 不支持，忽略 */ }
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* 部分 WebView 不支持，忽略 */
+    }
     seekByRatio(tsRatio(e, el));
   };
   const onTsMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -295,14 +339,22 @@ function qualityFromHeight(h: number): string {
     if (!tsDragRef.current) return;
     e.stopPropagation();
     tsDragRef.current = false;
-    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
   };
   const backToLive = () => {
     const el = videoRef.current;
     if (!el) return;
     const sb = el.seekable;
     const end = sb && sb.length ? sb.end(0) : el.duration;
-    try { el.currentTime = end; } catch { /* ignore */ }
+    try {
+      el.currentTime = end;
+    } catch {
+      /* ignore */
+    }
     setIsReplay(false);
   };
   // 横屏态：每 500ms 同步回看进度（圆点位置 + 离直播偏移文案）
@@ -327,10 +379,15 @@ function qualityFromHeight(h: number): string {
   const handlePip = () => {
     try {
       const m = (window as any).MuHaiAndroid;
-      if (m && typeof m.enterPip === 'function') { m.enterPip(); return; }
+      if (m && typeof m.enterPip === 'function') {
+        m.enterPip();
+        return;
+      }
       const el = videoRef.current;
       if (el && !document.pictureInPictureElement) el.requestPictureInPicture?.().catch(() => {});
-    } catch { /* 不支持时静默 */ }
+    } catch {
+      /* 不支持时静默 */
+    }
   };
   const showHud = (type: 'bright' | 'vol', value: number) => {
     setHud({ type, value });
@@ -353,10 +410,18 @@ function qualityFromHeight(h: number): string {
     const el = e.currentTarget as any;
     // B12：触摸落在控件（小锁 / 横屏钮 / 中央播放）上时把手势让给控件本身，
     //      不初始化手势状态，避免点一下按钮又顺带触发一次「控件显隐」
-    if ((e.target as HTMLElement | null)?.closest?.('button')) { el.__sx = null; el.__moved = true; return; }
-    el.__sx = t.clientX; el.__sy = t.clientY; el.__moved = false;
+    if ((e.target as HTMLElement | null)?.closest?.('button')) {
+      el.__sx = null;
+      el.__moved = true;
+      return;
+    }
+    el.__sx = t.clientX;
+    el.__sy = t.clientY;
+    el.__moved = false;
     el.__half = t.clientX < window.innerWidth / 2 ? 'left' : 'right';
-    el.__accum = 0; el.__bStart = brightnessRef.current; el.__vStart = videoRef.current?.volume ?? 1;
+    el.__accum = 0;
+    el.__bStart = brightnessRef.current;
+    el.__vStart = videoRef.current?.volume ?? 1;
   };
   const onStageTouchMove = (e: React.TouchEvent) => {
     const el = e.currentTarget as any;
@@ -368,15 +433,23 @@ function qualityFromHeight(h: number): string {
     if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return;
     if (Math.abs(dy) > Math.abs(dx)) {
       const start = el.__half === 'left' ? el.__bStart : el.__vStart;
-      const val = Math.max(0, Math.min(1, start + (-dy) / 320));
+      const val = Math.max(0, Math.min(1, start + -dy / 320));
       if (el.__half === 'left') {
         const b = Math.round(val * 100) / 100;
-        setBrightness(b); brightnessRef.current = b;
-        try { (window as any).MuHaiAndroid?.setBrightness?.(b); } catch { /* ignore */ }
+        setBrightness(b);
+        brightnessRef.current = b;
+        try {
+          (window as any).MuHaiAndroid?.setBrightness?.(b);
+        } catch {
+          /* ignore */
+        }
         if (videoRef.current) videoRef.current.style.filter = `brightness(${b})`;
         showHud('bright', Math.round(val * 100));
       } else {
-        if (videoRef.current) { videoRef.current.muted = false; videoRef.current.volume = val; }
+        if (videoRef.current) {
+          videoRef.current.muted = false;
+          videoRef.current.volume = val;
+        }
         showHud('vol', Math.round(val * 100));
       }
       el.__accum = dy;
@@ -390,16 +463,26 @@ function qualityFromHeight(h: number): string {
     const t = e.changedTouches[0];
     const dx = t.clientX - el.__sx;
     const dy = t.clientY - el.__sy;
-    el.__sx = null; el.__sy = null;
+    el.__sx = null;
+    el.__sy = null;
     // 轻触（位移很小）：单击切换横屏控件显隐；双击播放/暂停（竖屏无控件层，toggle 等效无效）
     if (Math.abs(dx) < 16 && Math.abs(dy) < 16) {
       // 选台/换源浮层打开时，单击屏幕（视频区）先关浮层，不动锁与控件
-      if (!locked && pickSheet) { setPickSheet(false); return; }
-      if (!locked && srcSheet) { setSrcSheet(false); return; }
+      if (!locked && pickSheet) {
+        setPickSheet(false);
+        return;
+      }
+      if (!locked && srcSheet) {
+        setSrcSheet(false);
+        return;
+      }
       // B11：锁定态走独立分支 —— 不判双击、不等 280ms，单击立即切换小锁显隐。
       // 其余控件在锁定态由 CSS 强制隐藏，所以这里只动 landControls 就等于只动小锁。
       if (locked) {
-        if (landClickTimer.current) { window.clearTimeout(landClickTimer.current); landClickTimer.current = undefined; }
+        if (landClickTimer.current) {
+          window.clearTimeout(landClickTimer.current);
+          landClickTimer.current = undefined;
+        }
         setLockHidden((v) => !v);
         return;
       }
@@ -418,7 +501,10 @@ function qualityFromHeight(h: number): string {
       const wasVisible = landControls;
       el.__tapVisible = wasVisible;
       // K3：控件当前是隐藏的 → 第一下就立即唤出，不再干等 280ms
-      if (!wasVisible) { setLandControls(true); if (!paused) scheduleLandHide(); }
+      if (!wasVisible) {
+        setLandControls(true);
+        if (!paused) scheduleLandHide();
+      }
       // 单击语义仍由 280ms 定时器兜底：原本可见 → 到点隐藏；原本隐藏 → K3 已处理，到点不动
       landClickTimer.current = window.setTimeout(() => {
         landClickTimer.current = undefined;
@@ -471,7 +557,10 @@ function qualityFromHeight(h: number): string {
     const attachHls = (backend: boolean) => {
       if (cancelled || !videoRef.current) return;
       const e = videoRef.current;
-      if (!Hls.isSupported()) { e.src = curUrl; return; }
+      if (!Hls.isSupported()) {
+        e.src = curUrl;
+        return;
+      }
       if (backend) {
         // V3.5.1：复用 hlsPlayer 抽取的统一后端 Loader（createBackendLoader 工厂，
         // 闭包捕获频道自定义头），m3u8 主/子清单与分片统一经 Rust fetchmedia 拉流。
@@ -515,10 +604,14 @@ function qualityFromHeight(h: number): string {
       peekIsHls(curUrl, channelHeaders)
         .then((isH) => {
           if (cancelled) return;
-          if (isH) { if (Hls.isSupported()) attachHls(true); else el.src = curUrl; }
-          else el.src = curUrl;
+          if (isH) {
+            if (Hls.isSupported()) attachHls(true);
+            else el.src = curUrl;
+          } else el.src = curUrl;
         })
-        .catch(() => { if (!cancelled) el.src = curUrl; });
+        .catch(() => {
+          if (!cancelled) el.src = curUrl;
+        });
     }
 
     return () => {
@@ -599,13 +692,27 @@ function qualityFromHeight(h: number): string {
         //     这里先把锁解掉，然后继续往下走原本的返回逻辑 —— 一次返回键同时完成
         //     「解锁 + 退出横屏」，再按一次才真正离开页面，避免误触直接关掉直播。
         if (locked) setLocked(false);
-        if (isFullscreen) { toggleFullscreen(); return true; }
-        if (pickSheet) { setPickSheet(false); return true; }
-        if (srcSheet) { setSrcSheet(false); return true; }
-        if (channels) { setChannels(null); setActiveName(''); setPlaying(null); return true; }
+        if (isFullscreen) {
+          toggleFullscreen();
+          return true;
+        }
+        if (pickSheet) {
+          setPickSheet(false);
+          return true;
+        }
+        if (srcSheet) {
+          setSrcSheet(false);
+          return true;
+        }
+        if (channels) {
+          setChannels(null);
+          setActiveName('');
+          setPlaying(null);
+          return true;
+        }
         return false;
       }),
-    [channels, isFullscreen, pickSheet, srcSheet, toggleFullscreen, locked]
+    [channels, isFullscreen, pickSheet, srcSheet, toggleFullscreen, locked],
   );
 
   return (
@@ -614,7 +721,9 @@ function qualityFromHeight(h: number): string {
       {!channels ? (
         livesLoading ? (
           <div className="empty fill">
-            <span className="ic"><Icon name="cast" size={48} /></span>
+            <span className="ic">
+              <Icon name="cast" size={48} />
+            </span>
             <div className="big">正在加载直播源…</div>
             <div className="sm">正在从你导入的 tvbox 配置拉取直播线路，请稍候</div>
           </div>
@@ -623,7 +732,9 @@ function qualityFromHeight(h: number): string {
              旧版 {loading && ...} 渲染在整个 view 内容流末尾（选台两栏之后），
              源列表一长就沉到屏幕底下看不见。改为与 livesLoading 同款的居中空态。 */
           <div className="empty fill">
-            <span className="ic"><Icon name="cast" size={48} /></span>
+            <span className="ic">
+              <Icon name="cast" size={48} />
+            </span>
             <div className="big">正在加载直播频道…</div>
             <div className="sm">正在拉取该线路的频道列表，请稍候</div>
           </div>
@@ -632,21 +743,29 @@ function qualityFromHeight(h: number): string {
           <div className="live-list">
             {lives.map((l, i) => (
               <div key={i} className="live-src" onClick={() => openLive(l)}>
-                <span className="ic"><Icon name="cast" size={18} /></span>
+                <span className="ic">
+                  <Icon name="cast" size={18} />
+                </span>
                 <div className="src-body">
                   <div className="nm">{l.name}</div>
                   <div className="sub">lives[] · {l.sourceName}</div>
                 </div>
-                <span className="ic chev"><Icon name="chevron-right" size={18} /></span>
+                <span className="ic chev">
+                  <Icon name="chevron-right" size={18} />
+                </span>
               </div>
             ))}
           </div>
         ) : (
           <div className="empty fill">
-            <span className="ic"><Icon name="cast" size={48} /></span>
+            <span className="ic">
+              <Icon name="cast" size={48} />
+            </span>
             <div className="big">{error || '直播源未配置'}</div>
             <div className="sm">直播线路来自你导入的 tvbox 配置中的 lives[]</div>
-            <button className="act" onClick={onOpenSources}>去源管理添加</button>
+            <button className="act" onClick={onOpenSources}>
+              去源管理添加
+            </button>
           </div>
         )
       ) : (
@@ -675,14 +794,30 @@ function qualityFromHeight(h: number): string {
             )}
             {/* 顶栏叠加在画面上（原型 .live-stage .topbar：渐变底 + 34px 半透明圆钮），常显 */}
             <div className="lp-topbar">
-              <button className="lp-back" onClick={() => { clearTapTimer(); setChannels(null); setActiveName(''); setPlaying(null); }} title="返回">
+              <button
+                className="lp-back"
+                onClick={() => {
+                  clearTapTimer();
+                  setChannels(null);
+                  setActiveName('');
+                  setPlaying(null);
+                }}
+                title="返回"
+              >
                 <Icon name="arrow-left" size={17} />
               </button>
               <div className="ttl">
                 <span className="name">{activeName || '未播放'}</span>
                 <span className="res-pill">{resolution}</span>
               </div>
-              <button className="rt" onClick={() => { clearTapTimer(); handleCast(); }} title="投屏">
+              <button
+                className="rt"
+                onClick={() => {
+                  clearTapTimer();
+                  handleCast();
+                }}
+                title="投屏"
+              >
                 <Icon name="tv" size={17} />
               </button>
             </div>
@@ -693,25 +828,45 @@ function qualityFromHeight(h: number): string {
                 title={playing ? (paused ? '播放' : '暂停') : '播放'}
                 onClick={() => {
                   clearTapTimer();
-                  if (!playing) { if (activeName) pickChannel(activeName); else toast('请先在下方选择频道'); }
-                  else togglePlay();
+                  if (!playing) {
+                    if (activeName) pickChannel(activeName);
+                    else toast('请先在下方选择频道');
+                  } else togglePlay();
                 }}
               >
                 <Icon name={!playing || paused ? 'play' : 'pause'} size={26} />
               </button>
               <div className="lp-side">
-                <button className={'lp-lock' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')} onClick={() => { clearTapTimer(); toggleLock(); }} title={locked ? '已锁定' : '锁定屏幕'}>
+                <button
+                  className={'lp-lock' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')}
+                  onClick={() => {
+                    clearTapTimer();
+                    toggleLock();
+                  }}
+                  title={locked ? '已锁定' : '锁定屏幕'}
+                >
                   <Icon name={locked ? 'lock' : 'lock-open'} size={17} />
                 </button>
-                <button className="lp-rotate" onClick={() => { clearTapTimer(); toggleFullscreen(); }} title="横屏">
+                <button
+                  className="lp-rotate"
+                  onClick={() => {
+                    clearTapTimer();
+                    toggleFullscreen();
+                  }}
+                  title="横屏"
+                >
                   <Icon name="rotate" size={17} />
                 </button>
               </div>
             </div>
             {hud && (
               <div className="vp-hud">
-                <span className="vp-hud-ico"><Icon name={hud.type === 'bright' ? 'sun' : 'volume'} size={20} /></span>
-                <div className="vp-hud-bar"><div style={{ width: hud.value + '%' }} /></div>
+                <span className="vp-hud-ico">
+                  <Icon name={hud.type === 'bright' ? 'sun' : 'volume'} size={20} />
+                </span>
+                <div className="vp-hud-bar">
+                  <div style={{ width: hud.value + '%' }} />
+                </div>
                 <span className="vp-hud-val">{hud.value}%</span>
               </div>
             )}
@@ -721,11 +876,7 @@ function qualityFromHeight(h: number): string {
           <div className="lp-pick">
             <div className="lp-cats" role="tablist">
               {cats.map((cat) => (
-                <div
-                  key={cat}
-                  className={'cat' + (activeCat === cat ? ' on' : '')}
-                  onClick={() => setActiveCat(cat)}
-                >
+                <div key={cat} className={'cat' + (activeCat === cat ? ' on' : '')} onClick={() => setActiveCat(cat)}>
                   {cat}
                 </div>
               ))}
@@ -766,7 +917,8 @@ function qualityFromHeight(h: number): string {
       {/* 横屏浮层（对齐原型 live-land：.land 结构 + 右侧选台抽屉 + 底部换源胶囊条）。
           根加 landscape 类：复用点播横屏 .landscape .land-top/.land-center/.land-bottom 全套规格 */}
       {isFullscreen && channels && (
-        <div className={'land-overlay landscape' + (landControls ? '' : ' hide') + (locked ? ' locked' : '')}
+        <div
+          className={'land-overlay landscape' + (landControls ? '' : ' hide') + (locked ? ' locked' : '')}
           // B4+B11：锁定态仍要接收 touchStart（B11 的「单击切小锁显隐」要靠它记录轻触起点），
           // 滑动则在 onStageTouchMove 内部被 locked 拦掉，所以这里不再整体 return。
           onTouchStart={onStageTouchStart}
@@ -774,7 +926,14 @@ function qualityFromHeight(h: number): string {
           onTouchEnd={onStageTouchEnd}
         >
           <div className="land-top">
-            <button className="back" onClick={() => { clearTapTimer(); toggleFullscreen(); }} title="退出横屏">
+            <button
+              className="back"
+              onClick={() => {
+                clearTapTimer();
+                toggleFullscreen();
+              }}
+              title="退出横屏"
+            >
               <Icon name="arrow-left" size={19} />
             </button>
             <div className="ttl">
@@ -782,24 +941,47 @@ function qualityFromHeight(h: number): string {
               {/* 原型 live-land 标题尾缀：11px 半透明档位 */}
               <span className="qlt">{resolution}</span>
             </div>
-            <button className={'rt lock-btn' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')} onClick={() => { clearTapTimer(); toggleLock(); }} title={locked ? '已锁定' : '锁定屏幕'}>
+            <button
+              className={'rt lock-btn' + (locked ? ' on' : '') + (lockHidden ? ' lock-hidden' : '')}
+              onClick={() => {
+                clearTapTimer();
+                toggleLock();
+              }}
+              title={locked ? '已锁定' : '锁定屏幕'}
+            >
               <Icon name={locked ? 'lock' : 'lock-open'} size={18} />
             </button>
-            <button className="rt" onClick={(e) => { e.stopPropagation(); clearTapTimer(); handleCast(); }} title="投屏">
+            <button
+              className="rt"
+              onClick={(e) => {
+                e.stopPropagation();
+                clearTapTimer();
+                handleCast();
+              }}
+              title="投屏"
+            >
               <Icon name="tv" size={18} />
             </button>
           </div>
           <div className="land-center">
-            <button className="ctrl" onClick={() => changeChannel(-1)} title="上一台"><Icon name="skip-back" size={30} /></button>
+            <button className="ctrl" onClick={() => changeChannel(-1)} title="上一台">
+              <Icon name="skip-back" size={30} />
+            </button>
             <button className="ctrl main" onClick={togglePlay} title={paused ? '播放' : '暂停'}>
               <Icon name={paused ? 'play' : 'pause'} size={34} />
             </button>
-            <button className="ctrl" onClick={() => changeChannel(1)} title="下一台"><Icon name="skip-forward" size={30} /></button>
+            <button className="ctrl" onClick={() => changeChannel(1)} title="下一台">
+              <Icon name="skip-forward" size={30} />
+            </button>
           </div>
           {hud && (
             <div className="vp-hud">
-              <span className="vp-hud-ico"><Icon name={hud.type === 'bright' ? 'sun' : 'volume'} size={20} /></span>
-              <div className="vp-hud-bar"><div style={{ width: hud.value + '%' }} /></div>
+              <span className="vp-hud-ico">
+                <Icon name={hud.type === 'bright' ? 'sun' : 'volume'} size={20} />
+              </span>
+              <div className="vp-hud-bar">
+                <div style={{ width: hud.value + '%' }} />
+              </div>
               <span className="vp-hud-val">{hud.value}%</span>
             </div>
           )}
@@ -821,20 +1003,47 @@ function qualityFromHeight(h: number): string {
           </div>
           {isReplay && <div className="ts-replay-tag">⏪ 回看中 {replayLabel}</div>}
           {isReplay && (
-            <button className="ts-live-btn" onClick={backToLive} title="回到直播">回到直播 ›</button>
+            <button className="ts-live-btn" onClick={backToLive} title="回到直播">
+              回到直播 ›
+            </button>
           )}
           <div className="land-bottom">
-            <button className="bb" onClick={() => { clearTapTimer(); setSrcSheet((s) => !s); }} title="换源">
-              <Icon name="tv" size={22} /><span>源{activeSrc}</span>
+            <button
+              className="bb"
+              onClick={() => {
+                clearTapTimer();
+                setSrcSheet((s) => !s);
+              }}
+              title="换源"
+            >
+              <Icon name="tv" size={22} />
+              <span>源{activeSrc}</span>
             </button>
-            <button className="bb" onClick={(e) => { e.stopPropagation(); handlePip(); }} title="画中画">
-              <Icon name="pip" size={22} /><span>画中画</span>
+            <button
+              className="bb"
+              onClick={(e) => {
+                e.stopPropagation();
+                handlePip();
+              }}
+              title="画中画"
+            >
+              <Icon name="pip" size={22} />
+              <span>画中画</span>
             </button>
             <button className="bb" onClick={togglePlay} title={paused ? '播放' : '暂停'}>
-              <Icon name={paused ? 'play' : 'pause'} size={22} /><span>播放</span>
+              <Icon name={paused ? 'play' : 'pause'} size={22} />
+              <span>播放</span>
             </button>
-            <button className="bb" onClick={() => { clearTapTimer(); setPickSheet((s) => !s); }} title="选台">
-              <Icon name="list" size={22} /><span>选台</span>
+            <button
+              className="bb"
+              onClick={() => {
+                clearTapTimer();
+                setPickSheet((s) => !s);
+              }}
+              title="选台"
+            >
+              <Icon name="list" size={22} />
+              <span>选台</span>
             </button>
           </div>
 
@@ -853,11 +1062,18 @@ function qualityFromHeight(h: number): string {
               <div className="epsheet open live-pick-sheet" onClick={(e) => e.stopPropagation()}>
                 <div className="eh">
                   <h4>选台</h4>
-                  <button className="ic-btn" onClick={() => setPickSheet(false)} title="关闭"><Icon name="x" size={16} /></button>
+                  <button className="ic-btn" onClick={() => setPickSheet(false)} title="关闭">
+                    <Icon name="x" size={16} />
+                  </button>
                 </div>
                 <div className="live-chs">
                   {visibleChannels.map((c) => (
-                    <div key={c.name} data-name={c.name} className={'live-ch' + (c.name === activeName ? ' on' : '')} onClick={() => pickChannel(c.name)}>
+                    <div
+                      key={c.name}
+                      data-name={c.name}
+                      className={'live-ch' + (c.name === activeName ? ' on' : '')}
+                      onClick={() => pickChannel(c.name)}
+                    >
                       <span className="ch-dot" />
                       {c.name}
                     </div>
@@ -880,7 +1096,9 @@ function qualityFromHeight(h: number): string {
               <div className="epsheet open live-srcbar-sheet" onClick={(e) => e.stopPropagation()}>
                 <div className="srcbar-head">
                   <span>切换源</span>
-                  <button className="ic-btn" onClick={() => setSrcSheet(false)} title="关闭"><Icon name="x" size={15} /></button>
+                  <button className="ic-btn" onClick={() => setSrcSheet(false)} title="关闭">
+                    <Icon name="x" size={15} />
+                  </button>
                 </div>
                 <div className="pill-sel">
                   {curChannel.sources.map((_, i) => (

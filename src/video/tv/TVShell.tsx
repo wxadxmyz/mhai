@@ -67,9 +67,7 @@ function TVClock({ className = '' }: { className?: string }) {
       <div className="tv-clock-date">
         {`${now.getFullYear()}年${p(now.getMonth() + 1)}月${p(now.getDate())}日 ${wk[now.getDay()]}`}
       </div>
-      <div className="tv-clock-time">
-        {`${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`}
-      </div>
+      <div className="tv-clock-time">{`${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`}</div>
     </div>
   );
 }
@@ -138,12 +136,16 @@ export function TVShell({
       const t = window.setTimeout(() => {
         // V4.5.0 补充：优先还原进详情前聚焦的卡片（历史页/结果页通用）
         const before = lastFocusBeforeDetailRef.current;
-        if (before && before.isConnected) { focusElement(before); return; }
+        if (before && before.isConnected) {
+          focusElement(before);
+          return;
+        }
         // 兜底：结果页旧聚焦卡片，仍挂载则还原
         if (navTab === 'search' && searchQuery) {
           const last = lastFocusInResultRef.current;
           if (last && last.isConnected) focusElement(last);
-          else if (resultWrapRef.current) focusElement(resultWrapRef.current.querySelector<HTMLElement>('[data-focusable]'));
+          else if (resultWrapRef.current)
+            focusElement(resultWrapRef.current.querySelector<HTMLElement>('[data-focusable]'));
         }
       }, 80);
       return () => window.clearTimeout(t);
@@ -175,16 +177,16 @@ export function TVShell({
     if (!(settings as any)?.disclaimerAccepted) return;
     // V4.5.1 #3：老 WebView 首次渲染焦点未就位/被回收，单次 140ms 常常落空——
     // 多次重试把「焦点光标」钉在首页 tab 上（与免责按钮同源的成熟做法）。
-    const timers = [140, 300, 600, 1000].map((ms) =>
-      window.setTimeout(() => focusElement(homeTabRef.current), ms)
-    );
+    const timers = [140, 300, 600, 1000].map((ms) => window.setTimeout(() => focusElement(homeTabRef.current), ms));
     return () => timers.forEach((t) => window.clearTimeout(t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [(settings as any)?.disclaimerAccepted]);
 
   // V4.3.8：启动时后台预热各源片名 → 本地拼音索引，供搜索联想覆盖源内容（不阻塞 UI）。
   useEffect(() => {
-    const t = window.setTimeout(() => { prewarmSuggestIndex(sources).catch(() => {}); }, 1500);
+    const t = window.setTimeout(() => {
+      prewarmSuggestIndex(sources).catch(() => {});
+    }, 1500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sources]);
@@ -202,12 +204,17 @@ export function TVShell({
       // 首页现改为 display 切换保持挂载，卡片节点仍在；多次重试确保老 WebView 上状态切换后 DOM 已就绪。
       const tryFocusCard = () => {
         const card = lastHomeCardRef.current;
-        if (card && card.isConnected) { focusElement(card); return true; }
+        if (card && card.isConnected) {
+          focusElement(card);
+          return true;
+        }
         return false;
       };
-      [80, 180, 360].forEach((ms) => window.setTimeout(() => {
-        if (!tryFocusCard() && ms === 360) focusHomeTab();
-      }, ms));
+      [80, 180, 360].forEach((ms) =>
+        window.setTimeout(() => {
+          if (!tryFocusCard() && ms === 360) focusHomeTab();
+        }, ms),
+      );
     } else {
       setSearchQuery(null);
       // 回到搜索页后，把光标还原到之前的标签
@@ -218,7 +225,12 @@ export function TVShell({
       void t;
     }
   };
-  const returnHome = () => { setNavTab('home'); setSearchQuery(null); setDetail(null); focusHomeTab(); };
+  const returnHome = () => {
+    setNavTab('home');
+    setSearchQuery(null);
+    setDetail(null);
+    focusHomeTab();
+  };
 
   // V4.5.0 #20：首页返回 = 双击退出。首次返回弹提示并拦截（返回 false=已处理不退出）；
   // 3 秒内第二次返回放行（返回 true=交系统/Tauri 真正退出）。
@@ -240,17 +252,34 @@ export function TVShell({
     (window as any).__onAndroidBack = () => {
       if (dispatchBack()) return false;
       const s = navRef.current;
-      if (s.playing) { closeVideo(); return false; }
-      if (s.detail) { setDetail(null); return false; }
-      if (s.remotePush) { setRemotePush(null); return false; }
-      if (s.searchQuery) { leaveSearch(); return false; }
-      if (s.navTab !== 'home') { returnHome(); return false; }
+      if (s.playing) {
+        closeVideo();
+        return false;
+      }
+      if (s.detail) {
+        setDetail(null);
+        return false;
+      }
+      if (s.remotePush) {
+        setRemotePush(null);
+        return false;
+      }
+      if (s.searchQuery) {
+        leaveSearch();
+        return false;
+      }
+      if (s.navTab !== 'home') {
+        returnHome();
+        return false;
+      }
       // V4.5.1：首页双击退出统一走 exitApp（原生 finishAffinity / 桌面窗口 close）。
       const shouldExit = homeBack();
       if (shouldExit) exitApp();
       return false; // 已消费：退出由 exitApp 完成，不再交原生 super 避免双退
     };
-    return () => { delete (window as any).__onAndroidBack; };
+    return () => {
+      delete (window as any).__onAndroidBack;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -263,10 +292,15 @@ export function TVShell({
           const fn = (window as any).__onAndroidBack;
           if (typeof fn === 'function') {
             const handled = fn();
-            if (handled === false) { event.preventDefault(); return; }
+            if (handled === false) {
+              event.preventDefault();
+              return;
+            }
           }
         });
-      } catch { /* 非 Tauri 环境忽略 */ }
+      } catch {
+        /* 非 Tauri 环境忽略 */
+      }
     })();
     return () => unlisten?.();
   }, []);
@@ -276,18 +310,33 @@ export function TVShell({
     () =>
       pushBackHandler(() => {
         const s = navRef.current;
-        if (s.playing) { closeVideo(); return true; }
-        if (s.detail) { setDetail(null); return true; }
-        if (s.remotePush) { setRemotePush(null); return true; }
-        if (s.searchQuery) { leaveSearch(); return true; }
-        if (s.navTab !== 'home') { returnHome(); return true; }
+        if (s.playing) {
+          closeVideo();
+          return true;
+        }
+        if (s.detail) {
+          setDetail(null);
+          return true;
+        }
+        if (s.remotePush) {
+          setRemotePush(null);
+          return true;
+        }
+        if (s.searchQuery) {
+          leaveSearch();
+          return true;
+        }
+        if (s.navTab !== 'home') {
+          returnHome();
+          return true;
+        }
         // V4.5.1：首页双击退出（键盘/返回栈路径）。首次弹提示并消费；第二次调 exitApp 真正退出。
         // exitApp 内部走原生桥 finishAffinity（Android）/ 窗口 close（桌面），替代无效的 window.close()。
         if (homeBack()) exitApp();
         return true;
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [],
   );
 
   const playEpisode = (it: MediaItem, index = 0, ln = 0, resume = false) => {
@@ -308,7 +357,7 @@ export function TVShell({
     if (resume && resumeAt <= 0) {
       const tp = library.getTitleProgress(it.title);
       if (tp && tp.sec > 0 && tp.sourceId !== it.sourceId) {
-        const episodes = ((it.raw?.lineGroups as any[] | undefined) ?? [it.episodes ?? []])[ln] ?? (it.episodes ?? []);
+        const episodes = ((it.raw?.lineGroups as any[] | undefined) ?? [it.episodes ?? []])[ln] ?? it.episodes ?? [];
         if (tp.ep < episodes.length) {
           targetIndex = tp.ep;
           resumeAt = tp.sec;
@@ -337,7 +386,11 @@ export function TVShell({
 
   const openDetail = async (it: MediaItem) => {
     // V4.5.2 #8：只要进入详情页就算看过——立即写入观看历史（原来只在点进大屏播才写）。
-    try { library.addHistory(it); } catch { /* ignore */ }
+    try {
+      library.addHistory(it);
+    } catch {
+      /* ignore */
+    }
     // V4.4.0 #5：进详情「不清搜索态」——保留 searchQuery，返回时才能逐级回到结果页并还原卡片位置。
     // （旧版 V4.3.9 在此 setSearchQuery(null)，导致从结果页进详情后返回直接掉回搜索输入页。）
     // V4.5.0 #8/#9：进详情按片名续播进度定位到上次看的集（无进度则第 0 集）。
@@ -357,14 +410,22 @@ export function TVShell({
       if (!src.getDetail) return;
       const d = await src.getDetail(it.id);
       if (d && (d.id || (d as any).raw)) {
-        const full: MediaItem = { ...it, ...d, id: it.id, sourceId: it.sourceId, raw: { ...it.raw, ...(d as any).raw } };
+        const full: MediaItem = {
+          ...it,
+          ...d,
+          id: it.id,
+          sourceId: it.sourceId,
+          raw: { ...it.raw, ...(d as any).raw },
+        };
         if (!full.title) full.title = it.title || '未命名';
         if (!full.cover) full.cover = it.cover || '';
         if (!full.desc) full.desc = it.desc || '';
         if (!full.episodes?.length) full.episodes = it.episodes;
         setDetail(full);
       }
-    } catch { /* 详情拉取失败保持列表项 */ }
+    } catch {
+      /* 详情拉取失败保持列表项 */
+    }
   };
 
   const closeVideo = () => {
@@ -402,7 +463,9 @@ export function TVShell({
       } else {
         toast('请先进入播放页，再缓存当前集');
       }
-    } catch { toast('离线缓存暂不可用'); }
+    } catch {
+      toast('离线缓存暂不可用');
+    }
   };
 
   // 镜像到 ref，供返回键闭包读取最新值
@@ -413,35 +476,43 @@ export function TVShell({
       {/* V4.3.9：搜索结果页 / 详情页隐藏整行顶栏（含 tab），界面更沉浸；
           返回完全靠遥控器返回键（外壳已有的分级返回逻辑：详情→关闭、结果→关闭）。 */}
       {!detail && !searchQuery && (
-      <div className="tv-topnav">
-        <div className="brand">
-          <img src="/circle.apng" alt="幕海" className="brand-logo" />
-          <span className="brand-txt">幕海</span>
+        <div className="tv-topnav">
+          <div className="brand">
+            <img src="/circle.apng" alt="幕海" className="brand-logo" />
+            <span className="brand-txt">幕海</span>
+          </div>
+          <nav className="tv-tabs">
+            {NAV.map((n) => (
+              <button
+                key={n.key}
+                ref={n.key === 'home' ? homeTabRef : undefined}
+                id={`tvtab-${n.key}`}
+                className={'tab' + (navTab === n.key ? ' active' : '')}
+                data-focusable=""
+                data-autofocus={n.key === 'home' ? '' : undefined}
+                data-nav-up={`#tvtab-${n.key}`}
+                data-nav-down={n.key === 'history' ? '#hist-tab-history' : undefined}
+                data-ok-handled=""
+                onClick={() => {
+                  setNavTab(n.key);
+                  if (n.key !== 'search') setSearchQuery(null);
+                }}
+                onKeyDown={(e) => {
+                  if (isTvConfirmKey(e)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setNavTab(n.key);
+                    if (n.key !== 'search') setSearchQuery(null);
+                  }
+                }}
+              >
+                <Icon name={n.icon} size={22} />
+                <span>{n.label}</span>
+              </button>
+            ))}
+          </nav>
+          <TVClock className="inline" />
         </div>
-        <nav className="tv-tabs">
-          {NAV.map((n) => (
-            <button
-              key={n.key}
-              ref={n.key === 'home' ? homeTabRef : undefined}
-              id={`tvtab-${n.key}`}
-              className={'tab' + (navTab === n.key ? ' active' : '')}
-              data-focusable=""
-              data-autofocus={n.key === 'home' ? '' : undefined}
-              data-nav-up={`#tvtab-${n.key}`}
-              data-nav-down={n.key === 'history' ? '#hist-tab-history' : undefined}
-              data-ok-handled=""
-              onClick={() => { setNavTab(n.key); if (n.key !== 'search') setSearchQuery(null); }}
-              onKeyDown={(e) => {
-                if (isTvConfirmKey(e)) { e.preventDefault(); e.stopPropagation(); setNavTab(n.key); if (n.key !== 'search') setSearchQuery(null); }
-              }}
-            >
-              <Icon name={n.icon} size={22} />
-              <span>{n.label}</span>
-            </button>
-          ))}
-        </nav>
-        <TVClock className="inline" />
-      </div>
       )}
 
       <div className="tv-main">
@@ -458,7 +529,10 @@ export function TVShell({
               initialIndex={detailIndex}
               initialLine={detailLine}
               returnTick={detailReturnTick}
-              onIndexChange={(i, l) => { setDetailIndex(i); setDetailLine(l); }}
+              onIndexChange={(i, l) => {
+                setDetailIndex(i);
+                setDetailLine(l);
+              }}
             />
           </div>
         )}
@@ -467,21 +541,21 @@ export function TVShell({
             否则进搜索/详情时 HomeTV 被卸载、lastHomeCardRef 保存的卡片节点失效，
             从结果页返回首页时光标无法还原到原卡片。 */}
         {navTab === 'home' && (
-          <div style={{ height: '100%', display: (!playing && !detail) ? 'block' : 'none' }}>
+          <div style={{ height: '100%', display: !playing && !detail ? 'block' : 'none' }}>
             <HomeTV onSearch={goSearch} />
           </div>
         )}
         {/* V4.4.0 #5：结果页在进详情时保持挂载（仅隐藏），返回后滚动位置与卡片焦点原样还原，
             不被卸载重建。detail/playing 时用 display:none 隐藏，DOM 与内部 state 保留。 */}
         {navTab === 'search' && searchQuery && (
-          <div ref={resultWrapRef} style={{ height: '100%', display: (!playing && !detail) ? 'block' : 'none' }}>
+          <div ref={resultWrapRef} style={{ height: '100%', display: !playing && !detail ? 'block' : 'none' }}>
             <SearchResultTV query={searchQuery} sources={sources} onOpenDetail={openDetail} library={library} />
           </div>
         )}
         {/* V4.4.2 #8：搜索页与结果页同时保持挂载（display 切换），返回后之前聚焦的标签节点仍在 DOM，
             leaveSearch() 才能把光标还原到原标签；否则 SearchTV 卸载重建，节点失效无法还原。 */}
         {navTab === 'search' && (
-          <div style={{ height: '100%', display: (!playing && !detail && !searchQuery) ? 'block' : 'none' }}>
+          <div style={{ height: '100%', display: !playing && !detail && !searchQuery ? 'block' : 'none' }}>
             <SearchTV onSearch={goSearch} onRemote={() => setRemotePush('search')} library={library} />
           </div>
         )}
@@ -489,7 +563,7 @@ export function TVShell({
         {/* V4.5.0 补充：历史页进详情时保持挂载（display 切换），返回时卡片节点仍在 DOM，
             才能把焦点还原到用户选中的卡片。 */}
         {navTab === 'history' && (
-          <div style={{ height: '100%', display: (!playing && !detail) ? 'block' : 'none' }}>
+          <div style={{ height: '100%', display: !playing && !detail ? 'block' : 'none' }}>
             <HistoryTV library={library} onOpenDetail={openDetail} />
           </div>
         )}
@@ -497,7 +571,13 @@ export function TVShell({
           <SettingsTV
             onReset={onReset}
             // V4.4.1 H1：扫码添加源成功后自动回首页（源已写入单例 store，首页自动读取新源刷新）。
-            onAdded={() => { setDetail(null); setSearchQuery(null); setNavTab('home'); focusHomeTab(); toast('影视源已添加，已返回首页'); }}
+            onAdded={() => {
+              setDetail(null);
+              setSearchQuery(null);
+              setNavTab('home');
+              focusHomeTab();
+              toast('影视源已添加，已返回首页');
+            }}
           />
         )}
       </div>
@@ -526,9 +606,7 @@ export function TVShell({
       )}
 
       {/* V4.5.0 #20：首页双击返回退出提示（屏幕中间偏下，3 秒自动消失） */}
-      {exitHint && (
-        <div className="tv-exit-hint">再按一次返回键退出应用</div>
-      )}
+      {exitHint && <div className="tv-exit-hint">再按一次返回键退出应用</div>}
 
       {/* 搜索页「远程搜索」入口 → 扫码推送浮层。
           V4.3.3：去掉浮层头部的多余「× 关闭」，电视端只保留组件内的「关闭」一个入口。 */}
@@ -537,7 +615,14 @@ export function TVShell({
           <RemotePushTV
             onClose={() => setRemotePush(null)}
             mode={remotePush}
-            onSearch={remotePush === 'search' ? (q: string) => { setRemotePush(null); goSearch(q); } : undefined}
+            onSearch={
+              remotePush === 'search'
+                ? (q: string) => {
+                    setRemotePush(null);
+                    goSearch(q);
+                  }
+                : undefined
+            }
           />
         </div>
       )}

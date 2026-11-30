@@ -30,14 +30,15 @@ import { NETDISKS as NETDISK_PROVIDERS } from '../lib/netdisk';
 import { SourceConfig } from '../engine/types';
 
 function Switch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} role="switch" aria-checked={on} />
-  );
+  return <div className={`switch ${on ? 'on' : ''}`} onClick={() => onChange(!on)} role="switch" aria-checked={on} />;
 }
 
 // ⑥ 复制 token（网盘本地登录抓取的 token）
 function copyToken(token: string, name: string) {
-  if (!token) { toast('该网盘没有可复制的 Token', 'err'); return; }
+  if (!token) {
+    toast('该网盘没有可复制的 Token', 'err');
+    return;
+  }
   const done = () => toast(`已复制 ${name} 的 Token`);
   // V4.1.5 ⑤：App 内是 http://tauri.localhost，非安全上下文，navigator.clipboard 不可用。
   // 兜底用隐藏 textarea + execCommand('copy')（Android WebView 仍支持）；再不行提示长按手动选择。
@@ -54,64 +55,114 @@ function copyToken(token: string, name: string) {
       ta.select();
       const ok = document.execCommand && document.execCommand('copy');
       document.body.removeChild(ta);
-      if (ok) { done(); return; }
-    } catch (e) { /* ignore */ }
+      if (ok) {
+        done();
+        return;
+      }
+    } catch (e) {
+      /* ignore */
+    }
     toast('复制失败，请在展开的 Token 上长按手动选择', 'err');
   };
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(token).then(done).catch(() => fallback());
+      navigator.clipboard
+        .writeText(token)
+        .then(done)
+        .catch(() => fallback());
       return;
     }
-  } catch (e) { /* ignore */ }
+  } catch (e) {
+    /* ignore */
+  }
   fallback();
 }
 
 // ⑥ 触摸长按手势：返回清理函数；触发时执行 onLong
 function useLongPress(onLong: () => void, ms = 600) {
   let timer: number | undefined;
-  const start = () => { timer = window.setTimeout(onLong, ms); };
-  const clear = () => { if (timer) { window.clearTimeout(timer); timer = undefined; } };
-  return { onTouchStart: start, onTouchEnd: clear, onTouchMove: clear, onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); onLong(); } };
+  const start = () => {
+    timer = window.setTimeout(onLong, ms);
+  };
+  const clear = () => {
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  return {
+    onTouchStart: start,
+    onTouchEnd: clear,
+    onTouchMove: clear,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      onLong();
+    },
+  };
 }
 
 // C3 已挂载网盘行：展示盘名 + 状态，点击展开 Token（可长按选中），按钮复制/移除
-function MountRow({ ndKey, token, onCopy, onRemove }: { ndKey: NetdiskKey; token: string; onCopy: () => void; onRemove: () => void }) {
+function MountRow({
+  ndKey,
+  token,
+  onCopy,
+  onRemove,
+}: {
+  ndKey: NetdiskKey;
+  token: string;
+  onCopy: () => void;
+  onRemove: () => void;
+}) {
   const p = providerOf(ndKey);
   const [show, setShow] = useState(false);
   return (
     <div className="netdisk-row">
-      <span className="ic"><Icon name="folder" size={26} /></span>
+      <span className="ic">
+        <Icon name="folder" size={26} />
+      </span>
       <div className="nd-body" onClick={() => setShow((s) => !s)}>
         <div className="nd-name">{p.label}</div>
         <div className="sm muted">{show ? '点击收起 Token' : '已获取 Token · 30天（点击查看）'}</div>
         {show && (
           <div
             className="nd-token"
-            style={{ userSelect: 'text', WebkitUserSelect: 'text', wordBreak: 'break-all', fontSize: 11, opacity: 0.7, marginTop: 4 }}
+            style={{
+              userSelect: 'text',
+              WebkitUserSelect: 'text',
+              wordBreak: 'break-all',
+              fontSize: 11,
+              opacity: 0.7,
+              marginTop: 4,
+            }}
           >
             {token}
           </div>
         )}
       </div>
       <span className="st ok">已挂载</span>
-      <button className="nd-copy" onClick={(e) => { e.stopPropagation(); onCopy(); }}>复制</button>
-      <button className="nd-remove" onClick={(e) => { e.stopPropagation(); onRemove(); }}>移除</button>
+      <button
+        className="nd-copy"
+        onClick={(e) => {
+          e.stopPropagation();
+          onCopy();
+        }}
+      >
+        复制
+      </button>
+      <button
+        className="nd-remove"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        移除
+      </button>
     </div>
   );
 }
 
-function NavRow({
-  icon,
-  label,
-  value,
-  onClick,
-}: {
-  icon: any;
-  label: string;
-  value?: string;
-  onClick: () => void;
-}) {
+function NavRow({ icon, label, value, onClick }: { icon: any; label: string; value?: string; onClick: () => void }) {
   return (
     <div className="settings-row tap" onClick={onClick}>
       <span className="ico">
@@ -187,18 +238,26 @@ export function SettingsPage({
   const { skin, selectedId, setSkinId } = useSkin();
   const [appVersion, setAppVersion] = useState(APP_VERSION_FALLBACK);
   useEffect(() => {
-    getVersion().then(setAppVersion).catch(() => setAppVersion(APP_VERSION_FALLBACK));
+    getVersion()
+      .then(setAppVersion)
+      .catch(() => setAppVersion(APP_VERSION_FALLBACK));
   }, []);
   // C3：已挂载网盘 token 状态（本地登录抓取，非 alist）。进入相关子页时刷新一次。
   const [ndTokens, setNdTokens] = useState<Partial<Record<NetdiskKey, string>>>({});
   const refreshNdTokens = () => setNdTokens(getAllNetdiskTokens());
-  useEffect(() => { syncNetdiskTokens(); }, []);
-  useEffect(() => { if (sub === 'mounts' || sub === 'netdisk') refreshNdTokens(); }, [sub]);
+  useEffect(() => {
+    syncNetdiskTokens();
+  }, []);
+  useEffect(() => {
+    if (sub === 'mounts' || sub === 'netdisk') refreshNdTokens();
+  }, [sub]);
   // P3/P7：监听 token 变更事件 + 页面重新可见时刷新，保证从登录回跳写入的 token 即时上屏，
   // 无需切到别的 sub 或重启 App。
   useEffect(() => {
     const onChanged = () => refreshNdTokens();
-    const onVis = () => { if (document.visibilityState === 'visible') refreshNdTokens(); };
+    const onVis = () => {
+      if (document.visibilityState === 'visible') refreshNdTokens();
+    };
     window.addEventListener('netdisk-tokens-changed', onChanged);
     document.addEventListener('visibilitychange', onVis);
     return () => {
@@ -212,7 +271,10 @@ export function SettingsPage({
   const [pasteVal, setPasteVal] = useState('');
   const pasteToken = () => {
     const v = pasteVal.trim();
-    if (!v) { toast('请先粘贴 Token / Cookie', 'err'); return; }
+    if (!v) {
+      toast('请先粘贴 Token / Cookie', 'err');
+      return;
+    }
     setNetdiskToken(pasteKey, v);
     refreshNdTokens();
     setPasteVal('');
@@ -229,8 +291,16 @@ export function SettingsPage({
   const [cacheSize, setCacheSize] = useState(0);
   const calcCacheSize = () => {
     let bytes = 0;
-    try { for (const k in localStorage) bytes += (localStorage[k]?.length || 0) + k.length; } catch { /* ignore */ }
-    try { for (const k in sessionStorage) bytes += (sessionStorage[k]?.length || 0) + k.length; } catch { /* ignore */ }
+    try {
+      for (const k in localStorage) bytes += (localStorage[k]?.length || 0) + k.length;
+    } catch {
+      /* ignore */
+    }
+    try {
+      for (const k in sessionStorage) bytes += (sessionStorage[k]?.length || 0) + k.length;
+    } catch {
+      /* ignore */
+    }
     bytes += proxiedCacheBytes();
     return bytes;
   };
@@ -238,9 +308,11 @@ export function SettingsPage({
     if (!b) return '0M';
     const m = b / 1024 / 1024;
     if (m >= 1024) return (m / 1024).toFixed(2) + 'G';
-    return (Math.round(m * 10) / 10) + 'M';
+    return Math.round(m * 10) / 10 + 'M';
   };
-  useEffect(() => { setCacheSize(calcCacheSize()); }, []);
+  useEffect(() => {
+    setCacheSize(calcCacheSize());
+  }, []);
   const clearCache = async () => {
     if (cacheBusy) return;
     setCacheBusy(true);
@@ -249,7 +321,11 @@ export function SettingsPage({
       localStorage.clear();
       sessionStorage.clear();
       clearProxiedCache();
-      try { indexedDB.databases?.().then((dbs) => dbs.forEach((d) => d.name && indexedDB.deleteDatabase(d.name))); } catch { /* ignore */ }
+      try {
+        indexedDB.databases?.().then((dbs) => dbs.forEach((d) => d.name && indexedDB.deleteDatabase(d.name)));
+      } catch {
+        /* ignore */
+      }
       setCacheSize(0);
       setCacheMsg('已清除缓存');
     } catch (e: any) {
@@ -354,12 +430,7 @@ export function SettingsPage({
 
         {/* 组 5：更新 / 关于 / 调试 */}
         <div className="settings-card">
-          <NavRow
-            icon="refresh"
-            label="检查更新"
-            value={`v${appVersion}`}
-            onClick={() => setSub('update')}
-          />
+          <NavRow icon="refresh" label="检查更新" value={`v${appVersion}`} onClick={() => setSub('update')} />
           <NavRow icon="file-text" label="关于" onClick={() => setSub('about')} />
           {/* #11：调试面板从悬浮 FAB / 模态移到「检查更新」下方 */}
           <NavRow icon="bug" label="开发者调试" onClick={() => setSub('debug')} />
@@ -368,13 +439,19 @@ export function SettingsPage({
         {/* 组 6：维护（原型把「清除缓存」「重置 APP」合到同一张卡） */}
         <div className="settings-card">
           <div className="settings-row tap" onClick={clearCache}>
-            <span className="ico"><Icon name="refresh" size={20} /></span>
+            <span className="ico">
+              <Icon name="refresh" size={20} />
+            </span>
             <span className="label">清除缓存</span>
             <span className="value muted">{cacheBusy ? '清除中…' : fmtCache(cacheSize)}</span>
-            <span className="chevron"><Icon name="arrow-right" size={18} /></span>
+            <span className="chevron">
+              <Icon name="arrow-right" size={18} />
+            </span>
           </div>
           <div className="settings-row danger-row tap" onClick={resetApp}>
-            <span className="ico"><Icon name="trash" size={20} /></span>
+            <span className="ico">
+              <Icon name="trash" size={20} />
+            </span>
             <span className="label">重置 APP</span>
             <span className="value muted">{resetBusy ? '重置中…' : '清空所有数据'}</span>
           </div>
@@ -384,11 +461,14 @@ export function SettingsPage({
       </div>
 
       {/* ===== 子页 ===== */}
-      {sub === 'import' && (
-        <ImportSourcePage mediaType="video" onClose={() => setSub(null)} />
-      )}
+      {sub === 'import' && <ImportSourcePage mediaType="video" onClose={() => setSub(null)} />}
       {sub === 'sources' && (
-        <SourceListPage mediaType="video" title="仓库管理" onClose={() => setSub(null)} onAddSource={() => setSub('import')} />
+        <SourceListPage
+          mediaType="video"
+          title="仓库管理"
+          onClose={() => setSub(null)}
+          onAddSource={() => setSub('import')}
+        />
       )}
       {sub === 'player' && <PlayerSettingsPage onBack={() => setSub(null)} />}
 
@@ -399,13 +479,17 @@ export function SettingsPage({
             const bound = boundNetdisk(nd.key as NetdiskKey);
             return (
               <div className="netdisk-row" key={nd.key} onClick={() => loginNetdisk(nd.key as NetdiskKey)}>
-                <span className="ic"><Icon name="folder" size={26} /></span>
+                <span className="ic">
+                  <Icon name="folder" size={26} />
+                </span>
                 <div className="nd-body">
                   <div className="nd-name">{nd.label}</div>
                   {nd.desc && <div className="sm muted">{nd.desc}</div>}
                 </div>
                 <span className={'st' + (bound ? ' ok' : '')}>{bound ? '已登录' : '点此登录'}</span>
-                <span className="ic chev"><Icon name="chevron-right" size={18} /></span>
+                <span className="ic chev">
+                  <Icon name="chevron-right" size={18} />
+                </span>
               </div>
             );
           })}
@@ -413,7 +497,9 @@ export function SettingsPage({
           {/* V3.7.8：手动粘贴授权改为兜底——App 内登录页自动抓 token 失败时用 */}
           <div className="paste-card">
             <div className="paste-title">手动粘贴授权（兜底）</div>
-            <p className="muted sm">正常情况下点上方网盘即可在 App 内登录并自动授权；若自动抓取失败，可在此粘贴已获取的凭据完成授权。</p>
+            <p className="muted sm">
+              正常情况下点上方网盘即可在 App 内登录并自动授权；若自动抓取失败，可在此粘贴已获取的凭据完成授权。
+            </p>
             <div className="paste-keys">
               {NETDISKS.map((nd) => (
                 <button
@@ -432,15 +518,17 @@ export function SettingsPage({
                 pasteKey === 'ali'
                   ? '粘贴阿里云盘 refresh_token（从 aliyundrive 网页/客户端获取）'
                   : pasteKey === 'baidu'
-                  ? '粘贴百度网盘 Cookie（含 BDUSS=... ，从浏览器登录 pan.baidu.com 后的开发者工具里取）'
-                  : pasteKey === 'xunlei'
-                  ? '粘贴迅雷云盘 Cookie（需含 uid= / pass= / access_token=）'
-                  : '粘贴对应网盘的 Cookie（需含 PUID= / kps= 等登录态字段）'
+                    ? '粘贴百度网盘 Cookie（含 BDUSS=... ，从浏览器登录 pan.baidu.com 后的开发者工具里取）'
+                    : pasteKey === 'xunlei'
+                      ? '粘贴迅雷云盘 Cookie（需含 uid= / pass= / access_token=）'
+                      : '粘贴对应网盘的 Cookie（需含 PUID= / kps= 等登录态字段）'
               }
               value={pasteVal}
               onChange={(e) => setPasteVal(e.target.value)}
             />
-            <button className="primary block" onClick={pasteToken}>保存授权</button>
+            <button className="primary block" onClick={pasteToken}>
+              保存授权
+            </button>
           </div>
         </SubPage>
       )}
@@ -455,7 +543,11 @@ export function SettingsPage({
               // 设置页无播放器上下文：有直链则交系统/浏览器，否则提示。
               const url = it.episodes?.[0]?.url;
               if (url) {
-                try { window.open(url, '_blank'); } catch { toast('无法打开该文件'); }
+                try {
+                  window.open(url, '_blank');
+                } catch {
+                  toast('无法打开该文件');
+                }
               } else {
                 toast('该文件暂无可播放直链');
               }
@@ -471,7 +563,9 @@ export function SettingsPage({
             if (!keys.length) {
               return (
                 <div className="empty">
-                  <span className="ic"><Icon name="folder" size={48} /></span>
+                  <span className="ic">
+                    <Icon name="folder" size={48} />
+                  </span>
                   <div className="big">暂无更多已挂载网盘</div>
                   <div className="sm">去「网盘登录」授权更多网盘</div>
                 </div>
@@ -514,11 +608,13 @@ export function SettingsPage({
             <div className="set-line">
               <div className="lbl">默认清晰度</div>
               <div className="pill-sel">
-                {([
-                  ['standard', '标清'],
-                  ['high', '高清'],
-                  ['lossless', '原画'],
-                ] as const).map(([v, label]) => (
+                {(
+                  [
+                    ['standard', '标清'],
+                    ['high', '高清'],
+                    ['lossless', '原画'],
+                  ] as const
+                ).map(([v, label]) => (
                   <button
                     key={v}
                     className={settings.defaultQuality === v ? 'on' : ''}
@@ -542,7 +638,11 @@ export function SettingsPage({
           {/* 版式对齐原型 .skin-grid：3 列方形卡、色条 100%×42px、选中态主色粗描边 */}
           <div className="skin-grid">
             {SKINS.map((s) => (
-              <button key={s.id} className={`skin-cell ${selectedId === s.id ? 'on' : ''}`} onClick={() => setSkinId(s.id)}>
+              <button
+                key={s.id}
+                className={`skin-cell ${selectedId === s.id ? 'on' : ''}`}
+                onClick={() => setSkinId(s.id)}
+              >
                 <span className="sw" style={{ background: s.swatch }} />
                 {s.name}
               </button>
@@ -621,7 +721,9 @@ export function SettingsPage({
           {/* V3.5.5：与原型 about 1:1 对齐——白色卡片容器 + 渐变圆角 logo +
               「幕海 MuHai」+「vX · 副标题」+ 免责说明，全部居中。 */}
           <div className="card about-card">
-            <div className="about-logo"><Icon name="film" size={34} /></div>
+            <div className="about-logo">
+              <Icon name="film" size={34} />
+            </div>
             <div className="about-name">幕海 MuHai</div>
             <div className="muted sm about-sub">v{appVersion} · 开源本地媒体聚合播放器</div>
             <p className="sm muted about-desc">
@@ -636,11 +738,19 @@ export function SettingsPage({
       {showResetConfirm && (
         <div className="modal-mask" onClick={() => setShowResetConfirm(false)}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-title" style={{ color: 'var(--danger)' }}>重置 APP</div>
-            <div className="modal-text">将清除所有导入的源、观看记录、缓存与登录信息，且<strong>不可恢复</strong>。确定继续吗？</div>
+            <div className="modal-title" style={{ color: 'var(--danger)' }}>
+              重置 APP
+            </div>
+            <div className="modal-text">
+              将清除所有导入的源、观看记录、缓存与登录信息，且<strong>不可恢复</strong>。确定继续吗？
+            </div>
             <div className="modal-btns">
-              <button className="modal-btn cancel" onClick={() => setShowResetConfirm(false)}>取消</button>
-              <button className="modal-btn danger" onClick={doReset}>确定重置</button>
+              <button className="modal-btn cancel" onClick={() => setShowResetConfirm(false)}>
+                取消
+              </button>
+              <button className="modal-btn danger" onClick={doReset}>
+                确定重置
+              </button>
             </div>
           </div>
         </div>

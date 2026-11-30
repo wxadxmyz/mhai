@@ -52,7 +52,14 @@ export function NetdiskAuthTV({
   }, [provider]);
 
   // 返回键关闭等待层（不消费到详情页退出）
-  useEffect(() => pushBackHandler(() => { close(); return true; }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () =>
+      pushBackHandler(() => {
+        close();
+        return true;
+      }),
+    [],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 进入即自动拉起原生真码浮窗（无需按 OK）。原生浮窗关闭后：
   //  - 已拿到 token：上面的事件回调已处理（authed + close）；
@@ -71,7 +78,9 @@ export function NetdiskAuthTV({
       }
       close();
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -79,13 +88,17 @@ export function NetdiskAuthTV({
     <div className="tv-overlay netdisk-auth-overlay" data-focus-root>
       <div className="netdisk-auth-card">
         <div className="nda-brand">
-          <span className="nda-logo" style={{ background: p.color }}>{p.label.slice(0, 1)}</span>
+          <span className="nda-logo" style={{ background: p.color }}>
+            {p.label.slice(0, 1)}
+          </span>
           <span className="nda-name">{p.label}</span>
         </div>
         <div className="nda-qr nda-qr-wait">
           <span className="vp-spinner" />
         </div>
-        <div className="nda-tip">正在打开 <b>{p.label}</b> 扫码授权…</div>
+        <div className="nda-tip">
+          正在打开 <b>{p.label}</b> 扫码授权…
+        </div>
         <div className="nda-sub">请用手机 {p.label} App 扫描官方二维码并在手机上确认</div>
       </div>
     </div>

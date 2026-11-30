@@ -115,11 +115,7 @@ export function ImportSourcePage({
   const title = mediaType === 'video' ? '导入 json 影视源' : '导入 json 音源';
 
   return (
-    <SubPage
-      title={title}
-      onBack={onClose}
-      right={loading ? <span className="muted sm">抓取中…</span> : undefined}
-    >
+    <SubPage title={title} onBack={onClose} right={loading ? <span className="muted sm">抓取中…</span> : undefined}>
       <div className="import-page">
         <label className="field-label">名称（可选）</label>
         <input
@@ -160,13 +156,7 @@ export function ImportSourcePage({
         <button className="file-btn" onClick={() => fileRef.current?.click()}>
           <Icon name="folder" size={18} /> 选择本地 JSON 文件
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="*/*"
-          style={{ display: 'none' }}
-          onChange={onFile}
-        />
+        <input ref={fileRef} type="file" accept="*/*" style={{ display: 'none' }} onChange={onFile} />
         {/* 放开文件选择器为全部类型，以便移动端也能选中 .json 源文件 */}
 
         <div className="divider">

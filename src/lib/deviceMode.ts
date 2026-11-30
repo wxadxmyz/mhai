@@ -54,8 +54,8 @@ function hasNoHoverPointer(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   try {
     const noHover = window.matchMedia('(hover: none)').matches;
-    const noFine = window.matchMedia('(any-pointer: coarse)').matches ||
-                   !window.matchMedia('(any-pointer: fine)').matches;
+    const noFine =
+      window.matchMedia('(any-pointer: coarse)').matches || !window.matchMedia('(any-pointer: fine)').matches;
     return noHover && noFine;
   } catch {
     return false;

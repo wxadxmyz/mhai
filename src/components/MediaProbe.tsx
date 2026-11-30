@@ -35,9 +35,7 @@ export interface MediaProbeInfo {
 
 function fmtTime(ts: number) {
   const d = new Date(ts);
-  return (
-    d.toLocaleTimeString('zh-CN', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0')
-  );
+  return d.toLocaleTimeString('zh-CN', { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
 }
 
 const KIND_COLOR: Record<string, string> = {
@@ -80,7 +78,7 @@ export function MediaProbeOverlay({ playUrl, headers, video }: MediaProbeInfo) {
         const c = JSON.parse(raw).counters;
         if (!alive) return;
         setCounters(
-          `代理请求 ${c.total}｜上游 成功 ${c.upstream_ok} / 失败 ${c.upstream_fail}｜畸形 Range 转全量 ${c.range_dropped}`
+          `代理请求 ${c.total}｜上游 成功 ${c.upstream_ok} / 失败 ${c.upstream_fail}｜畸形 Range 转全量 ${c.range_dropped}`,
         );
       } catch (e: any) {
         if (alive) setCounters('读取失败：' + (e?.message ?? e));
@@ -172,7 +170,10 @@ export function MediaProbeOverlay({ playUrl, headers, video }: MediaProbeInfo) {
       )}
       {lastErr && (
         <div className="mp-line mp-break">
-          <b>最近错误</b> <span style={{ color: KIND_COLOR.fail }}>{lastErr.tag} · {lastErr.text}</span>
+          <b>最近错误</b>{' '}
+          <span style={{ color: KIND_COLOR.fail }}>
+            {lastErr.tag} · {lastErr.text}
+          </span>
         </div>
       )}
 

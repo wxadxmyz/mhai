@@ -27,9 +27,7 @@ export function Disclaimer({ onAccept }: { onAccept: () => void }) {
   useEffect(() => {
     if (!tv || settings.disclaimerAccepted) return;
     // V4.5.3 #16：增加 800/1200ms 重试，覆盖更慢的电视首帧（部分机型 500ms 仍未就位）。
-    const timers = [60, 200, 500, 800, 1200].map((ms) =>
-      window.setTimeout(() => focusElement(agreeRef.current), ms)
-    );
+    const timers = [60, 200, 500, 800, 1200].map((ms) => window.setTimeout(() => focusElement(agreeRef.current), ms));
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [tv, settings.disclaimerAccepted]);
 
@@ -64,9 +62,15 @@ export function Disclaimer({ onAccept }: { onAccept: () => void }) {
   useEffect(() => {
     if (settings.disclaimerAccepted) return;
     const onKey = (e: KeyboardEvent) => {
-      const isBack = e.key === 'Backspace' || e.key === 'Escape' || e.key === 'GoBack' ||
-        e.key === 'BrowserBack' || e.key === 'Back' || e.key === 'Go back' ||
-        (e as any).keyCode === 4 || (e as any).keyCode === 27;
+      const isBack =
+        e.key === 'Backspace' ||
+        e.key === 'Escape' ||
+        e.key === 'GoBack' ||
+        e.key === 'BrowserBack' ||
+        e.key === 'Back' ||
+        e.key === 'Go back' ||
+        (e as any).keyCode === 4 ||
+        (e as any).keyCode === 27;
       if (isBack) return; // 返回键不处理，交给系统/其他层
       if (!isTvConfirmKey(e as any)) return; // 方向键等交给 focusNav 移动焦点
       const ae = document.activeElement as HTMLElement | null;
@@ -78,7 +82,10 @@ export function Disclaimer({ onAccept }: { onAccept: () => void }) {
       e.preventDefault();
       e.stopPropagation();
       const target = agreeRef.current || exitRef.current;
-      if (target) { focusElement(target); target.click(); }
+      if (target) {
+        focusElement(target);
+        target.click();
+      }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -119,7 +126,9 @@ export function Disclaimer({ onAccept }: { onAccept: () => void }) {
           <div className="disclaimer-tv-logo">幕海 MuHai</div>
           <h2>免责声明</h2>
           <div className="disclaimer-body">{body}</div>
-          <p className="disclaimer-tv-hint">{countdown > 0 ? `${countdown} 秒后自动同意并进入，或按「同意」立即进入。` : '正在进入…'}</p>
+          <p className="disclaimer-tv-hint">
+            {countdown > 0 ? `${countdown} 秒后自动同意并进入，或按「同意」立即进入。` : '正在进入…'}
+          </p>
           <div className="disclaimer-tv-actions">
             <button
               ref={exitRef}

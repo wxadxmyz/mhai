@@ -51,9 +51,7 @@ export class ErrorBoundary extends Component<Props, State> {
           color: 'var(--text)',
         }}
       >
-        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>
-          {this.props.name || '页面'}加载出错
-        </div>
+        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>{this.props.name || '页面'}加载出错</div>
         <p style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.6, margin: '0 0 12px', wordBreak: 'break-all' }}>
           {error.message}
         </p>

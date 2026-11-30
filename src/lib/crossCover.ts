@@ -37,13 +37,13 @@ export async function crossSourceCover(title: string, sources: SourceConfig[]): 
               (it: MediaItem) =>
                 it.mediaType === 'video' &&
                 it.cover &&
-                (it.title === key || it.title.includes(key) || key.includes(it.title))
+                (it.title === key || it.title.includes(key) || key.includes(it.title)),
             );
             return same?.cover ?? '';
           } catch {
             return ''; // 单源失败不影响其它源
           }
-        })
+        }),
       );
       const url = results.find(Boolean) ?? '';
       cache.set(key, url);
@@ -77,12 +77,17 @@ export function tryCoverFallback(opts: {
   const norm = normalizeTitle(title);
   // 1) 豆瓣同名兜底（首页热榜已拉豆瓣图，用户手机可达）
   const db = getDoubanCoverMap().get(norm);
-  if (db) { onResolved(db); return; }
+  if (db) {
+    onResolved(db);
+    return;
+  }
   // 热榜缓存为空时异步补全一次，命中再回填（不阻塞当前渲染）
   refreshDoubanCoverMap().then((m) => {
     const u = m.get(norm);
     if (u) onResolved(u);
   });
   // 2) 跨源同名兜底（配多源时生效）
-  crossSourceCover(title, allSources).then((u) => { if (u) onResolved(u); });
+  crossSourceCover(title, allSources).then((u) => {
+    if (u) onResolved(u);
+  });
 }

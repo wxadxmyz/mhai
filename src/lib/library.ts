@@ -46,7 +46,15 @@ function keyOf(it: MediaItem) {
 }
 
 function load(appKey: string): LibraryState {
-  const empty: LibraryState = { history: [], favorites: [], playlists: [], searchHistory: [], watchProgress: {}, resumeEp: {}, titleProgress: {} };
+  const empty: LibraryState = {
+    history: [],
+    favorites: [],
+    playlists: [],
+    searchHistory: [],
+    watchProgress: {},
+    resumeEp: {},
+    titleProgress: {},
+  };
   try {
     const raw = localStorage.getItem(PREFIX + appKey);
     if (raw) return { ...empty, ...JSON.parse(raw) };
@@ -95,7 +103,7 @@ export function useLibrary(appKey: string) {
 
   const isFavorite = useCallback(
     (item: MediaItem) => lib.favorites.some((x) => keyOf(x) === keyOf(item)),
-    [lib.favorites]
+    [lib.favorites],
   );
 
   const createPlaylist = useCallback((name: string) => {
@@ -110,9 +118,7 @@ export function useLibrary(appKey: string) {
     setLib((l) => ({
       ...l,
       playlists: l.playlists.map((p) =>
-        p.id === pid && !p.items.some((x) => keyOf(x) === keyOf(item))
-          ? { ...p, items: [...p.items, item] }
-          : p
+        p.id === pid && !p.items.some((x) => keyOf(x) === keyOf(item)) ? { ...p, items: [...p.items, item] } : p,
       ),
     }));
   }, []);
@@ -121,7 +127,7 @@ export function useLibrary(appKey: string) {
     setLib((l) => ({
       ...l,
       playlists: l.playlists.map((p) =>
-        p.id === pid ? { ...p, items: p.items.filter((x) => keyOf(x) !== keyOf(item)) } : p
+        p.id === pid ? { ...p, items: p.items.filter((x) => keyOf(x) !== keyOf(item)) } : p,
       ),
     }));
   }, []);
@@ -137,25 +143,31 @@ export function useLibrary(appKey: string) {
   // V3.3.4 #12：一次 setLib 同时写观看秒数与集数。播放中的进度保存原来连调两个 setter
   // → 两次全量 JSON.stringify(lib) 同步写盘（history 条目含整段 vod_play_url 大字段），
   // Android WebView 主线程上是可感知的卡顿源。合并后减半，配合节流 1s→5s（VideoPlayer 侧）。
-  const setProgressBoth = useCallback((id: string, seconds: number, showKey: string, ep: number, title?: string, sourceId?: string) => {
-    setLib((l) => {
-      const t = Math.floor(seconds);
-      const titleKey = title ? normalizeTitle(title) : '';
-      return {
-        ...l,
-        watchProgress: { ...l.watchProgress, [id]: t },
-        resumeEp: { ...l.resumeEp, [showKey]: ep },
-        // 片名级进度：仅当同一片名的新记录时间戳更晚才覆盖，避免旧源回写盖掉新源
-        titleProgress: titleKey
-          ? (() => {
-              const prev = l.titleProgress[titleKey];
-              if (prev && prev.ts > Date.now()) return l.titleProgress;
-              return { ...l.titleProgress, [titleKey]: { sec: t, ep, sourceId: sourceId || '', itemId: id, ts: Date.now() } };
-            })()
-          : l.titleProgress,
-      };
-    });
-  }, []);
+  const setProgressBoth = useCallback(
+    (id: string, seconds: number, showKey: string, ep: number, title?: string, sourceId?: string) => {
+      setLib((l) => {
+        const t = Math.floor(seconds);
+        const titleKey = title ? normalizeTitle(title) : '';
+        return {
+          ...l,
+          watchProgress: { ...l.watchProgress, [id]: t },
+          resumeEp: { ...l.resumeEp, [showKey]: ep },
+          // 片名级进度：仅当同一片名的新记录时间戳更晚才覆盖，避免旧源回写盖掉新源
+          titleProgress: titleKey
+            ? (() => {
+                const prev = l.titleProgress[titleKey];
+                if (prev && prev.ts > Date.now()) return l.titleProgress;
+                return {
+                  ...l.titleProgress,
+                  [titleKey]: { sec: t, ep, sourceId: sourceId || '', itemId: id, ts: Date.now() },
+                };
+              })()
+            : l.titleProgress,
+        };
+      });
+    },
+    [],
+  );
 
   // 按片名读取跨源续播进度
   const getTitleProgress = useCallback(
@@ -163,12 +175,20 @@ export function useLibrary(appKey: string) {
       const k = normalizeTitle(title);
       return k ? lib.titleProgress[k] : undefined;
     },
-    [lib.titleProgress]
+    [lib.titleProgress],
   );
 
   // 重置 APP：清空全部观看记录/收藏/进度（内存 + 持久化）
   const clearAll = useCallback(() => {
-    setLib({ history: [], favorites: [], playlists: [], searchHistory: [], watchProgress: {}, resumeEp: {}, titleProgress: {} });
+    setLib({
+      history: [],
+      favorites: [],
+      playlists: [],
+      searchHistory: [],
+      watchProgress: {},
+      resumeEp: {},
+      titleProgress: {},
+    });
   }, []);
 
   const clearHistory = useCallback(() => setLib((l) => ({ ...l, history: [] })), []);

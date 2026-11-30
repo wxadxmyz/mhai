@@ -34,7 +34,7 @@ function readPersisted(appKey: string): SourceConfig[] {
       // 已装用户的旧 localStorage 里可能残留该源，这里读取时过滤掉，
       // 避免仓库管理页仍显示"幕海·内置直播"。
       return (Array.isArray(list) ? list : []).filter(
-        (s: SourceConfig) => s.type !== 'lives-direct' && s.baseUrl !== 'built-in://lives'
+        (s: SourceConfig) => s.type !== 'lives-direct' && s.baseUrl !== 'built-in://lives',
       );
     }
   } catch {
@@ -78,7 +78,7 @@ export function useSources(appKey: string) {
         store.listeners.delete(cb);
       };
     },
-    [store]
+    [store],
   );
 
   const getSnapshot = useCallback(() => store.state, [store]);
@@ -103,31 +103,40 @@ export function useSources(appKey: string) {
         },
       ]);
     },
-    [appKey]
+    [appKey],
   );
 
   const update = useCallback(
     (id: string, patch: Partial<SourceConfig>) => {
       const cur = getStore(appKey).state.sources;
-      commit(appKey, cur.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+      commit(
+        appKey,
+        cur.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+      );
     },
-    [appKey]
+    [appKey],
   );
 
   const remove = useCallback(
     (id: string) => {
       const cur = getStore(appKey).state.sources;
-      commit(appKey, cur.filter((x) => x.id !== id));
+      commit(
+        appKey,
+        cur.filter((x) => x.id !== id),
+      );
     },
-    [appKey]
+    [appKey],
   );
 
   const toggle = useCallback(
     (id: string) => {
       const cur = getStore(appKey).state.sources;
-      commit(appKey, cur.map((x) => (x.id === id ? { ...x, enabled: !x.enabled } : x)));
+      commit(
+        appKey,
+        cur.map((x) => (x.id === id ? { ...x, enabled: !x.enabled } : x)),
+      );
     },
-    [appKey]
+    [appKey],
   );
 
   const move = useCallback(
@@ -142,7 +151,7 @@ export function useSources(appKey: string) {
       sorted[j].priority = pa;
       commit(appKey, sorted);
     },
-    [appKey]
+    [appKey],
   );
 
   const importSources = useCallback(
@@ -162,11 +171,14 @@ export function useSources(appKey: string) {
         const incoming: SourceConfig[] = [];
         for (const r of valid as any[]) {
           const k = keyOf(r);
-          if (seen.has(k)) { skipped++; continue; } // 已有同名同地址的源，跳过
+          if (seen.has(k)) {
+            skipped++;
+            continue;
+          } // 已有同名同地址的源，跳过
           seen.add(k);
           incoming.push({
             ...r,
-            id: uuid(),            // 强制新 id：不信任 JSON 里的 id（否则与现有行撞 key）
+            id: uuid(), // 强制新 id：不信任 JSON 里的 id（否则与现有行撞 key）
             enabled: r.enabled !== false,
             priority: cur.length + incoming.length,
           });
@@ -180,7 +192,7 @@ export function useSources(appKey: string) {
         return { added: 0, skipped: 0, errors: [e?.message ?? '解析失败'] };
       }
     },
-    [appKey]
+    [appKey],
   );
 
   const exportSources = useCallback((): string => {

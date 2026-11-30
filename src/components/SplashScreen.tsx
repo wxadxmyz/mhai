@@ -36,7 +36,9 @@ export default function SplashScreen({ appName, duration = 1600 }: Props) {
       <div className="splash-bar">
         <span className="splash-bar-fill" style={{ animationDuration: `${duration}ms` }} />
       </div>
-      <button className="splash-skip" onClick={() => setClosing(true)}>跳过</button>
+      <button className="splash-skip" onClick={() => setClosing(true)}>
+        跳过
+      </button>
     </div>
   );
 }

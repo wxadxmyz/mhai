@@ -20,7 +20,11 @@ export function useCardGrid(opts: { cols: number; gap: number; pad?: number; mod
   // callback ref：DOM 真实挂载时才测量（比 useEffect 靠谱，不怕条件渲染晚挂载）
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
-      try { roRef.current?.disconnect(); } catch { /* ignore */ }
+      try {
+        roRef.current?.disconnect();
+      } catch {
+        /* ignore */
+      }
       roRef.current = null;
       elRef.current = el;
       if (el) {
@@ -29,10 +33,12 @@ export function useCardGrid(opts: { cols: number; gap: number; pad?: number; mod
           const ro = new ResizeObserver(measure);
           ro.observe(el);
           roRef.current = ro;
-        } catch { /* 老 WebView 无 ResizeObserver：保持首测值 */ }
+        } catch {
+          /* 老 WebView 无 ResizeObserver：保持首测值 */
+        }
       }
     },
-    [measure]
+    [measure],
   );
 
   // V3.3.1 Q1：两种排布各算各的可用宽——
@@ -44,9 +50,7 @@ export function useCardGrid(opts: { cols: number; gap: number; pad?: number; mod
   //     第 cols+1 张必须滑动才出现（旧公式两侧都留边，右留的 10px 装不下 8px 的缝，
   //     导致第 4 张卡探进屏幕 2px，就是反馈里"露个边"的那 2px）。
   const inner =
-    mode === 'row'
-      ? Math.max(width - pad - gap * cols, 0)
-      : Math.max(width - pad * 2 - gap * (cols - 1), 0);
+    mode === 'row' ? Math.max(width - pad - gap * cols, 0) : Math.max(width - pad * 2 - gap * (cols - 1), 0);
   // V3.3.1 Q1：不再 Math.floor——取整丢掉的余数会让第 cols+1 张卡最多再露出 ~2px。
   // 保留两位小数，cols 张卡加缝仍精确等于 inner，不累积误差。
   const cardW = inner > 0 ? Math.round((inner / cols) * 100) / 100 : 0;

@@ -200,8 +200,7 @@ function writeStore(map: TokenMap) {
 export function consumeNetdiskTokenFromUrl(): boolean {
   try {
     const m =
-      (window.location.search || '').match(/ndtok=([^&]+)/) ||
-      (window.location.hash || '').match(/[?&]ndtok=([^&]+)/);
+      (window.location.search || '').match(/ndtok=([^&]+)/) || (window.location.hash || '').match(/[?&]ndtok=([^&]+)/);
     if (m) {
       const raw = decodeURIComponent(m[1]);
       const ci = raw.indexOf(':');
@@ -222,10 +221,14 @@ export function consumeNetdiskTokenFromUrl(): boolean {
           .replace(/\?$/, '')
           .replace(/#\?$/, '#');
         history.replaceState(null, '', url);
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
       return true;
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   return false;
 }
 
@@ -458,8 +461,8 @@ export function buildCaptureScript(p: NetdiskProvider): string {
     p.captureMode === 'localStorage'
       ? `(function(){try{var v=localStorage.getItem(${JSON.stringify(p.lsKey)});if(v&&new RegExp(${must}).test(v))return v;}catch(e){}return '';})()`
       : p.captureMode === 'newCookieKeys'
-      ? `(function(){try{var c=${COOKIE_READ_EXPR};if(!c)return '';var ks=[];var ps=c.split(';');for(var i=0;i<ps.length;i++){var k=(ps[i].split('=')[0]||'').trim();if(k&&ks.indexOf(k)<0)ks.push(k);}if(!window.__ND_BASE_KEYS){window.__ND_BASE_KEYS=ks;return '';}var f=[];for(var j=0;j<ks.length;j++){if(window.__ND_BASE_KEYS.indexOf(ks[j])<0)f.push(ks[j]);}if(!f.length)return '';window.__ND_DIAG_KEYS=f;return c;}catch(e){return '';}})()`
-      : `(function(){try{var c=${COOKIE_READ_EXPR};if(c&&new RegExp(${must}).test(c))return c;}catch(e){}return '';})()`;
+        ? `(function(){try{var c=${COOKIE_READ_EXPR};if(!c)return '';var ks=[];var ps=c.split(';');for(var i=0;i<ps.length;i++){var k=(ps[i].split('=')[0]||'').trim();if(k&&ks.indexOf(k)<0)ks.push(k);}if(!window.__ND_BASE_KEYS){window.__ND_BASE_KEYS=ks;return '';}var f=[];for(var j=0;j<ks.length;j++){if(window.__ND_BASE_KEYS.indexOf(ks[j])<0)f.push(ks[j]);}if(!f.length)return '';window.__ND_DIAG_KEYS=f;return c;}catch(e){return '';}})()`
+        : `(function(){try{var c=${COOKIE_READ_EXPR};if(c&&new RegExp(${must}).test(c))return c;}catch(e){}return '';})()`;
   return `(function(){
   if (window.__ndPoll) return;
   window.__ndPoll = setInterval(function(){
@@ -490,25 +493,25 @@ export function buildCaptureNavScript(p: NetdiskProvider): string {
   const getter =
     p.captureMode === 'localStorage'
       ? `function(){try{var v=localStorage.getItem(${lsKey});if(v&&new RegExp(${must}).test(v))return v;}catch(e){}return '';}`
-      // 百度 OAuth(oob)：token 直接出现在跳转 URL 的 query / hash 上
-      : p.captureMode === 'urlParam'
-      ? `function(){try{var s=(location.search||'')+'&'+(location.hash||'');var m=s.match(/[?&#]access_token=([^&\\s\\\"']+)/);if(m&&m[1]){var t=decodeURIComponent(m[1]);if(new RegExp(${must}).test(t))return t;}}catch(e){}
+      : // 百度 OAuth(oob)：token 直接出现在跳转 URL 的 query / hash 上
+        p.captureMode === 'urlParam'
+        ? `function(){try{var s=(location.search||'')+'&'+(location.hash||'');var m=s.match(/[?&#]access_token=([^&\\s\\\"']+)/);if(m&&m[1]){var t=decodeURIComponent(m[1]);if(new RegExp(${must}).test(t))return t;}}catch(e){}
           try{var v=localStorage.getItem(${lsKey});if(v&&new RegExp(${must}).test(v))return v;}catch(e){}
           try{var b=(document.body&&document.body.innerText)||'';var m2=b.match(/access_token\\s*[=:]\\s*([A-Za-z0-9\\-_.]{16,})/);if(m2)return m2[1];}catch(e){}
           return '';}`
-      // P4（迅雷方案 3）：官方页真实登录态 Cookie 键名不固定，改由原生层比对基线，
-      // 把「新出现的键名」注入 __ND_NEW_KEYS。这里只消费键名、过滤跟踪键，
-      // 返回全量 cookie 串；__ND_DIAG_KEYS 供原生层显示诊断（只有键名，没有值）。
-      : p.captureMode === 'newCookieKeys'
-      ? `function(){try{var c=${COOKIE_READ_EXPR};if(!c)return '';
+        : // P4（迅雷方案 3）：官方页真实登录态 Cookie 键名不固定，改由原生层比对基线，
+          // 把「新出现的键名」注入 __ND_NEW_KEYS。这里只消费键名、过滤跟踪键，
+          // 返回全量 cookie 串；__ND_DIAG_KEYS 供原生层显示诊断（只有键名，没有值）。
+          p.captureMode === 'newCookieKeys'
+          ? `function(){try{var c=${COOKIE_READ_EXPR};if(!c)return '';
           var n=window.__ND_NEW_KEYS||[];var f=[];
           for(var i=0;i<n.length;i++){var k=String(n[i]||'');if(k&&!/^(deviceid|xl_fp_rt|_ga|_gid|_gat|Hm_lvt_|Hm_lpvt_|__utm|sensors|sa_jssdk)/i.test(k))f.push(k);}
           if(f.length){window.__ND_DIAG_KEYS=f;return c;}
           // 兜底：此前已登录过、基线里就带登录态特征键时，直接抓全量，避免永远等不到「新键」
           if(new RegExp(${must}).test(c)){window.__ND_DIAG_KEYS=[];return c;}
           return '';}catch(e){return '';}}`
-      // V4.1.8 ①：合并原生 CookieManager 注入的 __ND_COOKIES，覆盖 HttpOnly 登录态 cookie
-      : `function(){try{var c=${COOKIE_READ_EXPR};if(c&&new RegExp(${must}).test(c))return c;}catch(e){}return '';}`;
+          : // V4.1.8 ①：合并原生 CookieManager 注入的 __ND_COOKIES，覆盖 HttpOnly 登录态 cookie
+            `function(){try{var c=${COOKIE_READ_EXPR};if(c&&new RegExp(${must}).test(c))return c;}catch(e){}return '';}`;
   // 回传通道说明（V4.1.5 ①②③）：抓到 token 后**仅暂存**到 window.__ND_TOKEN，不自动跳回；
   // 用户主动点 X / 手势返回时，__ndClose() 经 hash 回跳把 token 带回本地 App 页（彻底绕开远程域 ACL，
   // 阿里登录跳转到 passport.aliyun.com 等未放行域时 invoke 会被拒，hash 回跳最稳），前端 hashchange 消费落盘。

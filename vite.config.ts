@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
+import { fileURLToPath, URL } from 'node:url';
 import { readFileSync } from 'fs';
 
 // #15 版本号自动化：package.json 为「单一真源」。
@@ -23,6 +24,12 @@ export default defineConfig({
   // 把版本号注入前端（避免在 SettingsPage 等处以 fallback 常量硬编码写死）
   define: {
     __APP_VERSION__: JSON.stringify(VER),
+  },
+  // 路径别名：源码统一用 @/xxx 引用 src/xxx，避免深层相对路径（../../../）混乱
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
   },
   plugins: [
     react(),

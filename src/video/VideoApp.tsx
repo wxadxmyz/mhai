@@ -49,7 +49,9 @@ export default function VideoApp() {
     setupNetdiskTokenListener();
     // 兼容旧回传通道（Rust 暂存）：仍尝试取一次
     invoke<[string, string] | null>('take_netdisk_token')
-      .then((r) => { if (r && r.length === 2) setNetdiskToken(r[0] as NetdiskKey, r[1]); })
+      .then((r) => {
+        if (r && r.length === 2) setNetdiskToken(r[0] as NetdiskKey, r[1]);
+      })
       .catch(() => {});
   }, []);
 
@@ -86,15 +88,35 @@ export default function VideoApp() {
     (window as any).__onAndroidBack = () => {
       if (dispatchBack()) return false; // 栈内某层已消费（浮层逐层退）
       const s = navRef.current;
-      if (s.playingVideo) { closeVideo(); return false; }
-      if (s.showCloud) { setShowCloud(false); return false; }
-      if (s.searchOpen) { setSearchOpen(false); return false; }
-      if (s.detail) { setDetail(null); return false; }
-      if (s.settingsSub) { setSettingsSub(null); return false; }
-      if (s.tab !== 'home') { setTab('home'); return false; }
+      if (s.playingVideo) {
+        closeVideo();
+        return false;
+      }
+      if (s.showCloud) {
+        setShowCloud(false);
+        return false;
+      }
+      if (s.searchOpen) {
+        setSearchOpen(false);
+        return false;
+      }
+      if (s.detail) {
+        setDetail(null);
+        return false;
+      }
+      if (s.settingsSub) {
+        setSettingsSub(null);
+        return false;
+      }
+      if (s.tab !== 'home') {
+        setTab('home');
+        return false;
+      }
       return true; // 不拦截，交给系统退出
     };
-    return () => { delete (window as any).__onAndroidBack; };
+    return () => {
+      delete (window as any).__onAndroidBack;
+    };
   }, []);
 
   // 手势返回：Android 返回键 / 侧滑逐级返回，而非直接退出到桌面
@@ -106,7 +128,14 @@ export default function VideoApp() {
     settingsSub: null as string | null,
     showCloud: false,
   });
-  navRef.current = { tab, detail, playingVideo: !!detail && state.current?.mediaType === 'video', searchOpen, settingsSub, showCloud };
+  navRef.current = {
+    tab,
+    detail,
+    playingVideo: !!detail && state.current?.mediaType === 'video',
+    searchOpen,
+    settingsSub,
+    showCloud,
+  };
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     (async () => {
@@ -118,8 +147,13 @@ export default function VideoApp() {
           if (typeof (window as any).__onAndroidBack === 'function') {
             try {
               const handled = (window as any).__onAndroidBack();
-              if (handled === false) { event.preventDefault(); return; }
-            } catch { /* 钩子异常忽略，继续外层逻辑 */ }
+              if (handled === false) {
+                event.preventDefault();
+                return;
+              }
+            } catch {
+              /* 钩子异常忽略，继续外层逻辑 */
+            }
           }
           // 外层分级：播放器 → 网盘 → 搜索 → 详情 → 设置子页 → 切回主页
           if (s.playingVideo) {
@@ -215,7 +249,13 @@ export default function VideoApp() {
           // 空字段不再覆盖列表项已有的好数据（旧版 {...it, ...d} 会用 title:'' 覆盖标题、
           // 用空 episodes 覆盖已有选集）。
           if (d && (d.id || (d as any).raw)) {
-            const full: MediaItem = { ...it, ...d, id: it.id, sourceId: it.sourceId, raw: { ...it.raw, ...(d as any).raw } };
+            const full: MediaItem = {
+              ...it,
+              ...d,
+              id: it.id,
+              sourceId: it.sourceId,
+              raw: { ...it.raw, ...(d as any).raw },
+            };
             if (!full.title) full.title = it.title || '未命名';
             if (!full.cover) full.cover = it.cover || '';
             if (!full.desc) full.desc = it.desc || '';
@@ -264,7 +304,9 @@ export default function VideoApp() {
             if (player.getState().current) {
               player.updateCurrent({ ...player.getState().current!, desc: failed.desc });
             }
-          } catch { /* 更新失败就算了，不影响播放 */ }
+          } catch {
+            /* 更新失败就算了，不影响播放 */
+          }
         }
       }
     }
@@ -294,16 +336,38 @@ export default function VideoApp() {
 
   // 重置 APP：清空全部源 + 观看记录/收藏/进度（内存与持久化），清 WebView 缓存，回到主页（不提示重启）
   const doReset = async () => {
-    try { store.clearAll(); } catch { /* ignore */ }
-    try { library.clearAll(); } catch { /* ignore */ }
-    try { localStorage.clear(); sessionStorage.clear(); } catch { /* ignore */ }
-    try { await invoke('clear_webview_cache'); } catch { /* ignore */ }
+    try {
+      store.clearAll();
+    } catch {
+      /* ignore */
+    }
+    try {
+      library.clearAll();
+    } catch {
+      /* ignore */
+    }
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch {
+      /* ignore */
+    }
+    try {
+      await invoke('clear_webview_cache');
+    } catch {
+      /* ignore */
+    }
     setTab('home');
   };
 
   const playingVideo = state.current?.mediaType === 'video' && detail;
   const cloudPayload = () =>
-    JSON.stringify({ kind: 'video', favorites: library.lib.favorites, history: library.lib.history, watchProgress: library.lib.watchProgress });
+    JSON.stringify({
+      kind: 'video',
+      favorites: library.lib.favorites,
+      history: library.lib.history,
+      watchProgress: library.lib.watchProgress,
+    });
 
   // 电视形态：整包复用，按 deviceMode 切到独立 Leanback 大屏界面（清单工作二）
   // V4.2.6 Q3：TV 分支也必须渲染免责声明（合规入口）。Disclaimar 内部按 isTV()
@@ -333,164 +397,164 @@ export default function VideoApp() {
             : undefined
         }
       >
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo">
-            <Icon name="film" size={20} />
-          </span>{' '}
-          幕海
-        </div>
-        <nav className="nav">
-          <button className={tab === 'home' ? 'active' : ''} onClick={() => setTab('home')}>
-            首页
-          </button>
-          <button className={tab === 'live' ? 'active' : ''} onClick={() => setTab('live')}>
-            直播
-          </button>
-          <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
-            历史
-          </button>
-        </nav>
-        <div className="tb-right">
-          <button
-            className="icon settings-btn"
-            onClick={() => setTab('settings')}
-            title="设置"
-            aria-label="设置"
-          >
-            <Icon name="settings" size={20} />
-          </button>
-        </div>
-      </header>
+        <header className="topbar">
+          <div className="brand">
+            <span className="logo">
+              <Icon name="film" size={20} />
+            </span>{' '}
+            幕海
+          </div>
+          <nav className="nav">
+            <button className={tab === 'home' ? 'active' : ''} onClick={() => setTab('home')}>
+              首页
+            </button>
+            <button className={tab === 'live' ? 'active' : ''} onClick={() => setTab('live')}>
+              直播
+            </button>
+            <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
+              历史
+            </button>
+          </nav>
+          <div className="tb-right">
+            <button className="icon settings-btn" onClick={() => setTab('settings')} title="设置" aria-label="设置">
+              <Icon name="settings" size={20} />
+            </button>
+          </div>
+        </header>
 
-      {/* ⑬ 直播页满屏（无滚动、无 padding）改用动态 class：
+        {/* ⑬ 直播页满屏（无滚动、无 padding）改用动态 class：
           原 `.main:has(.view.live)` 在卓易通/鸿蒙 WebView 上会误匹配历史、收藏页，
           把它们的 .main 也设成 padding:0 + overflow:hidden，卡片于是顶进通知栏 */}
-      <main ref={mainRef} className={tab === 'live' ? 'main main-live' : 'main'}>
-        {playingVideo && detail && (
-          <div className="fullpage player-page">
-          <ErrorBoundary name="播放器">
-          <VideoPlayer
-            detail={detail}
-            episodeIndex={episodeIndex}
-            line={line}
-            startAt={startAt}
-            detailLoading={detailLoading}
-            onLineChange={(l) => playEpisode(detail, episodeIndex, l)}
-            onSelectEpisode={(i) => playEpisode(detail, i, line)} // V3.3.4 #7：换集保留当前线路（旧版走默认参数 line=0，切线路后换集/连播会跳回默认线路）
-            onClose={closeVideo}
-            library={library}
-            sources={store.sources}
-            settings={settings}
-            onOpenDownloads={openDownloads}
-          />
-          </ErrorBoundary>
-          </div>
-        )}
-
-        {tab === 'home' && (
-          <ErrorBoundary name="主页">
-          <Home
-            sources={store.sources}
-            library={library}
-            onOpenDetail={openDetail}
-            onSearch={goSearch}
-            onOpenSources={openSources}
-          />
-          </ErrorBoundary>
-        )}
-
-        {tab === 'live' && (
-          <ErrorBoundary name="直播">
-          <Live sources={store.sources} onOpenSources={openSources} />
-          </ErrorBoundary>
-        )}
-
-        {tab === 'history' && (
-          <ErrorBoundary name="历史">
-          <VideoLibrary library={library} onOpen={openDetail} />
-          </ErrorBoundary>
-        )}
-
-        {tab === 'settings' && (
-          <ErrorBoundary name="设置">
-          {isDesktop() ? (
-            <SettingsPageDesktop sub={settingsSub} setSub={setSettingsSub} onReset={doReset} />
-          ) : (
-            <SettingsPage sub={settingsSub} setSub={setSettingsSub} onReset={doReset} />
+        <main ref={mainRef} className={tab === 'live' ? 'main main-live' : 'main'}>
+          {playingVideo && detail && (
+            <div className="fullpage player-page">
+              <ErrorBoundary name="播放器">
+                <VideoPlayer
+                  detail={detail}
+                  episodeIndex={episodeIndex}
+                  line={line}
+                  startAt={startAt}
+                  detailLoading={detailLoading}
+                  onLineChange={(l) => playEpisode(detail, episodeIndex, l)}
+                  onSelectEpisode={(i) => playEpisode(detail, i, line)} // V3.3.4 #7：换集保留当前线路（旧版走默认参数 line=0，切线路后换集/连播会跳回默认线路）
+                  onClose={closeVideo}
+                  library={library}
+                  sources={store.sources}
+                  settings={settings}
+                  onOpenDownloads={openDownloads}
+                />
+              </ErrorBoundary>
+            </div>
           )}
-          </ErrorBoundary>
-        )}
 
-        {searchOpen && (
-          <div className="fullpage search-layer"> {/* V3.2.7 Q7：搜索容器层级高于更多页，更多页点卡片打开的搜索可见 */}
-            <ErrorBoundary name="搜索">
-            <SearchView
-              onClose={() => setSearchOpen(false)}
-              sources={store.sources}
-              onOpenSources={() => { setSearchOpen(false); setTab('settings'); setSettingsSub('import'); }}
-              // V3.3.1 Q4：去掉 V3.3.0 在这里加的 setSearchOpen(false)。
-              //   关搜索层确实治好了"点了没反应"，但它顺手把搜索页从返回栈里抹掉了：
-              //   播放器一关，底下垫着的是主页而不是搜索结果，系统返回只能一步跳回主页。
-              //   真正的修复是 .player-page 层级提到 140 盖在搜索层之上——那一条已独立成立，
-              //   播放器盖在搜索页上方、关闭后自然露出搜索结果，返回就能一级一级往上：
-              //   播放器 → 详情 → 搜索结果 → 主页。
-              onPlay={(it) => openDetail(it)}
-              library={library}
-              mediaType="video"
-              placeholder="搜索电影 / 剧集 / 演员…"
-              enableQueue={false}
-              initialQuery={searchQuery}
-            />
+          {tab === 'home' && (
+            <ErrorBoundary name="主页">
+              <Home
+                sources={store.sources}
+                library={library}
+                onOpenDetail={openDetail}
+                onSearch={goSearch}
+                onOpenSources={openSources}
+              />
             </ErrorBoundary>
+          )}
+
+          {tab === 'live' && (
+            <ErrorBoundary name="直播">
+              <Live sources={store.sources} onOpenSources={openSources} />
+            </ErrorBoundary>
+          )}
+
+          {tab === 'history' && (
+            <ErrorBoundary name="历史">
+              <VideoLibrary library={library} onOpen={openDetail} />
+            </ErrorBoundary>
+          )}
+
+          {tab === 'settings' && (
+            <ErrorBoundary name="设置">
+              {isDesktop() ? (
+                <SettingsPageDesktop sub={settingsSub} setSub={setSettingsSub} onReset={doReset} />
+              ) : (
+                <SettingsPage sub={settingsSub} setSub={setSettingsSub} onReset={doReset} />
+              )}
+            </ErrorBoundary>
+          )}
+
+          {searchOpen && (
+            <div className="fullpage search-layer">
+              {' '}
+              {/* V3.2.7 Q7：搜索容器层级高于更多页，更多页点卡片打开的搜索可见 */}
+              <ErrorBoundary name="搜索">
+                <SearchView
+                  onClose={() => setSearchOpen(false)}
+                  sources={store.sources}
+                  onOpenSources={() => {
+                    setSearchOpen(false);
+                    setTab('settings');
+                    setSettingsSub('import');
+                  }}
+                  // V3.3.1 Q4：去掉 V3.3.0 在这里加的 setSearchOpen(false)。
+                  //   关搜索层确实治好了"点了没反应"，但它顺手把搜索页从返回栈里抹掉了：
+                  //   播放器一关，底下垫着的是主页而不是搜索结果，系统返回只能一步跳回主页。
+                  //   真正的修复是 .player-page 层级提到 140 盖在搜索层之上——那一条已独立成立，
+                  //   播放器盖在搜索页上方、关闭后自然露出搜索结果，返回就能一级一级往上：
+                  //   播放器 → 详情 → 搜索结果 → 主页。
+                  onPlay={(it) => openDetail(it)}
+                  library={library}
+                  mediaType="video"
+                  placeholder="搜索电影 / 剧集 / 演员…"
+                  enableQueue={false}
+                  initialQuery={searchQuery}
+                />
+              </ErrorBoundary>
+            </div>
+          )}
+        </main>
+
+        <nav className="bottom-nav">
+          <button className={tab === 'home' ? 'active' : ''} onClick={() => setTab('home')}>
+            <span className="ico">
+              <Icon name="tab-home" />
+            </span>
+            <span>首页</span>
+          </button>
+          <button className={tab === 'live' ? 'active' : ''} onClick={() => setTab('live')}>
+            <span className="ico">
+              <Icon name="tab-live" />
+            </span>
+            <span>直播</span>
+          </button>
+          <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
+            <span className="ico">
+              <Icon name="tab-history" />
+            </span>
+            <span>历史</span>
+          </button>
+          <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>
+            <span className="ico">
+              <Icon name="tab-settings" />
+            </span>
+            <span>设置</span>
+          </button>
+        </nav>
+
+        {showCloud && (
+          <div className="fullpage">
+            <div className="fullpage-head">
+              <button className="icon" onClick={() => setShowCloud(false)}>
+                <Icon name="arrow-left" />
+              </button>
+              <h3>网盘浏览</h3>
+            </div>
+            <div className="fullpage-body">
+              <CloudBrowse sources={store.sources} onPlayFile={playCloudFile} />
+            </div>
           </div>
         )}
 
-      </main>
-
-      <nav className="bottom-nav">
-        <button className={tab === 'home' ? 'active' : ''} onClick={() => setTab('home')}>
-          <span className="ico">
-            <Icon name="tab-home" />
-          </span>
-          <span>首页</span>
-        </button>
-        <button className={tab === 'live' ? 'active' : ''} onClick={() => setTab('live')}>
-          <span className="ico">
-            <Icon name="tab-live" />
-          </span>
-          <span>直播</span>
-        </button>
-        <button className={tab === 'history' ? 'active' : ''} onClick={() => setTab('history')}>
-          <span className="ico">
-            <Icon name="tab-history" />
-          </span>
-          <span>历史</span>
-        </button>
-        <button className={tab === 'settings' ? 'active' : ''} onClick={() => setTab('settings')}>
-          <span className="ico">
-            <Icon name="tab-settings" />
-          </span>
-          <span>设置</span>
-        </button>
-      </nav>
-
-      {showCloud && (
-        <div className="fullpage">
-          <div className="fullpage-head">
-            <button className="icon" onClick={() => setShowCloud(false)}>
-              <Icon name="arrow-left" />
-            </button>
-            <h3>网盘浏览</h3>
-          </div>
-          <div className="fullpage-body">
-            <CloudBrowse sources={store.sources} onPlayFile={playCloudFile} />
-          </div>
-        </div>
-      )}
-
-      <Disclaimer onAccept={() => {}} />
-    </div>
+        <Disclaimer onAccept={() => {}} />
+      </div>
     </>
   );
 }

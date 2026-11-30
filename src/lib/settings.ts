@@ -15,7 +15,14 @@ export interface AppSettings {
   subtitleStyle: { size: number; color: string; position: 'bottom' | 'top'; outline: boolean; bg: boolean }; // 外挂字幕样式（影视，仅片源自带 SRT/VTT 时可见）
   // V3.3.7 六：弹幕样式——此前「字幕样式」面板实际控制的是外挂字幕，而用户日常看到的是弹幕，
   // 面板改名「弹幕样式」后这些字段真正作用到弹幕文字（.dm）。
-  danmakuStyle: { size: number; color: string; opacity: number; speed: number; area: 'full' | 'top' | 'bottom'; outline: boolean };
+  danmakuStyle: {
+    size: number;
+    color: string;
+    opacity: number;
+    speed: number;
+    area: 'full' | 'top' | 'bottom';
+    outline: boolean;
+  };
   // v1.2.1 新增
   disclaimerAccepted: boolean; // 是否已同意免责声明（首次启动）
   darkMode: boolean; // 深色模式
@@ -43,8 +50,23 @@ const KEY = 'mps_settings';
 /** ⑬ 首页国产过滤默认屏蔽词：源无地区字段时，标题命中任一词即视为「非国产内地」。
  *  A11：默认只放 2 字以上的明确海外词，不再用单字（"美/韩"会误杀纯中文片名如"美好的生活"）。 */
 export const DEFAULT_BLOCKLIST = [
-  '海外', '韩剧', '美剧', '日剧', '泰剧', '英剧', '法剧', '韩综', '美综', '日综',
-  '印度剧', '欧美', '日韩', '港剧', '台剧', '澳剧', '好莱坞',
+  '海外',
+  '韩剧',
+  '美剧',
+  '日剧',
+  '泰剧',
+  '英剧',
+  '法剧',
+  '韩综',
+  '美综',
+  '日综',
+  '印度剧',
+  '欧美',
+  '日韩',
+  '港剧',
+  '台剧',
+  '澳剧',
+  '好莱坞',
 ];
 
 const DEFAULTS: AppSettings = {

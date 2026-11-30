@@ -21,16 +21,16 @@ import { injectAliRefreshToken } from '../../lib/netdisk';
 // play() 的 CatVod flag 链路需详情里携带 vod_play_flag，v2.3.9 规划；当前只调 play。
 
 const CATVOD_REQ_SHIM =
-  ";(function(){" +
-    "if(typeof globalThis.req!=='function'){" +
-      "globalThis.req=function(url,o){" +
-        "o=o||{};" +
-        "var hd=o.headers?JSON.stringify(o.headers):null;" +
-        "return fetch(url,hd,o.body||null);" +
-      "};" +
-    "}" +
-      "if(typeof globalThis.request!=='function'){globalThis.request=globalThis.req;}" +
-  "})();\n";
+  ';(function(){' +
+  "if(typeof globalThis.req!=='function'){" +
+  'globalThis.req=function(url,o){' +
+  'o=o||{};' +
+  'var hd=o.headers?JSON.stringify(o.headers):null;' +
+  'return fetch(url,hd,o.body||null);' +
+  '};' +
+  '}' +
+  "if(typeof globalThis.request!=='function'){globalThis.request=globalThis.req;}" +
+  '})();\n';
 
 // 从 ext / api / baseUrl 提取 host，用于补 Referer
 function extractHost(input?: string): string {
@@ -49,9 +49,7 @@ function extractHost(input?: string): string {
 // 非 drpy 的裸 / CatVod 脚本维持原行为（连 export 一起删，走旧沙箱）。
 function catvodize(code: string): string {
   const isDrpy = isDrpyRule(code);
-  const stripped = isDrpy
-    ? code.replace(/^\s*import\s+.*$/gm, '')
-    : code.replace(/^\s*(export|import)\s+.*$/gm, '');
+  const stripped = isDrpy ? code.replace(/^\s*import\s+.*$/gm, '') : code.replace(/^\s*(export|import)\s+.*$/gm, '');
   return CATVOD_REQ_SHIM + stripped;
 }
 
@@ -86,7 +84,8 @@ function detectCaps(code: string) {
 export function createJsSource(cfg: SourceConfig): MediaSource {
   const jsCfg = cfg as any;
   let cachedCode: string | null = null;
-  let caps: { homeContent: boolean; searchContent: boolean; detailContent: boolean; playerContent: boolean } | null = null;
+  let caps: { homeContent: boolean; searchContent: boolean; detailContent: boolean; playerContent: boolean } | null =
+    null;
   // V3.6.0：drpy 规则源（drpy2 的 var rule / drpy3 的 export default）走专用引擎，
   // 裸脚本（自带 home/search/detail/play 全局函数）继续走原 QuickJS 沙箱。
   let drpy: MediaSource | null = null;
@@ -237,7 +236,11 @@ export function createJsSource(cfg: SourceConfig): MediaSource {
       // CatVod playerContent 可能返回 {url:"..."} 或裸 URL 字符串；play 同理。
       let data: any;
       if (caps?.playerContent) {
-        try { data = await call('playerContent', [itemId, itemId]); } catch { /* 回退 */ }
+        try {
+          data = await call('playerContent', [itemId, itemId]);
+        } catch {
+          /* 回退 */
+        }
       }
       if (data == null) data = await call('play', [itemId]);
       let url = '';
@@ -253,7 +256,9 @@ export function createJsSource(cfg: SourceConfig): MediaSource {
             const eps = toEpisodes(first.vod_play_url);
             url = eps[0]?.url ?? '';
           }
-        } catch { /* 忽略 */ }
+        } catch {
+          /* 忽略 */
+        }
       }
       // V3.8.6：拿不到地址必须明确抛错，禁止把空 url 静默返回——
       // 旧实现返回 {url:''} 会让播放器落到一句模糊的「未取到可播放地址」，无法区分
@@ -262,7 +267,7 @@ export function createJsSource(cfg: SourceConfig): MediaSource {
       if (!url) {
         throw new Error(
           '该源未返回可播放地址（play/detail 均未取到选集链接）。' +
-            '常见原因：脚本下载失败/被识别为非 drpy 规则而走了旧沙箱，请检查源规则是否可正常拉取。'
+            '常见原因：脚本下载失败/被识别为非 drpy 规则而走了旧沙箱，请检查源规则是否可正常拉取。',
         );
       }
       const host = extractHost((cfg as any).ext || (cfg as any).api || cfg.baseUrl);
@@ -312,7 +317,7 @@ export function createJsSource(cfg: SourceConfig): MediaSource {
     async lives(): Promise<LiveChannelSource[]> {
       try {
         const data = await call('lives', []);
-        const arr = Array.isArray(data) ? data : data?.list ?? [];
+        const arr = Array.isArray(data) ? data : (data?.list ?? []);
         return arr.map((l: any) => ({
           name: l.name ?? l.title ?? '直播线路',
           url: l.url,

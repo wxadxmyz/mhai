@@ -50,10 +50,22 @@ export function VideoLibrary({
   return (
     <div className="view library">
       <div className="tabs">
-        <button className={tab === 'history' ? 'active' : ''} onClick={(e) => { setTab('history'); (e.currentTarget.closest('.main') as HTMLElement | null)?.scrollTo({ top: 0 }); }}>
+        <button
+          className={tab === 'history' ? 'active' : ''}
+          onClick={(e) => {
+            setTab('history');
+            (e.currentTarget.closest('.main') as HTMLElement | null)?.scrollTo({ top: 0 });
+          }}
+        >
           观看历史
         </button>
-        <button className={tab === 'fav' ? 'active' : ''} onClick={(e) => { setTab('fav'); (e.currentTarget.closest('.main') as HTMLElement | null)?.scrollTo({ top: 0 }); }}>
+        <button
+          className={tab === 'fav' ? 'active' : ''}
+          onClick={(e) => {
+            setTab('fav');
+            (e.currentTarget.closest('.main') as HTMLElement | null)?.scrollTo({ top: 0 });
+          }}
+        >
           影视收藏
         </button>
       </div>
@@ -72,7 +84,16 @@ export function VideoLibrary({
             const prog = library.lib.watchProgress[`${key}:${resumeIdx}`] ?? 0;
             const pct = it.duration ? Math.round((prog / it.duration) * 100) : 0;
             const lraw: any = it.raw ?? {};
-            const lcover = it.cover || lraw.vod_pic || lraw.pic || lraw.poster || lraw.thumb || lraw.cover || lraw.pic_thumb || lraw.vod_pic_thumb || '';
+            const lcover =
+              it.cover ||
+              lraw.vod_pic ||
+              lraw.pic ||
+              lraw.poster ||
+              lraw.thumb ||
+              lraw.cover ||
+              lraw.pic_thumb ||
+              lraw.vod_pic_thumb ||
+              '';
             const show = cross[key] ?? lcover;
             const lhas = !!show;
             return (
@@ -127,7 +148,9 @@ export function VideoLibrary({
                     </span>
                   )}
                 </div>
-                <div className="ptitle" onClick={() => onOpen(it)}>{it.title}</div>
+                <div className="ptitle" onClick={() => onOpen(it)}>
+                  {it.title}
+                </div>
                 <div className="psub">
                   {it.year ?? ''} {it.sourceName ? '· ' + it.sourceName : ''}
                   {pct > 0 ? ` · 看至 ${pct}%` : ''}

@@ -199,7 +199,9 @@ const KEY_DARK = 'mps_skin_dark'; // 跟随系统时使用的暗色皮肤（记�
 const KEY_LIGHT = 'mps_skin_light'; // 跟随系统时使用的亮色皮肤（记忆用户最近选的亮色）
 
 function getSystemDark(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  return (
+    typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+  );
 }
 
 interface Ctx {
@@ -209,7 +211,13 @@ interface Ctx {
   systemMode: 'dark' | 'light'; // 当前系统偏好
   setSkinId: (id: string) => void;
 }
-const ThemeCtx = createContext<Ctx>({ skin: SKINS[0], selectedId: 'night', isAuto: false, systemMode: 'dark', setSkinId: () => {} });
+const ThemeCtx = createContext<Ctx>({
+  skin: SKINS[0],
+  selectedId: 'night',
+  isAuto: false,
+  systemMode: 'dark',
+  setSkinId: () => {},
+});
 
 /**
  * V3.4.4 #5：把主题背景色同步给 Android 系统导航栏。
@@ -248,7 +256,7 @@ function apply(skin: Skin) {
     '--shadow-sm',
     skin.mode === 'light'
       ? '0 1px 2px rgba(20,30,50,.06), 0 6px 16px rgba(20,30,50,.08)'
-      : '0 1px 2px rgba(0,0,0,.28), 0 6px 16px rgba(0,0,0,.22)'
+      : '0 1px 2px rgba(0,0,0,.28), 0 6px 16px rgba(0,0,0,.22)',
   );
   root.style.colorScheme = skin.mode;
   syncNavBar(skin);
@@ -260,11 +268,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // 跟随系统时：按系统明暗选用记忆的暗/亮色皮肤；手动选择：用所选皮肤
   // 用户要求：系统深色→暗夜黑、系统浅色→简洁白（白色）。记忆值优先，仅在从未手动选过时回落到这两个默认。
-  const resolvedId = selectedId === 'auto'
-    ? (systemDark
+  const resolvedId =
+    selectedId === 'auto'
+      ? systemDark
         ? localStorage.getItem(KEY_DARK) || 'night'
-        : localStorage.getItem(KEY_LIGHT) || 'clean')
-    : selectedId;
+        : localStorage.getItem(KEY_LIGHT) || 'clean'
+      : selectedId;
   const skin = SKINS.find((s) => s.id === resolvedId) || SKINS[0];
 
   // 监听系统明暗变化，自动切换

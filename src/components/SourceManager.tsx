@@ -40,7 +40,7 @@ export function SourceManager({
     setMsg(
       r.added > 0
         ? `已导入 ${r.added} 个${r.skipped > 0 ? `，跳过 ${r.skipped} 个已存在的源` : ''}`
-        : (r.errors[0] || '没有可导入的新源（可能都已存在）')
+        : r.errors[0] || '没有可导入的新源（可能都已存在）',
     );
   };
 
@@ -50,7 +50,8 @@ export function SourceManager({
     try {
       const list = decodeSources(text);
       if (list.length === 0) return setMsg('分享码中无有效影视源');
-      for (const s of list) store.add({ name: s.name, type: s.type, baseUrl: s.baseUrl, token: s.token, mountPath: s.extra?.mountPath });
+      for (const s of list)
+        store.add({ name: s.name, type: s.type, baseUrl: s.baseUrl, token: s.token, mountPath: s.extra?.mountPath });
       setMsg(`已从分享码导入 ${list.length} 个影视源`);
     } catch (e: any) {
       setMsg('分享码解析失败：' + (e?.message ?? ''));
@@ -73,15 +74,24 @@ export function SourceManager({
       <div className="page-title-row">
         <h2 className="page-title">仓库管理</h2>
         <div className="toolbar">
-          <button className="primary" onClick={() => setShowModal(true)}><Icon name="plus" size={16} /> 添加影视源</button>
+          <button className="primary" onClick={() => setShowModal(true)}>
+            <Icon name="plus" size={16} /> 添加影视源
+          </button>
           <button onClick={doImportJson}>导入JSON</button>
           <button onClick={doImportShare}>导入分享码</button>
           <button onClick={doExportShare}>导出分享码</button>
           <button onClick={doExportJson}>导出JSON</button>
-          {onOpenSettings && <button onClick={onOpenSettings}><Icon name="settings" size={16} /> 设置</button>}
+          {onOpenSettings && (
+            <button onClick={onOpenSettings}>
+              <Icon name="settings" size={16} /> 设置
+            </button>
+          )}
         </div>
       </div>
-      <p className="muted sm">自定义 API 源 · 支持影视站(苹果CMS) / 直播源 / 云盘(alist)。拖拽排序决定搜索与播放优先级，连接正常时该行显示对勾。分享码可把影视源一键发给朋友。</p>
+      <p className="muted sm">
+        自定义 API 源 · 支持影视站(苹果CMS) / 直播源 /
+        云盘(alist)。拖拽排序决定搜索与播放优先级，连接正常时该行显示对勾。分享码可把影视源一键发给朋友。
+      </p>
 
       <table className="src-table">
         <thead>
@@ -101,30 +111,65 @@ export function SourceManager({
             <tr key={s.id} className={s.enabled ? '' : 'disabled'}>
               <td>{i + 1}</td>
               <td className="src-name">{s.name}</td>
-              <td><span className="badge">{TYPE_LABEL[s.type] ?? s.type}</span></td>
+              <td>
+                <span className="badge">{TYPE_LABEL[s.type] ?? s.type}</span>
+              </td>
               <td className="url">{s.baseUrl || '—'}</td>
               <td>
                 <button className="link" onClick={() => runTest(s)}>
-                  {status[s.id] === 'testing' ? '测试中…' : status[s.id] === 'ok' ? <><Icon name="check" size={14} /> 通</> : status[s.id] === 'fail' ? <><Icon name="x-circle" size={14} /> 不通</> : '测试'}
+                  {status[s.id] === 'testing' ? (
+                    '测试中…'
+                  ) : status[s.id] === 'ok' ? (
+                    <>
+                      <Icon name="check" size={14} /> 通
+                    </>
+                  ) : status[s.id] === 'fail' ? (
+                    <>
+                      <Icon name="x-circle" size={14} /> 不通
+                    </>
+                  ) : (
+                    '测试'
+                  )}
                 </button>
               </td>
-              <td><input type="checkbox" checked={s.enabled} onChange={() => toggle(s.id)} /></td>
               <td>
-                <button className="link" onClick={() => move(s.id, -1)} title="上移"><Icon name="arrow-up" size={16} /></button>
-                <button className="link" onClick={() => move(s.id, 1)} title="下移"><Icon name="arrow-down" size={16} /></button>
+                <input type="checkbox" checked={s.enabled} onChange={() => toggle(s.id)} />
               </td>
-              <td><button className="link danger" onClick={() => remove(s.id)}>删除</button></td>
+              <td>
+                <button className="link" onClick={() => move(s.id, -1)} title="上移">
+                  <Icon name="arrow-up" size={16} />
+                </button>
+                <button className="link" onClick={() => move(s.id, 1)} title="下移">
+                  <Icon name="arrow-down" size={16} />
+                </button>
+              </td>
+              <td>
+                <button className="link danger" onClick={() => remove(s.id)}>
+                  删除
+                </button>
+              </td>
             </tr>
           ))}
           {sorted.length === 0 && (
-            <tr><td colSpan={8} className="empty">还没有影视源，点「+ 添加影视源」开始。</td></tr>
+            <tr>
+              <td colSpan={8} className="empty">
+                还没有影视源，点「+ 添加影视源」开始。
+              </td>
+            </tr>
           )}
         </tbody>
       </table>
 
       <div className="hint-line">{msg}</div>
 
-      {showModal && <AddSourceModal onSubmit={(f) => { add(f); }} onClose={() => setShowModal(false)} />}
+      {showModal && (
+        <AddSourceModal
+          onSubmit={(f) => {
+            add(f);
+          }}
+          onClose={() => setShowModal(false)}
+        />
+      )}
     </div>
   );
 }

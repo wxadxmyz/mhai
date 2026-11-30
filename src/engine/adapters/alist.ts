@@ -20,7 +20,7 @@ export function createAlistSource(cfg: SourceConfig): MediaSource {
           headers,
           body: { parent: mountPath, keywords: keyword },
         }),
-        8000
+        8000,
       );
       const items = data?.data?.content ?? [];
       return items

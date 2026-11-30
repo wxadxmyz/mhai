@@ -33,7 +33,13 @@ let bannerImgCache: Record<string, string> = {};
 // 移到模块级后组件类型恒定，任何 state 变化只做最小更新，卡片树不再重挂、不再闪。
 
 // 热门海报卡（V3.3.0 #1：卡宽/封面高由 JS 实测 px 内联，比例统一 3:4）
-function HotPosterCard({ it, w, h, inlineTitle, onSearch }: {
+function HotPosterCard({
+  it,
+  w,
+  h,
+  inlineTitle,
+  onSearch,
+}: {
   it: HotItem;
   w: number;
   h: number;
@@ -49,25 +55,41 @@ function HotPosterCard({ it, w, h, inlineTitle, onSearch }: {
       onClick={() => onSearch(it.name)}
       title={it.name}
     >
-      <div
-        className="pcover"
-        style={hasCover ? coverSize : { ...coverSize, background: gradientFor(it.name) }}
-      >
-        {hasCover ? <ProxiedImg src={it.pic!} alt="" fallbackText={it.name} /> : <span className="ph-big">{initial(it.name)}</span>}
-        {it.type ? <span className="eps area">{({ tv: '剧', movie: '影', variety: '综', anime: '漫' } as Record<string, string>)[it.type] ?? ''}</span> : (it.area ? <span className="eps area">{(it.area || '').slice(0, 2)}</span> : null)}
+      <div className="pcover" style={hasCover ? coverSize : { ...coverSize, background: gradientFor(it.name) }}>
+        {hasCover ? (
+          <ProxiedImg src={it.pic!} alt="" fallbackText={it.name} />
+        ) : (
+          <span className="ph-big">{initial(it.name)}</span>
+        )}
+        {it.type ? (
+          <span className="eps area">
+            {({ tv: '剧', movie: '影', variety: '综', anime: '漫' } as Record<string, string>)[it.type] ?? ''}
+          </span>
+        ) : it.area ? (
+          <span className="eps area">{(it.area || '').slice(0, 2)}</span>
+        ) : null}
         {it.rating ? <span className="pscore">{it.rating}</span> : null}
         {/* V3.5.3：与原型 1:1 对齐——热门行名字以渐变条内嵌封面底部（原型 .poster .nm），
             取代原来「名字挂在封面下方」的外置标题，视觉更紧凑、和设计稿一致。 */}
         <div className="cover-name hot-nm">{it.name}</div>
       </div>
       {!inlineTitle && <div className="ptitle">{it.name}</div>}
-      {!inlineTitle && <div className="psub">{it.year ?? ''} {it.type ? '· ' + ({ tv: '剧', movie: '影', variety: '综', anime: '漫' }[it.type] ?? '') : ''}</div>}
+      {!inlineTitle && (
+        <div className="psub">
+          {it.year ?? ''} {it.type ? '· ' + ({ tv: '剧', movie: '影', variety: '综', anime: '漫' }[it.type] ?? '') : ''}
+        </div>
+      )}
     </div>
   );
 }
 
 // 热门横排（V3.3.0 #1：JS 实测容器宽，3 卡 px 均分，缝 8px、左右 10px 边距）
-function HotRow({ title, items, onMore, onSearch }: {
+function HotRow({
+  title,
+  items,
+  onMore,
+  onSearch,
+}: {
   title: string;
   items: HotItem[];
   onMore?: () => void;
@@ -79,7 +101,11 @@ function HotRow({ title, items, onMore, onSearch }: {
     <section className="row-section hot-row">
       <div className="row-head">
         <h3>{title}</h3>
-        {onMore && <button className="more-btn" onClick={onMore}>更多 ›</button>}
+        {onMore && (
+          <button className="more-btn" onClick={onMore}>
+            更多 ›
+          </button>
+        )}
       </div>
       {items.length === 0 ? (
         <div className="empty sm">暂无内容</div>
@@ -109,7 +135,13 @@ function HotRow({ title, items, onMore, onSearch }: {
 
 // 顶部「豆瓣热门」轮播大卡：多图层堆叠 crossfade——所有已加载的 banner 图常驻 DOM，
 // 切换仅变 opacity（.hb-layer .35s），旧图垫底直到新图完全盖住，杜绝空窗露底闪黑
-function BannerBlock({ list, idx, imgs, onSwitch, onSearch }: {
+function BannerBlock({
+  list,
+  idx,
+  imgs,
+  onSwitch,
+  onSearch,
+}: {
   list: HotItem[];
   idx: number;
   imgs: Record<string, string>;
@@ -163,20 +195,32 @@ function BannerBlock({ list, idx, imgs, onSwitch, onSearch }: {
         <div className="hb-mask" />
       </div>
       <div className="hb-info">
-        <span className="hb-tag"><span className="db">豆瓣</span> 热门推荐 · 每日精选高分</span>
-        <div className="hb-title">{b.name}{b.year ? `（${b.year}）` : ''}</div>
+        <span className="hb-tag">
+          <span className="db">豆瓣</span> 热门推荐 · 每日精选高分
+        </span>
+        <div className="hb-title">
+          {b.name}
+          {b.year ? `（${b.year}）` : ''}
+        </div>
         {b.rating ? <div className="hb-rating">★ {b.rating}</div> : null}
         {b.desc ? <div className="hb-desc">{b.desc}</div> : null}
       </div>
       <div className="hb-dots">
-        {list.map((_, di) => <span key={di} className={di === i ? 'on' : ''} />)}
+        {list.map((_, di) => (
+          <span key={di} className={di === i ? 'on' : ''} />
+        ))}
       </div>
     </section>
   );
 }
 
 // 「更多」分类全屏页（V3.3.0 #4：JS 实测 3 卡 px 均分 + 显式封面高，杜绝卡片被拉长）
-function MorePage({ title, items, onBack, onSearch }: {
+function MorePage({
+  title,
+  items,
+  onBack,
+  onSearch,
+}: {
   title: string;
   items: HotItem[];
   onBack: () => void;
@@ -192,12 +236,14 @@ function MorePage({ title, items, onBack, onSearch }: {
         onBack();
         return true; // 已消费（关更多页）
       }),
-    [onBack]
+    [onBack],
   );
   return (
     <div className="fullpage more-page">
       <div className="mp-head">
-        <button className="mp-back" onClick={onBack}>‹ 返回</button>
+        <button className="mp-back" onClick={onBack}>
+          ‹ 返回
+        </button>
         <h3>{title}</h3>
       </div>
       <div className="mp-grid" ref={grid.ref} style={{ gap: 12, padding: 14 }}>
@@ -262,9 +308,15 @@ export function Home({
       setBannerIdx(next);
       scheduleAuto();
     };
-    if (!target?.pic || bannerImgCache[target.pic]) { go(); return; }
+    if (!target?.pic || bannerImgCache[target.pic]) {
+      go();
+      return;
+    }
     invoke<string>('fetchimage', { url: target.pic })
-      .then((d) => { putBannerImg(target.pic!, d); go(); })
+      .then((d) => {
+        putBannerImg(target.pic!, d);
+        go();
+      })
       .catch(() => go()); // 取图失败也切（有渐变兜底）
   };
 
@@ -280,10 +332,14 @@ export function Home({
           const d = await invoke<string>('fetchimage', { url: b.pic });
           if (!alive) return;
           putBannerImg(b.pic!, d);
-        } catch { /* 单张失败忽略，该图层保留渐变兜底 */ }
+        } catch {
+          /* 单张失败忽略，该图层保留渐变兜底 */
+        }
       }
     })();
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hotData]);
 
@@ -311,9 +367,7 @@ export function Home({
       .catch(() => setStations([]));
   }, [sources]);
   const activeStationName =
-    activeStation === 'all'
-      ? '全部站点'
-      : stations.find((s) => s.id === activeStation)?.name ?? '全部站点';
+    activeStation === 'all' ? '全部站点' : (stations.find((s) => s.id === activeStation)?.name ?? '全部站点');
 
   // V4.0.10 #5：拉取逻辑抽成 loadHot——失败置 hotFailed，供首屏 effect 与「重新加载」按钮共用。
   const loadHot = useCallback(() => {
@@ -389,7 +443,14 @@ export function Home({
           src="/circle.apng"
           alt="幕海"
           onClick={onOpenSources}
-          style={{ flex: '0 0 36px', width: 36, height: 36, borderRadius: '50%', cursor: 'pointer', objectFit: 'cover' }}
+          style={{
+            flex: '0 0 36px',
+            width: 36,
+            height: 36,
+            borderRadius: '50%',
+            cursor: 'pointer',
+            objectFit: 'cover',
+          }}
         />
         <button className="ht-search" onClick={() => onSearch('')}>
           <Icon name="search" size={18} />
@@ -425,16 +486,38 @@ export function Home({
             onSwitch={switchBanner}
             onSearch={onSearch}
           />
-          <HotRow title="热门电视剧" items={hotData.categories.tv} onMore={() => setMoreView({ cat: 'tv', title: '热门电视剧' })} onSearch={onSearch} />
-          <HotRow title="热门电影" items={hotData.categories.movie} onMore={() => setMoreView({ cat: 'movie', title: '热门电影' })} onSearch={onSearch} />
-          <HotRow title="热门综艺" items={hotData.categories.variety} onMore={() => setMoreView({ cat: 'variety', title: '热门综艺' })} onSearch={onSearch} />
-          <HotRow title="热门动漫" items={hotData.categories.anime} onMore={() => setMoreView({ cat: 'anime', title: '热门动漫' })} onSearch={onSearch} />
+          <HotRow
+            title="热门电视剧"
+            items={hotData.categories.tv}
+            onMore={() => setMoreView({ cat: 'tv', title: '热门电视剧' })}
+            onSearch={onSearch}
+          />
+          <HotRow
+            title="热门电影"
+            items={hotData.categories.movie}
+            onMore={() => setMoreView({ cat: 'movie', title: '热门电影' })}
+            onSearch={onSearch}
+          />
+          <HotRow
+            title="热门综艺"
+            items={hotData.categories.variety}
+            onMore={() => setMoreView({ cat: 'variety', title: '热门综艺' })}
+            onSearch={onSearch}
+          />
+          <HotRow
+            title="热门动漫"
+            items={hotData.categories.anime}
+            onMore={() => setMoreView({ cat: 'anime', title: '热门动漫' })}
+            onSearch={onSearch}
+          />
         </>
       ) : hotFailed ? (
         <div className="empty" style={{ minHeight: 320 }}>
           <div className="big">内容加载失败</div>
           <div className="sm">网络似乎不稳定，检查一下连接后重试吧</div>
-          <button className="act" onClick={loadHot}>重新加载</button>
+          <button className="act" onClick={loadHot}>
+            重新加载
+          </button>
         </div>
       ) : (
         <LoadingSpinner label="正在加载内容…" minHeight={320} />
@@ -477,28 +560,51 @@ export function Home({
             <div className="handle" />
             <div className="eh">
               <h4>选择站点</h4>
-              <button className="ic-btn" onClick={() => setSheetOpen(false)}><Icon name="x" size={16} /></button>
+              <button className="ic-btn" onClick={() => setSheetOpen(false)}>
+                <Icon name="x" size={16} />
+              </button>
             </div>
-            <p className="muted sm" style={{ margin: '-4px 0 10px' }}>当前源的站点列表，选择后主页热搜随之切换。</p>
+            <p className="muted sm" style={{ margin: '-4px 0 10px' }}>
+              当前源的站点列表，选择后主页热搜随之切换。
+            </p>
             <div className="set-list">
-              <div className="set-line" style={{ cursor: 'pointer' }}
-                onClick={() => { setActiveStation('all'); setSheetOpen(false); }}>
+              <div
+                className="set-line"
+                style={{ cursor: 'pointer' }}
+                onClick={() => {
+                  setActiveStation('all');
+                  setSheetOpen(false);
+                }}
+              >
                 <span className="lbl">全部站点</span>
                 <span className="val">聚合</span>
-                {activeStation === 'all' && <Icon name="check" size={18} className="ic" style={{ color: 'var(--accent)' }} />}
+                {activeStation === 'all' && (
+                  <Icon name="check" size={18} className="ic" style={{ color: 'var(--accent)' }} />
+                )}
               </div>
               {stations.map((st) => (
-                <div className="set-line" style={{ cursor: 'pointer' }} key={st.id}
-                  onClick={() => { setActiveStation(st.id); setSheetOpen(false); }}>
+                <div
+                  className="set-line"
+                  style={{ cursor: 'pointer' }}
+                  key={st.id}
+                  onClick={() => {
+                    setActiveStation(st.id);
+                    setSheetOpen(false);
+                  }}
+                >
                   <span className="lbl">{st.name}</span>
                   <span className="val">{((st as any).parentName ?? '') || '子站'}</span>
-                  {activeStation === st.id
-                    ? <Icon name="check" size={18} className="ic" style={{ color: 'var(--accent)' }} />
-                    : <Icon name="chevron-right" size={18} className="ic chev" />}
+                  {activeStation === st.id ? (
+                    <Icon name="check" size={18} className="ic" style={{ color: 'var(--accent)' }} />
+                  ) : (
+                    <Icon name="chevron-right" size={18} className="ic chev" />
+                  )}
                 </div>
               ))}
             </div>
-            <button className="btn block" style={{ marginTop: 12 }} onClick={() => setSheetOpen(false)}>完成</button>
+            <button className="btn block" style={{ marginTop: 12 }} onClick={() => setSheetOpen(false)}>
+              完成
+            </button>
           </div>
         </div>
       )}
