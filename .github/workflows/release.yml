@@ -1,10 +1,14 @@
 name: Release
 
+# Windows 构建改为纯手动：当前阶段只改手机版、TV 端未定版，
+# 推版本 tag 默认只构建 Android。需要 Windows 包时在 Actions 里手动触发本工作流。
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: '要把 Windows 安装包上传到哪个 Release tag（如 v1.0.0）'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -40,7 +44,7 @@ jobs:
           CI: true
           BINDGEN_EXTRA_CLANG_ARGS: -isystem /usr/include/x86_64-linux-gnu
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: '幕海 ${{ github.ref_name }}'
+          tagName: ${{ inputs.version }}
+          releaseName: '幕海 ${{ inputs.version }}'
           releaseBody: '幕海 MuHai Windows 安装包（NSIS）'
           args: ''
