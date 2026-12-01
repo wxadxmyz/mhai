@@ -43,6 +43,11 @@ export interface AppSettings {
   useMediaProxy: boolean;
   // V3.6.8：播放器左下角显示媒体链路诊断浮层（中文）。默认 false，日常不干扰画面。
   showMediaProbe: boolean;
+  // v1.2.1 手机端缓存设置（真实生效）
+  downloadConcurrency: number; // 并发下载数 1~5
+  wifiOnlyDownload: boolean; // 仅 Wi-Fi 下载
+  cacheNextEpisodes: number; // 缓存后续集数 0/1/3/5
+  cacheQuality: 'standard' | 'high' | 'lossless'; // 缓存清晰度（独立于播放默认清晰度）
 }
 
 const KEY = 'mps_settings';
@@ -97,6 +102,10 @@ const DEFAULTS: AppSettings = {
   blocklist: [...DEFAULT_BLOCKLIST],
   useMediaProxy: true,
   showMediaProbe: false,
+  downloadConcurrency: 3,
+  wifiOnlyDownload: false,
+  cacheNextEpisodes: 0,
+  cacheQuality: 'high',
 };
 
 /* ⑭ 全局单例 store（关键修复）

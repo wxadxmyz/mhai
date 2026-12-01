@@ -14,6 +14,8 @@ export function useSwipeBack() {
       tracking = false,
       active = false;
     const onStart = (e: TouchEvent) => {
+      // 播放器（竖屏/横屏/直播）挂载期间禁用边缘返回，避免与画面内左右滑快进/快退手势冲突
+      if ((window as any).__swipeBackDisabled) return;
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
       sx = t.clientX;
@@ -56,6 +58,20 @@ export function useSwipeBack() {
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);
+    };
+  }, []);
+}
+
+/**
+ * 播放器专用：挂载期间关闭边缘滑动返回（画面内左右滑用于快进/快退），卸载时恢复。
+ * 多个播放器同时挂载用计数，避免一个卸载就把另一个的抑制提前解除。
+ */
+export function useDisableSwipeBack() {
+  useEffect(() => {
+    const w = window as any;
+    w.__swipeBackDisabled = (w.__swipeBackDisabled || 0) + 1;
+    return () => {
+      w.__swipeBackDisabled = Math.max(0, (w.__swipeBackDisabled || 1) - 1);
     };
   }, []);
 }

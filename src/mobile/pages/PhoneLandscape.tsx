@@ -1,16 +1,27 @@
-// 手机端横屏播放器：1:1 原型 §7 fsPlayer（画面在手机框内旋转90°）。点播+直播双模式，含小锁/双击/滑动/片头片尾。
-import { useEffect, useRef, useState } from 'react';
+// 手机端横屏播放器：1:1 原型 §7 fsPlayer（画面在手机框内旋转90°）。点播+直播双模式。
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveChannelSource, MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
-import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
+import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
+import type { PlaybackSnapshot } from '../playback';
+import { pushBackHandler } from '@/lib/backStack';
+import { useDisableSwipeBack } from '@/lib/swipeBack';
 import { fmtClock, lineGroupsOf } from '../common';
 import { PhoneIcon } from '../icons';
+import { PhoneCastSheet } from '../PhoneCastSheet';
 import { useDanmakuText } from '@/lib/useDanmaku';
 import { DanmakuLayer } from '@/shared/components/Danmaku';
 
-const QUALITIES = ['4K', '1080P', '720P', '480P', '360P'];
-const SPEEDS = ['1.0x', '1.5x', '2.0x', '0.5x'];
-const SIZES = ['默认', '16:9', '4:3', '填充', '原始', '剪裁'];
+const SPEEDS = [1, 1.5, 2, 0.5];
+const SIZES = [
+  { label: '默认', fit: 'cover' },
+  { label: '16:9', fit: 'contain' },
+  { label: '4:3', fit: 'contain' },
+  { label: '填充', fit: 'fill' },
+  { label: '原始', fit: 'none' },
+  { label: '剪裁', fit: 'cover' },
+];
+const EP_GROUP = 50;
 
 export function PhoneLandscape({
   mode,
@@ -20,6 +31,9 @@ export function PhoneLandscape({
   sources,
   onClose,
   toast,
+  playback,
+  onProgress,
+  openSheet,
 }: {
   mode: 'vod' | 'live';
   item?: MediaItem;
@@ -28,17 +42,24 @@ export function PhoneLandscape({
   sources: SourceConfig[];
   onClose: () => void;
   toast: (m: string) => void;
+  playback?: PlaybackSnapshot;
+  onProgress?: (patch: Partial<PlaybackSnapshot>) => void;
+  openSheet: (title: string, body: React.ReactNode) => void;
 }) {
-  const groups = useMemoGroups(item);
+  // 横屏播放器期间禁用边缘滑动返回，画面内左右滑专用于快进/快退
+  useDisableSwipeBack();
+  const groups = useMemo(() => lineGroupsOf(item ?? { episodes: [] }), [item]);
   const totalEps = groups.reduce((n, g) => n + g.length, 0) || 20;
-  const [ep, setEp] = useState((episodeIndex ?? 0) + 1);
-  const [play, setPlay] = useState(true);
+  const [ep, setEp] = useState((playback?.epIdx ?? episodeIndex ?? 0) + 1);
+  const [play, setPlay] = useState(playback?.playing ?? true);
   const [locked, setLocked] = useState(false);
   const [showLock, setShowLock] = useState(true);
-  const [cur, setCur] = useState(0);
+  const [cur, setCur] = useState(playback?.time ?? 0);
   const [dur, setDur] = useState(2779);
-  const [qual, setQual] = useState(1);
-  const [speed, setSpeed] = useState(0);
+  const [speedIdx, setSpeedIdx] = useState(() => {
+    const i = SPEEDS.indexOf(playback?.speed ?? 1);
+    return i >= 0 ? i : 0;
+  });
   const [size, setSize] = useState(0);
   const [danmu, setDanmu] = useState(false);
   const { items: danmuItems } = useDanmakuText(item?.title, danmu && mode === 'vod');
@@ -46,18 +67,23 @@ export function PhoneLandscape({
   const [markTail, setMarkTail] = useState<number | null>(null);
   const [sheet, setSheet] = useState<{ title: string; body: 'eps' | 'set' | 'channel' | 'cast' } | null>(null);
   const [activeCat, setActiveCat] = useState('频道名称');
+  const [epGroup, setEpGroup] = useState(0);
+  const [buffering, setBuffering] = useState(false);
+  const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const lockTimer = useRef<number | undefined>(undefined);
+  const tipTimer = useRef<number | undefined>(undefined);
+  const playUrlRef = useRef<string>('');
+  const needResume = useRef(Boolean(playback && playback.time > 0 && playback.epIdx === (episodeIndex ?? 0)));
 
-  // 真实播放地址
+  // 真实播放地址：换集 / 下一集 / 上一集都会重挂载，黑屏加载中出画面后消失
   useEffect(() => {
     let alive = true;
+    setBuffering(true);
     (async () => {
       try {
         let url = '';
-        // 网盘直链必须带 Cookie/UA/Referer，否则 403——resolvePlay 把 headers 放进 raw.headers，
-        // 竖屏 PhonePlayer 已透传，横屏这里此前漏传导致网盘/需鉴权源在横屏黑屏，补齐。
         let playHeaders: Record<string, string> | undefined;
         if (mode === 'live') {
           url = channel?.url || '';
@@ -73,14 +99,37 @@ export function PhoneLandscape({
             (item.raw?.headers as Record<string, string> | undefined);
         }
         const v = videoRef.current;
-        if (!alive || !v || !url) return;
+        if (!alive || !v || !url) {
+          setBuffering(false);
+          return;
+        }
+        playUrlRef.current = url;
         attachHlsWithBackend(v, url, {
           headers: playHeaders,
-          onError: () => toast('该线路无法播放'),
+          onError: () => {
+            setBuffering(false);
+            toast('该线路无法播放');
+          },
         });
-        v.play().catch(() => {});
+        v.playbackRate = SPEEDS[speedIdx];
+        const start = () => {
+          if (!alive) return;
+          if (needResume.current && playback && playback.time > 0) {
+            try {
+              v.currentTime = Math.min(playback.time, (v.duration || playback.time) - 1);
+            } catch {
+              /* ignore */
+            }
+            needResume.current = false;
+          }
+          setBuffering(false);
+          setPlay(true);
+          v.play().catch(() => {});
+        };
+        if (v.readyState >= 2) start();
+        else v.addEventListener('loadedmetadata', start, { once: true });
       } catch {
-        /* 忽略 */
+        setBuffering(false);
       }
     })();
     const videoEl = videoRef.current;
@@ -96,66 +145,124 @@ export function PhoneLandscape({
     if (!v) return;
     const onTime = () => setCur(v.currentTime || 0);
     const onMeta = () => setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+    const onWaiting = () => setBuffering(true);
+    const onPlaying = () => setBuffering(false);
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
+    v.addEventListener('waiting', onWaiting);
+    v.addEventListener('playing', onPlaying);
     return () => {
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', onMeta);
+      v.removeEventListener('waiting', onWaiting);
+      v.removeEventListener('playing', onPlaying);
     };
   }, []);
 
-  // 控制条 4 秒自动隐藏
+  // 定时上报进度（回写竖屏，保证同频）
+  useEffect(() => {
+    if (!onProgress) return;
+    const id = window.setInterval(() => {
+      const v = videoRef.current;
+      if (v) onProgress({ time: v.currentTime, playing: !v.paused, speed: v.playbackRate || 1, epIdx: ep - 1 });
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [onProgress, ep]);
+
+  // 控制条 3 秒自动隐藏
   const armHide = () => {
     const el = document.getElementById('fsPlayer');
     el?.classList.remove('hide-ui');
     window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => el?.classList.add('hide-ui'), 4000);
+    hideTimer.current = window.setTimeout(() => el?.classList.add('hide-ui'), 3000);
   };
   useEffect(() => {
     armHide();
     return () => window.clearTimeout(hideTimer.current);
-  }, []);
+  }, [play]);
+
+  // 横屏浮层（选集/设置/选台）挂载时压入返回栈：返回键先关最内层浮层，逐层退出
+  useEffect(() => {
+    if (!sheet) return;
+    return pushBackHandler(() => {
+      setSheet(null);
+      return true; // 已消费：关掉当前浮层
+    });
+  }, [sheet]);
+
+  const showGestureTip = (text: string) => {
+    setGestureTip({ text, id: Date.now() });
+    window.clearTimeout(tipTimer.current);
+    tipTimer.current = window.setTimeout(() => setGestureTip(null), 900);
+  };
 
   const toggleLock = () => {
     const next = !locked;
     setLocked(next);
     setShowLock(true);
     window.clearTimeout(lockTimer.current);
-    lockTimer.current = window.setTimeout(() => setShowLock(false), 4000);
+    lockTimer.current = window.setTimeout(() => setShowLock(false), 3000);
     toast(next ? '已锁定屏幕 · 点画面显示小锁' : '已解锁');
   };
 
-  const seek = (e: React.MouseEvent) => {
+  const seekFromClientX = (clientX: number, el: HTMLElement) => {
     const v = videoRef.current;
-    const bar = e.currentTarget.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(100, ((e.clientX - bar.left) / bar.width) * 100));
+    const bar = el.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(100, ((clientX - bar.left) / bar.width) * 100));
     if (v && Number.isFinite(v.duration)) v.currentTime = (pct / 100) * v.duration;
   };
+  const [dragging, setDragging] = useState(false);
 
   const togglePlay = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (v.paused)
+    if (v.paused) {
       v.play()
         .then(() => setPlay(true))
         .catch(() => {});
-    else {
+    } else {
       v.pause();
       setPlay(false);
     }
+    armHide();
   };
 
-  // 双击：点播暂停/播放；直播提示不支持
+  // 双击暂停/播放 + 滑动快进快退
   const lastTap = useRef(0);
-  const onVideoClick = () => {
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const onVideoTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStart.current = { x: t.clientX, y: t.clientY };
+  };
+  const onVideoTouchEnd = (e: React.TouchEvent) => {
     armHide();
-    const now = Date.now();
-    if (now - lastTap.current < 300) {
-      lastTap.current = 0;
-      if (mode === 'live') return toast('直播为实时播放，不支持暂停/快进');
-      togglePlay();
-    } else {
-      lastTap.current = now;
+    const t = e.changedTouches[0];
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!t || !start) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      const delta = dx > 0 ? 30 : -30;
+      const v = videoRef.current;
+      if (v && Number.isFinite(v.duration) && mode === 'vod') {
+        v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
+        setCur(v.currentTime);
+        setBuffering(true);
+        window.setTimeout(() => setBuffering(false), 350);
+        showGestureTip(`${delta > 0 ? '快进' : '快退'} +${Math.abs(delta)}s`);
+      }
+      return;
+    }
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      const now = Date.now();
+      if (now - lastTap.current < 300) {
+        lastTap.current = 0;
+        if (mode === 'live') return toast('直播为实时播放，不支持暂停/快进');
+        togglePlay();
+      } else {
+        lastTap.current = now;
+      }
     }
   };
 
@@ -164,47 +271,72 @@ export function PhoneLandscape({
     const val = Math.floor(cur);
     if (kind === 'head') setMarkHead((m) => (m === null ? val : null));
     else setMarkTail((m) => (m === null ? val : null));
-    toast(
-      `${kind === 'head' ? '片头' : '片尾'}已${(kind === 'head' ? markHead : markTail) === null ? '设置' : '取消'} · ${fmtClock(val)}`,
-    );
+    toast(`${kind === 'head' ? '片头' : '片尾'}已${(kind === 'head' ? markHead : markTail) === null ? '设置' : '取消'} · ${fmtClock(val)}`);
   };
 
-  const nextEp = () => {
-    if (mode === 'live') return toast('下一个频道');
-    setEp((e) => Math.min(totalEps, e + 1));
-    toast(`下一集 · 第${Math.min(totalEps, ep + 1)}集`);
+  const changeEp = (next: number) => {
+    if (mode === 'live') return;
+    const n = Math.max(1, Math.min(totalEps, next));
+    setEp(n);
+    setBuffering(true);
+    setPlay(true);
+    onProgress?.({ epIdx: n - 1, time: 0, playing: true });
+    toast(`第${n}集`);
   };
-  const prevEp = () => {
-    if (mode === 'live') return toast('上一个频道');
-    setEp((e) => Math.max(1, e - 1));
-    toast(`上一集 · 第${Math.max(1, ep - 1)}集`);
+  const nextEp = () => changeEp(ep + 1);
+  const prevEp = () => changeEp(ep - 1);
+  const replay = () => {
+    const v = videoRef.current;
+    if (v) {
+      v.currentTime = 0;
+      v.play().then(() => setPlay(true)).catch(() => {});
+    }
+    setCur(0);
+    setBuffering(true);
+    window.setTimeout(() => setBuffering(false), 350);
+    toast('已从头重播');
+  };
+
+  const cycleQual = () => {
+    const v = videoRef.current;
+    const levels = getLevels(v);
+    if (!levels.length) return toast('当前线路为单一清晰度');
+    const ordered = [...levels].sort((a, b) => b.height - a.height);
+    const curLvl = getCurrentLevel(v);
+    const idx = ordered.findIndex((l) => l.index === curLvl);
+    const next = idx < 0 ? 0 : (idx + 1) % ordered.length;
+    setLevel(v, ordered[next].index);
+    toast(`清晰度：${ordered[next].height}P`);
   };
 
   const cats = ['频道名称', 'CCTV', '卫视', '地方'];
   const chNames = ['CCTV1', 'CCTV2', 'CCTV5', '湖南卫视', '浙江卫视', '东方卫视', '北京卫视'];
+  const groupCount = Math.ceil(totalEps / EP_GROUP);
+  const groupStart = epGroup * EP_GROUP;
+  const visibleEps = Array.from({ length: Math.min(EP_GROUP, totalEps - groupStart) }, (_, i) => groupStart + i);
 
   return (
     <div className={`fs show${mode === 'live' ? ' live-mode' : ''}${locked ? ' fs-locked' : ''}`} id="fsPlayer">
       <div className="fs-rot-wrap">
         <div className="fs-rot">
-          {/* 画面底 */}
-          <div className="fs-video" id="fsVideo" onClick={onVideoClick}>
+          <div className="fs-video" id="fsVideo" onTouchStart={onVideoTouchStart} onTouchEnd={onVideoTouchEnd}>
             <video
               ref={videoRef}
               playsInline
-              style={{ width: '100%', height: '100%', objectFit: size === 1 ? 'contain' : 'cover' }}
+              style={{ width: '100%', height: '100%', objectFit: SIZES[size].fit as any }}
             />
-            <div className="hint">
-              点击画面显示/隐藏控制条
-              <br />
-              双击播放 / 暂停
-            </div>
+            {buffering && (
+              <div className="fs-buffer">
+                <span className="spin" /> 加载中…
+              </div>
+            )}
+            {gestureTip && <div className="fs-gesture-tip" key={gestureTip.id}>{gestureTip.text}</div>}
             {danmu && danmuItems.length > 0 && (
               <DanmakuLayer
                 active={play}
                 seed={`${item?.id || ''}-${ep}`}
                 items={danmuItems}
-                style={{ size: 18, color: '#fff', opacity: 100, speed: 5, area: 'full', outline: true }}
+                style={{ size: 18, color: '#ffd23f', opacity: 100, speed: 5, area: 'full', outline: true }}
               />
             )}
           </div>
@@ -225,19 +357,11 @@ export function PhoneLandscape({
             <span className="sp" />
             <span className="rate">480B/s</span>
           </div>
-          <div className="ls-buf" style={{ display: play ? 'none' : undefined }}>
-            <div className="dots">
-              <i />
-              <i />
-              <i />
-            </div>
-            开始缓冲，请稍等~
-          </div>
           <button className="ls-play" onClick={toggleLock} style={{ opacity: showLock ? 1 : 0.25 }}>
             <PhoneIcon name={locked ? 'i-lock' : 'i-lock-open'} />
           </button>
           <div className="ls-side">
-            <button onClick={() => toast('投屏功能')}>
+            <button onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}>
               <PhoneIcon name="i-tv" />
               TV
             </button>
@@ -264,8 +388,8 @@ export function PhoneLandscape({
             <span className="ttl">
               {item?.title || '幕海'} · 第{String(ep).padStart(2, '0')}集
             </span>
-            <span className="chip">{QUALITIES[qual]}</span>
-            <button className="act" onClick={() => toast('投屏功能')}>
+            <span className="chip" onClick={cycleQual}>{getLevels(videoRef.current)[0]?.height ? getLevels(videoRef.current)[0].height + 'P' : '高清'}</span>
+            <button className="act" onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}>
               <PhoneIcon name="i-cast" />
             </button>
           </div>
@@ -275,7 +399,23 @@ export function PhoneLandscape({
           <div className="fs-ctl" id="fsCtl">
             <div className="fs-pbar">
               <span className="t">{fmtClock(cur)}</span>
-              <div className="fs-bar" onClick={seek}>
+              <div
+                className={`fs-bar${dragging ? ' dragging' : ''}`}
+                onPointerDown={(e) => {
+                  setDragging(true);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  seekFromClientX(e.clientX, e.currentTarget);
+                }}
+                onPointerMove={(e) => dragging && seekFromClientX(e.clientX, e.currentTarget)}
+                onPointerUp={(e) => {
+                  setDragging(false);
+                  try {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+              >
                 <i style={{ width: `${dur ? (cur / dur) * 100 : 0}%` }} />
                 <b style={{ left: `${dur ? (cur / dur) * 100 : 0}%` }} />
               </div>
@@ -294,20 +434,14 @@ export function PhoneLandscape({
                   <PhoneIcon name="i-chev" />
                   下集
                 </button>
-                <button
-                  className="fs-btn"
-                  onClick={() => {
-                    setCur(0);
-                    toast('已从头重播');
-                  }}
-                >
+                <button className="fs-btn" onClick={replay}>
                   <PhoneIcon name="i-refresh" />
                   重播
                 </button>
               </div>
               <div className="side">
                 <button
-                  className="fs-txt"
+                  className={`fs-txt${danmu ? ' on' : ''}`}
                   onClick={() => {
                     setDanmu(!danmu);
                     toast(danmu ? '弹幕已关' : '弹幕已开');
@@ -318,46 +452,39 @@ export function PhoneLandscape({
                 <button
                   className="fs-txt"
                   onClick={() => {
-                    setSpeed((speed + 1) % SPEEDS.length);
-                    toast('倍速 ' + SPEEDS[(speed + 1) % SPEEDS.length]);
+                    const next = (speedIdx + 1) % SPEEDS.length;
+                    setSpeedIdx(next);
+                    const v = videoRef.current;
+                    if (v) v.playbackRate = SPEEDS[next];
+                    onProgress?.({ speed: SPEEDS[next] });
+                    toast('倍速 ' + SPEEDS[next] + 'x');
                   }}
                 >
-                  {SPEEDS[speed]}
+                  {SPEEDS[speedIdx]}x
                 </button>
                 <button
-                  className="fs-txt"
+                  className={`fs-txt${markHead !== null ? ' marked' : ''}`}
                   onClick={() => setSkip('head')}
-                  style={{ color: markHead !== null ? 'var(--accent)' : undefined }}
                 >
-                  片头
+                  {markHead !== null ? fmtClock(markHead) : '片头'}
                 </button>
                 <button
-                  className="fs-txt"
+                  className={`fs-txt${markTail !== null ? ' marked' : ''}`}
                   onClick={() => setSkip('tail')}
-                  style={{ color: markTail !== null ? 'var(--accent)' : undefined }}
                 >
-                  片尾
+                  {markTail !== null ? fmtClock(markTail) : '片尾'}
                 </button>
+                <button className="fs-txt" onClick={cycleQual}>清晰度</button>
+                <button className="fs-txt" onClick={() => setSheet({ title: '选集', body: 'eps' })}>选集</button>
                 <button
                   className="fs-txt"
                   onClick={() => {
-                    setQual((qual + 1) % QUALITIES.length);
-                    toast('清晰度：' + QUALITIES[(qual + 1) % QUALITIES.length]);
+                    const next = (size + 1) % SIZES.length;
+                    setSize(next);
+                    toast('画面尺寸：' + SIZES[next].label);
                   }}
                 >
-                  {QUALITIES[qual]}
-                </button>
-                <button className="fs-txt" onClick={() => setSheet({ title: '选集', body: 'eps' })}>
-                  选集
-                </button>
-                <button
-                  className="fs-txt"
-                  onClick={() => {
-                    setSize((size + 1) % SIZES.length);
-                    toast('画面尺寸：' + SIZES[(size + 1) % SIZES.length]);
-                  }}
-                >
-                  {SIZES[size]}
+                  {SIZES[size].label}
                 </button>
               </div>
             </div>
@@ -366,26 +493,43 @@ export function PhoneLandscape({
           {/* 横屏内浮层 */}
           {sheet && (
             <div className="fs-ov show" onClick={(e) => e.target === e.currentTarget && setSheet(null)}>
-              <div className="fs-sheet">
+              <div className={`fs-sheet ${sheet.body === 'channel' ? 'leftside' : 'side'}`}>
                 <div className="fs-sh">
                   <h4>{sheet.title}</h4>
+                  <button className="fs-sh-close" onClick={() => setSheet(null)}>
+                    <PhoneIcon name="i-x" />
+                  </button>
                 </div>
                 {sheet.body === 'eps' && (
-                  <div className="fs-epgrid">
-                    {Array.from({ length: totalEps }, (_, i) => (
-                      <button
-                        key={i}
-                        className={ep === i + 1 ? 'on' : ''}
-                        onClick={() => {
-                          setEp(i + 1);
-                          setSheet(null);
-                          toast(`播放第${i + 1}集`);
-                        }}
-                      >
-                        {i + 1}
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    {groupCount > 1 && (
+                      <div className="fs-ep-groups">
+                        {Array.from({ length: groupCount }, (_, i) => (
+                          <span
+                            key={i}
+                            className={i === epGroup ? 'on' : ''}
+                            onClick={() => setEpGroup(i)}
+                          >
+                            {i * EP_GROUP + 1}-{Math.min((i + 1) * EP_GROUP, totalEps)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="fs-epgrid fs-epgrid-lg">
+                      {visibleEps.map((i) => (
+                        <button
+                          key={i}
+                          className={ep === i + 1 ? 'on' : ''}
+                          onClick={() => {
+                            changeEp(i + 1);
+                            setSheet(null);
+                          }}
+                        >
+                          {i + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
                 {sheet.body === 'channel' && (
                   <>
@@ -420,8 +564,4 @@ export function PhoneLandscape({
       </div>
     </div>
   );
-}
-
-function useMemoGroups(item?: MediaItem) {
-  return item ? lineGroupsOf(item) : [];
 }

@@ -30,11 +30,12 @@ function readPersisted(appKey: string): SourceConfig[] {
     const raw = localStorage.getItem(PREFIX + appKey);
     if (raw) {
       const list = JSON.parse(raw);
-      // v2.4.2 起移除内置直连直播源（lives-direct / built-in://lives）。
-      // 已装用户的旧 localStorage 里可能残留该源，这里读取时过滤掉，
-      // 避免仓库管理页仍显示"幕海·内置直播"。
+      // v2.4.2 起移除「内置」直连直播源（built-in://lives 或旧名"幕海·内置直播"）。
+      // 注意：不能按 type==='lives-direct' 全过滤——用户后来自己添加的 m3u 直播订阅
+      // 也是 lives-direct 类型，全过滤会导致「加进去的直播源刷新后消失」（P13）。
+      // 只过滤那条历史内置占位源，保留用户添加的直播源。
       return (Array.isArray(list) ? list : []).filter(
-        (s: SourceConfig) => s.type !== 'lives-direct' && s.baseUrl !== 'built-in://lives',
+        (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
       );
     }
   } catch {

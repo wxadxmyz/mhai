@@ -123,7 +123,7 @@ let tasks: DownloadTask[] = [];
 // 必须在 tasks 声明之后调用：hydrate 会写 tasks，提前调用会落入 let 的暂时性死区（TDZ）
 hydrate();
 const listeners = new Set<() => void>();
-let opts = { notifyDownload: true };
+let opts = { notifyDownload: true, concurrency: 3, wifiOnly: false };
 function emit() {
   for (const l of listeners) l();
 }
@@ -131,11 +131,55 @@ function setState(patch: Partial<DownloadTask>, id: string) {
   tasks = tasks.map((t) => (t.id === id ? { ...t, ...patch } : t));
   emit();
   // 终态立即落盘；进行中按节流落盘
-  persist(patch.status === 'done' || patch.status === 'error');
+  const terminal = patch.status === 'done' || patch.status === 'error';
+  persist(terminal);
+  // 一个任务结束（或失败）后，补位启动等待队列中的任务 —— 并发数真实生效
+  if (terminal) pump();
 }
-// 由设置页注入「下载完成是否系统通知」等偏好
+// 由设置页注入「下载完成是否系统通知 / 并发数 / 仅 WiFi」等偏好
 export function setDownloadOptions(o: Partial<typeof opts>) {
   opts = { ...opts, ...o };
+  // 并发数放宽时，立刻补位启动等待中的任务
+  pump();
+}
+
+/** 当前是否处于 Wi-Fi（仅 WiFi 下载偏好用）。拿不到网络信息时按「允许」处理，避免误拦。 */
+function isWifi(): boolean {
+  try {
+    const c = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+    if (!c || !c.type) return true;
+    return c.type === 'wifi' || c.type === 'ethernet';
+  } catch {
+    return true;
+  }
+}
+
+/** 并发调度：最多 opts.concurrency 个 downloading，其余保持 pending。 */
+function pump() {
+  const running = tasks.filter((t) => t.status === 'downloading').length;
+  const slots = Math.max(1, Math.min(5, opts.concurrency)) - running;
+  if (slots <= 0) return;
+  const waiting = tasks.filter((t) => t.status === 'pending').slice(0, slots);
+  for (const t of waiting) {
+    // 仅 WiFi 下载：检测到非 Wi-Fi 时如实标记失败，不偷偷下载
+    if (opts.wifiOnly && !isWifi()) {
+      setState({ status: 'error', error: '已开启「仅 Wi-Fi 下载」，当前非 Wi-Fi 网络' }, t.id);
+      continue;
+    }
+    setState({ status: 'downloading' }, t.id);
+    runTask(t);
+  }
+}
+
+function runTask(t: DownloadTask) {
+  realDownload(t.item)
+    .then(() => {
+      setState({ progress: 100, status: 'done' }, t.id);
+      if (opts.notifyDownload) notify(`下载完成：${t.item.title}`, '已保存到磁盘。');
+    })
+    .catch((err: any) => {
+      setState({ status: 'error', error: err?.message ?? '下载失败' }, t.id);
+    });
 }
 
 // 真实下载：
@@ -216,21 +260,11 @@ export const downloadStore = {
     // 否则会被下面的"已存在"判定挡住，用户点了没反应。
     const existing = tasks.find((t) => t.id === id);
     if (existing && existing.status !== 'error') return;
-    tasks = [{ id, item, progress: 0, status: 'downloading' }, ...tasks.filter((t) => t.id !== id)];
+    // 入 pending 队列，由 pump 按并发数真实调度（仅 WiFi 偏好也在这里判定）
+    tasks = [{ id, item, progress: 0, status: 'pending' }, ...tasks.filter((t) => t.id !== id)];
     emit();
     persist(true);
-    realDownload(item)
-      .then(() => {
-        setState({ progress: 100, status: 'done' }, id);
-        // P2-17 下载完成系统通知（桌面端 Tauri 通知插件；网页端用 Web Notification）
-        if (opts.notifyDownload) {
-          notify(`下载完成：${item.title}`, '已保存到磁盘。');
-        }
-      })
-      .catch((err: any) => {
-        // 如实标记失败：不模拟进度、不假装完成
-        setState({ status: 'error', error: err?.message ?? '下载失败' }, id);
-      });
+    pump();
   },
   remove(id: string) {
     tasks = tasks.filter((t) => t.id !== id);

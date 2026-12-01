@@ -453,11 +453,9 @@ export default function VideoApp() {
               {/* 定版 §7/§8：手机首页 1:1 重写（原型结构 + 真实源数据），老 Home 暂留作回退对照 */}
               <PhoneHome
                 sources={store.sources}
-                onOpenDetail={openDetail}
-                onSearch={goSearch}
+                onCardClick={goSearch}
+                onSearchOpen={() => goSearch('')}
                 onOpenSources={openSources}
-                onAddSource={openSources}
-                onImportSource={openSources}
               />
             </ErrorBoundary>
           )}

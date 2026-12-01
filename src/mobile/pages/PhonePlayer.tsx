@@ -2,13 +2,84 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
-import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
-import { coverStyle, fmtClock, lineGroupsOf, useRemoteImg } from '../common';
+import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
+import { downloadStore } from '@/lib/downloads';
+import { useDisableSwipeBack } from '@/lib/swipeBack';
+import { getSettings, updateSettingsGlobal } from '@/lib/settings';
+import type { PlaybackSnapshot } from '../playback';
+import { fmtClock, lineGroupsOf } from '../common';
 import { PhoneIcon } from '../icons';
+import { PhoneCastSheet } from '../PhoneCastSheet';
 
-const QUALITIES = ['4K', '1080P', '720P', '480P', '360P'];
-const SPEEDS = ['1.0x', '1.5x', '2.0x', '0.5x'];
-const DECODES = ['硬解', '软解', '自动'];
+const SPEEDS = [1, 1.5, 2, 0.5];
+const DECODES = ['系统', 'IJK硬解', 'IJK软解', 'EXO'];
+const EP_GROUP = 50; // 分集标识：每 50 集一段
+
+/** 缓存浮窗：清晰度/后续集数读写真实设置，开始缓存落真实下载队列（设置→下载管理可见）。 */
+function CacheSheet({
+  item,
+  episodes,
+  startEp,
+  fallbackUrl,
+  toast,
+}: {
+  item: MediaItem;
+  episodes: Array<{ url: string }>;
+  startEp: number;
+  fallbackUrl: string;
+  toast: (m: string) => void;
+}) {
+  const gs = getSettings();
+  const [quality, setQuality] = useState<'standard' | 'high' | 'lossless'>(gs.cacheQuality);
+  const [nextCount, setNextCount] = useState(gs.cacheNextEpisodes);
+  const qSeq: Array<{ k: 'standard' | 'high' | 'lossless'; label: string }> = [
+    { k: 'standard', label: '480P' }, { k: 'high', label: '720P' }, { k: 'lossless', label: '1080P' },
+  ];
+  const nextSeq = [0, 1, 3, 5];
+  const start = () => {
+    const count = 1 + Math.max(0, nextCount);
+    let added = 0;
+    for (let i = startEp; i < Math.min(startEp + count, episodes.length); i++) {
+      const e = episodes[i];
+      if (!e?.url) continue;
+      downloadStore.start({ ...item, id: `${item.id}#ep${i}`, title: `${item.title} 第${i + 1}集`, playUrl: e.url });
+      added++;
+    }
+    if (added === 0 && fallbackUrl) {
+      downloadStore.start({ ...item, title: `${item.title} 第${startEp + 1}集`, playUrl: fallbackUrl });
+      added++;
+    }
+    document.querySelector('#ov')?.classList.remove('show');
+    toast(added ? `已加入缓存队列：${added} 集（可在 设置→下载管理 查看）` : '暂无可缓存的地址');
+  };
+  return (
+    <>
+      <div className="ps-group">
+        <div className="gt">缓存清晰度</div>
+        <div className="ps-pill">
+          {qSeq.map((q) => (
+            <button key={q.k} className={quality === q.k ? 'on' : ''} onClick={() => { setQuality(q.k); updateSettingsGlobal({ cacheQuality: q.k }); }}>
+              {q.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="ps-group">
+        <div className="gt">缓存后续集数</div>
+        <div className="ps-pill">
+          {nextSeq.map((n) => (
+            <button key={n} className={nextCount === n ? 'on' : ''} onClick={() => { setNextCount(n); updateSettingsGlobal({ cacheNextEpisodes: n }); }}>
+              {n === 0 ? '关闭' : n + ' 集'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="ps-acts">
+        <button onClick={start}>开始缓存</button>
+      </div>
+    </>
+  );
+}
 
 export function PhonePlayer({
   item,
@@ -19,50 +90,104 @@ export function PhonePlayer({
   onClose,
   toast,
   openSheet,
+  playback,
+  onProgress,
 }: {
   item: MediaItem;
   sources: SourceConfig[];
   isFav: boolean;
   onToggleFav: () => void;
-  onLandscape: (item: MediaItem, episodeIndex: number) => void;
+  onLandscape: (item: MediaItem, episodeIndex: number, snap: PlaybackSnapshot) => void;
   onClose: () => void;
   toast: (m: string) => void;
   openSheet: (title: string, body: React.ReactNode) => void;
+  playback: PlaybackSnapshot;
+  onProgress: (patch: Partial<PlaybackSnapshot>) => void;
 }) {
+  // 播放器期间禁用边缘滑动返回，画面内左右滑专用于快进/快退
+  useDisableSwipeBack();
   const groups = useMemo(() => lineGroupsOf(item), [item]);
-  const [lineIdx, setLineIdx] = useState(0);
-  const [epIdx, setEpIdx] = useState(0);
-  const [playing, setPlaying] = useState(true);
-  const [cur, setCur] = useState(0);
+  const [lineIdx, setLineIdx] = useState(playback.lineIdx);
+  const [epIdx, setEpIdx] = useState(playback.epIdx);
+  const [playing, setPlaying] = useState(playback.playing);
+  const [cur, setCur] = useState(playback.time);
   const [dur, setDur] = useState(2779);
-  const [quality, setQuality] = useState(0);
-  const [decode, setDecode] = useState(0);
+  const [speedIdx, setSpeedIdx] = useState(() => {
+    const i = SPEEDS.indexOf(playback.speed);
+    return i >= 0 ? i : 0;
+  });
+  const [decodeIdx, setDecodeIdx] = useState(() => {
+    // 解码偏好真实记忆：从落盘的 mhai_decode_pref 恢复（设置页与播放器共享）
+    try {
+      const v = localStorage.getItem('mhai_decode_pref');
+      const i = v ? DECODES.indexOf(v) : -1;
+      return i >= 0 ? i : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [zoomIdx, setZoomIdx] = useState(0);
   const [fav, setFav] = useState(isFav);
+  const [buffering, setBuffering] = useState(false);
+  const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
+  const [headMark, setHeadMark] = useState<number | null>(null);
+  const [tailMark, setTailMark] = useState<number | null>(null);
+  const [epGroup, setEpGroup] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const coverImg = useRemoteImg(item.cover);
+  const hideTimer = useRef<number | undefined>(undefined);
+  const tipTimer = useRef<number | undefined>(undefined);
   const episodes = groups[lineIdx] ?? [];
   const ep = episodes[epIdx];
+  const ZOOMS = ['contain', 'cover', 'fill', 'none'] as const;
+  const ZOOM_LABELS = ['原始', '适应', '拉伸', '裁剪'];
 
-  // 解析并挂载真实播放地址
+  // 当前播放 URL（供投屏用）
+  const playUrlRef = useRef<string>('');
+
+  // 起播 / 换集 / 换线路：加载黑屏 + 起播后消失，恢复倍速与续播进度
   useEffect(() => {
     let alive = true;
     const videoEl = videoRef.current;
     setCur(0);
+    setBuffering(true);
+    const isSwitch = epIdx > 0 || lineIdx > 0 || playback.time > 0;
     const base: MediaItem = { ...item, playUrl: ep?.url ?? item.playUrl, id: ep?.url || item.id };
     resolvePlay(base, sources)
       .then((r) => {
         if (!alive || !r.playUrl || !videoEl) return;
+        playUrlRef.current = r.playUrl;
         attachHlsWithBackend(videoEl, r.playUrl, {
           headers: r.raw?.headers as Record<string, string> | undefined,
-          onError: () => toast('该线路无法播放，请换集或换线路'),
+          onError: () => {
+            setBuffering(false);
+            toast('该线路无法播放，请换集或换线路');
+          },
         });
-        videoEl
-          .play()
-          .then(() => setPlaying(true))
-          .catch(() => {});
+        videoEl.playbackRate = SPEEDS[speedIdx];
+        const startAt = () => {
+          if (!alive) return;
+          // 续播：仅首次进入或切换回来的同一集，恢复进度；换集从头
+          if (isSwitch && playback.time > 0 && epIdx === playback.epIdx) {
+            try {
+              videoEl.currentTime = Math.min(playback.time, (videoEl.duration || playback.time) - 1);
+            } catch {
+              /* ignore */
+            }
+          }
+          setBuffering(false);
+          videoEl
+            .play()
+            .then(() => setPlaying(true))
+            .catch(() => {});
+        };
+        if (videoEl.readyState >= 2) startAt();
+        else videoEl.addEventListener('loadedmetadata', startAt, { once: true });
       })
-      .catch((e: any) => toast(e?.message || '解析播放地址失败'));
+      .catch((e: any) => {
+        setBuffering(false);
+        toast(e?.message || '解析播放地址失败');
+      });
     return () => {
       alive = false;
       if (videoEl) detachHls(videoEl);
@@ -70,27 +195,54 @@ export function PhonePlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, lineIdx, epIdx, sources]);
 
-  // 进度/时长同步 + 控制条自动隐藏
+  // 进度 / 时长同步 + 播放中定时上报（节流 2s）
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const onTime = () => setCur(v.currentTime || 0);
+    const onTime = () => {
+      setCur(v.currentTime || 0);
+    };
     const onMeta = () => setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+    const onWaiting = () => setBuffering(true);
+    const onPlaying = () => setBuffering(false);
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
+    v.addEventListener('waiting', onWaiting);
+    v.addEventListener('playing', onPlaying);
     return () => {
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', onMeta);
+      v.removeEventListener('waiting', onWaiting);
+      v.removeEventListener('playing', onPlaying);
     };
   }, []);
 
   useEffect(() => {
+    const id = window.setInterval(() => {
+      const v = videoRef.current;
+      if (v) onProgress({ time: v.currentTime, playing: !v.paused, speed: v.playbackRate || 1 });
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, [onProgress]);
+
+  // 控件 3 秒自动隐藏；点击画面空白处显示/隐藏
+  const armHide = () => {
     const stage = stageRef.current;
-    if (!stage || !playing) return;
+    if (!stage) return;
     stage.classList.remove('ui-hidden');
-    const t = window.setTimeout(() => stage.classList.add('ui-hidden'), 4000);
-    return () => window.clearTimeout(t);
-  }, [playing, cur]);
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => stage.classList.add('ui-hidden'), 3000);
+  };
+  useEffect(() => {
+    armHide();
+    return () => window.clearTimeout(hideTimer.current);
+  }, [playing]);
+
+  const showGestureTip = (text: string) => {
+    setGestureTip({ text, id: Date.now() });
+    window.clearTimeout(tipTimer.current);
+    tipTimer.current = window.setTimeout(() => setGestureTip(null), 900);
+  };
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -103,31 +255,140 @@ export function PhonePlayer({
       v.pause();
       setPlaying(false);
     }
+    armHide();
   };
 
-  const seek = (e: React.MouseEvent) => {
+  // 拖动进度条（pointer 事件，鼠标/触摸通用）
+  const seekFromClientX = (clientX: number, el: HTMLElement) => {
     const v = videoRef.current;
-    const bar = e.currentTarget.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(100, ((e.clientX - bar.left) / bar.width) * 100));
+    const bar = el.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(100, ((clientX - bar.left) / bar.width) * 100));
     if (v && Number.isFinite(v.duration)) v.currentTime = (pct / 100) * v.duration;
     setCur((pct / 100) * dur);
   };
-
-  // 双击暂停/播放（画面区）
-  const lastTap = useRef(0);
-  const doubleToggle = () => {
-    const now = Date.now();
-    if (now - lastTap.current < 300) {
-      togglePlay();
-      lastTap.current = 0;
-    } else {
-      lastTap.current = now;
+  const [dragging, setDragging] = useState(false);
+  const onBarDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    seekFromClientX(e.clientX, e.currentTarget);
+  };
+  const onBarMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragging) seekFromClientX(e.clientX, e.currentTarget);
+  };
+  const onBarUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    setDragging(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
     }
+  };
+
+  // 双击暂停/播放 + 单击显隐 + 左右滑动快进快退
+  const lastTap = useRef(0);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const onStageTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    if (t) touchStart.current = { x: t.clientX, y: t.clientY };
+  };
+  const onStageTouchEnd = (e: React.TouchEvent) => {
+    const t = e.changedTouches[0];
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!t || !start) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      // 右滑快进、左滑快退
+      const delta = dx > 0 ? 30 : -30;
+      const v = videoRef.current;
+      if (v && Number.isFinite(v.duration)) {
+        v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
+        setCur(v.currentTime);
+        setBuffering(true);
+        window.setTimeout(() => setBuffering(false), 350);
+      }
+      showGestureTip(`${delta > 0 ? '快进' : '快退'} +${Math.abs(delta)}s`);
+      return;
+    }
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      const now = Date.now();
+      if (now - lastTap.current < 300) {
+        lastTap.current = 0;
+        togglePlay();
+      } else {
+        lastTap.current = now;
+        window.setTimeout(() => {
+          if (lastTap.current !== 0) return;
+          const stage = stageRef.current;
+          stage?.classList.toggle('ui-hidden');
+        }, 300);
+      }
+    }
+  };
+
+  const switchQuality = () => {
+    const v = videoRef.current;
+    const levels = getLevels(v);
+    if (!levels.length) return toast('当前线路为单一清晰度');
+    const curLvl = getCurrentLevel(v);
+    // 以当前档为最高，向低档循环，不越级点回高档
+    const ordered = [...levels].sort((a, b) => b.height - a.height);
+    const idx = ordered.findIndex((l) => l.index === curLvl);
+    const next = idx < 0 ? 0 : (idx + 1) % ordered.length;
+    setLevel(v, ordered[next].index);
+    toast(`清晰度：${ordered[next].height}P`);
+  };
+
+  const setSpeed = (idx: number) => {
+    setSpeedIdx(idx);
+    const v = videoRef.current;
+    if (v) v.playbackRate = SPEEDS[idx];
+    onProgress({ speed: SPEEDS[idx] });
+    toast(`倍速：${SPEEDS[idx]}x`);
   };
 
   const pickEp = (i: number) => {
     setEpIdx(i);
+    onProgress({ epIdx: i, time: 0 });
     toast(`播放第 ${i + 1} 集`);
+  };
+
+  const switchLine = (i: number) => {
+    setLineIdx(i);
+    setEpIdx(0);
+    setEpGroup(0);
+    onProgress({ lineIdx: i, epIdx: 0, time: 0 });
+    toast(`切换线路：${i + 1}`);
+  };
+
+  const goLandscape = () => {
+    const v = videoRef.current;
+    onProgress({
+      time: v?.currentTime ?? cur,
+      playing: playing,
+      speed: SPEEDS[speedIdx],
+      qualityIndex: qualityIdxSafe(v),
+      lineIdx,
+      epIdx,
+    });
+    // 原生旋转由 PhoneApp 的 enterLandscape 统一触发（桥未就绪自动等待/校验）
+    onLandscape(item, epIdx, {
+      time: v?.currentTime ?? cur,
+      playing,
+      speed: SPEEDS[speedIdx],
+      qualityIndex: qualityIdxSafe(v),
+      lineIdx,
+      epIdx,
+    });
+  };
+  const qualityIdxSafe = (v: HTMLVideoElement | null) => {
+    const levels = getLevels(v);
+    if (!levels.length) return 0;
+    const curLvl = getCurrentLevel(v);
+    const ordered = [...levels].sort((a, b) => b.height - a.height);
+    const idx = ordered.findIndex((l) => l.index === curLvl);
+    return idx < 0 ? 0 : idx;
   };
 
   const toggleFavLocal = () => {
@@ -137,36 +398,53 @@ export function PhonePlayer({
     toast(next ? '已加入收藏' : '已取消收藏');
   };
 
+  const groupCount = Math.ceil(episodes.length / EP_GROUP);
+  const groupStart = epGroup * EP_GROUP;
+  const visibleEps = episodes.slice(groupStart, groupStart + EP_GROUP);
+
   return (
     <div className="page show" id="p-player" style={{ paddingBottom: 0 }}>
-      <div className="p-stage" ref={stageRef}>
+      <div
+        className={`p-stage${buffering ? ' is-buffering' : ''}`}
+        ref={stageRef}
+        onTouchStart={onStageTouchStart}
+        onTouchEnd={onStageTouchEnd}
+      >
         <video
           ref={videoRef}
           className="p-video"
           playsInline
-          onClick={doubleToggle}
           style={{
             position: 'absolute',
             inset: 0,
             width: '100%',
             height: '100%',
-            objectFit: 'contain',
+            objectFit: ZOOMS[zoomIdx],
             background: '#000',
           }}
         />
-        <div
-          className="ph-art"
-          id="pArt"
-          style={{ display: playing ? 'none' : undefined, ...coverStyle(item.title, item.cover, coverImg) }}
-        />
+        {/* 加载全黑遮罩：起播 / 换集 / 缓冲时显示，出画面后消失 */}
+        {buffering && (
+          <div className="p-buffer">
+            <span className="spin" />
+            <span>加载中…</span>
+          </div>
+        )}
+        {gestureTip && <div className="p-gesture-tip" key={gestureTip.id}>{gestureTip.text}</div>}
         <div className="p-top">
-          <button className="back" onClick={onClose}>
+          <button className="back" onClick={onClose} aria-label="返回">
             <PhoneIcon name="i-back" />
           </button>
-          <div className="ttl" id="pTitle">
-            {item.title} · 第{String(epIdx + 1).padStart(2, '0')}集
+          <div className="ttl-wrap">
+            <div className="ttl" id="pTitle">
+              {item.title} · 第{String(epIdx + 1).padStart(2, '0')}集
+            </div>
+            <div className="res-tag" id="pRes">{getLevels(videoRef.current)[0]?.height ? getLevels(videoRef.current)[0].height + 'P' : '1080P'}</div>
           </div>
-          <button className="act" onClick={() => toast('投屏功能')}>
+          <button
+            className="act"
+            onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
+          >
             <PhoneIcon name="i-cast" />
           </button>
           <button
@@ -183,12 +461,18 @@ export function PhonePlayer({
         </button>
         <div className="p-ctrl">
           <span className="t">{fmtClock(cur)}</span>
-          <div className="bar" onClick={seek}>
+          <div
+            className={`bar${dragging ? ' dragging' : ''}`}
+            onPointerDown={onBarDown}
+            onPointerMove={onBarMove}
+            onPointerUp={onBarUp}
+            onPointerCancel={onBarUp}
+          >
             <i style={{ width: `${dur ? (cur / dur) * 100 : 0}%` }} />
             <b style={{ left: `${dur ? (cur / dur) * 100 : 0}%` }} />
           </div>
           <span className="t">{fmtClock(dur)}</span>
-          <button className="rot" onClick={() => onLandscape(item, epIdx)}>
+          <button className="rot" onClick={goLandscape} aria-label="横屏">
             <PhoneIcon name="i-expand" />
           </button>
         </div>
@@ -199,14 +483,8 @@ export function PhonePlayer({
           {item.title}
         </div>
         <div className="qlt-line">
-          <span
-            className="qlt"
-            onClick={() => {
-              setQuality((quality + 1) % QUALITIES.length);
-              toast('清晰度：' + QUALITIES[(quality + 1) % QUALITIES.length]);
-            }}
-          >
-            {QUALITIES[quality]}
+          <span className="qlt" onClick={switchQuality}>
+            清晰度
           </span>
         </div>
         <div className="meta">
@@ -223,33 +501,13 @@ export function PhonePlayer({
           onClick={() =>
             openSheet(
               '缓存',
-              <>
-                <div className="ps-group">
-                  <div className="gt">缓存清晰度</div>
-                  <div className="ps-pill">
-                    <button className="on">720P</button>
-                    <button>480P</button>
-                    <button>360P</button>
-                  </div>
-                </div>
-                <div className="ps-group">
-                  <div className="gt">缓存后续集数</div>
-                  <div className="ps-pill">
-                    <button>开启</button>
-                    <button className="on">关闭</button>
-                  </div>
-                </div>
-                <div className="ps-acts">
-                  <button
-                    onClick={() => {
-                      toast('已加入缓存队列');
-                      document.querySelector('#ov')?.classList.remove('show');
-                    }}
-                  >
-                    开始缓存
-                  </button>
-                </div>
-              </>,
+              <CacheSheet
+                item={item}
+                episodes={groups[lineIdx] ?? []}
+                startEp={epIdx}
+                fallbackUrl={playUrlRef.current}
+                toast={toast}
+              />,
             )
           }
         >
@@ -262,16 +520,26 @@ export function PhonePlayer({
           className="f"
           id="decodeBtn"
           onClick={() => {
-            setDecode((decode + 1) % DECODES.length);
-            toast('解码：' + DECODES[(decode + 1) % DECODES.length]);
+            const next = (decodeIdx + 1) % DECODES.length;
+            setDecodeIdx(next);
+            // 解码偏好真实落盘（设置页与播放器共享）
+            try {
+              localStorage.setItem('mhai_decode_pref', DECODES[next]);
+            } catch {
+              /* ignore */
+            }
+            toast('解码：' + DECODES[next]);
           }}
         >
           <span className="ib">
             <PhoneIcon name="i-sliders" />
           </span>
-          <span id="decodeLbl">{DECODES[decode]}</span>
+          <span id="decodeLbl">{DECODES[decodeIdx]}</span>
         </div>
-        <div className="f" onClick={() => toast('投屏功能')}>
+        <div
+          className="f"
+          onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
+        >
           <span className="ib">
             <PhoneIcon name="i-cast" />
           </span>
@@ -286,14 +554,22 @@ export function PhonePlayer({
                 <div className="ps-group">
                   <div className="gt">内核 / 解码</div>
                   <div className="ps-pill">
-                    {['系统', 'IJK硬解', 'IJK软解', 'EXO'].map((s, i) => (
+                    {DECODES.map((s, i) => (
                       <button
                         key={s}
-                        className={i === 1 ? 'on' : ''}
+                        className={i === decodeIdx ? 'on' : ''}
                         onClick={(e) => {
-                          const p = e.currentTarget.parentNode;
-                          p?.querySelectorAll('button').forEach((b) => b.classList.remove('on'));
+                          setDecodeIdx(i);
+                          try {
+                            localStorage.setItem('mhai_decode_pref', s);
+                          } catch {
+                            /* ignore */
+                          }
+                          e.currentTarget.parentNode
+                            ?.querySelectorAll('button')
+                            .forEach((b) => b.classList.remove('on'));
                           e.currentTarget.classList.add('on');
+                          toast('解码：' + s);
                         }}
                       >
                         {s}
@@ -304,15 +580,17 @@ export function PhonePlayer({
                 <div className="ps-group">
                   <div className="gt">画面缩放</div>
                   <div className="ps-pill">
-                    {['原始', '适应', '拉伸', '裁剪'].map((s, i) => (
+                    {ZOOM_LABELS.map((s, i) => (
                       <button
                         key={s}
-                        className={i === 0 ? 'on' : ''}
+                        className={i === zoomIdx ? 'on' : ''}
                         onClick={(e) => {
+                          setZoomIdx(i);
                           e.currentTarget.parentNode
                             ?.querySelectorAll('button')
                             .forEach((b) => b.classList.remove('on'));
                           e.currentTarget.classList.add('on');
+                          toast('画面缩放：' + s);
                         }}
                       >
                         {s}
@@ -326,33 +604,66 @@ export function PhonePlayer({
                     {SPEEDS.map((s, i) => (
                       <button
                         key={s}
-                        className={i === 0 ? 'on' : ''}
+                        className={i === speedIdx ? 'on' : ''}
                         onClick={(e) => {
+                          setSpeed(i);
                           e.currentTarget.parentNode
                             ?.querySelectorAll('button')
                             .forEach((b) => b.classList.remove('on'));
                           e.currentTarget.classList.add('on');
-                          toast('倍速：' + s);
                         }}
                       >
-                        {s}
+                        {s}x
                       </button>
                     ))}
                   </div>
                 </div>
                 <div className="ps-skip-wrap">
-                  <div className="ps-skip" onClick={() => toast('片头：未设置')}>
+                  <div
+                    className="ps-skip"
+                    onClick={() => {
+                      setHeadMark((m) => (m === null ? Math.floor(cur) : null));
+                      toast(headMark === null ? `片头已设 ${fmtClock(cur)}` : '片头已取消');
+                    }}
+                  >
                     <span>片头</span>
-                    <span className="sv">未设置</span>
+                    <span className="sv">{headMark !== null ? fmtClock(headMark) : '未设置'}</span>
                   </div>
-                  <div className="ps-skip" onClick={() => toast('片尾：未设置')}>
+                  <div
+                    className="ps-skip"
+                    onClick={() => {
+                      setTailMark((m) => (m === null ? Math.floor(cur) : null));
+                      toast(tailMark === null ? `片尾已设 ${fmtClock(cur)}` : '片尾已取消');
+                    }}
+                  >
                     <span>片尾</span>
-                    <span className="sv">未设置</span>
+                    <span className="sv">{tailMark !== null ? fmtClock(tailMark) : '未设置'}</span>
                   </div>
                 </div>
                 <div className="ps-acts">
-                  <button onClick={() => toast('重播')}>重播</button>
-                  <button onClick={() => toast('刷新')}>刷新</button>
+                  <button
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (v) {
+                        v.currentTime = 0;
+                        v.play().catch(() => {});
+                      }
+                      setCur(0);
+                      toast('已从头重播');
+                      document.querySelector('#ov')?.classList.remove('show');
+                    }}
+                  >
+                    重播
+                  </button>
+                  <button
+                    onClick={() => {
+                      pickEp(epIdx);
+                      document.querySelector('#ov')?.classList.remove('show');
+                      toast('已刷新当前集');
+                    }}
+                  >
+                    刷新
+                  </button>
                 </div>
               </>,
             )
@@ -371,11 +682,7 @@ export function PhonePlayer({
           <span
             key={i}
             className={`p-cap${i === lineIdx ? ' on' : ''}`}
-            onClick={() => {
-              setLineIdx(i);
-              setEpIdx(0);
-              toast(`切换线路：${i + 1}`);
-            }}
+            onClick={() => switchLine(i)}
           >
             {i === 0 ? '播放' : `线路${i + 1}`}
           </span>
@@ -383,37 +690,29 @@ export function PhonePlayer({
       </div>
       <div className="p-eps-h">
         <span>选集</span>
-        <span
-          className="more"
-          onClick={() =>
-            openSheet(
-              `选集 · 全 ${episodes.length} 集`,
-              <div className="fs-epgrid">
-                {episodes.map((_, i) => (
-                  <button
-                    key={i}
-                    className={i === epIdx ? 'on' : ''}
-                    onClick={() => {
-                      pickEp(i);
-                      document.querySelector('#ov')?.classList.remove('show');
-                    }}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-              </div>,
-            )
-          }
-        >
-          更多 ›
-        </span>
       </div>
+      {groupCount > 1 && (
+        <div className="p-ep-groups">
+          {Array.from({ length: groupCount }, (_, i) => (
+            <span
+              key={i}
+              className={i === epGroup ? 'on' : ''}
+              onClick={() => setEpGroup(i)}
+            >
+              {i * EP_GROUP + 1}-{Math.min((i + 1) * EP_GROUP, episodes.length)}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="p-eps" id="pEps">
-        {episodes.slice(0, 30).map((_, i) => (
-          <button key={i} className={i === epIdx ? 'on' : ''} onClick={() => pickEp(i)}>
-            {i + 1}
-          </button>
-        ))}
+        {visibleEps.map((_, i) => {
+          const realIdx = groupStart + i;
+          return (
+            <button key={realIdx} className={realIdx === epIdx ? 'on' : ''} onClick={() => pickEp(realIdx)}>
+              {realIdx + 1}
+            </button>
+          );
+        })}
         {!episodes.length && <div className="home-loading">该源未提供选集</div>}
       </div>
     </div>

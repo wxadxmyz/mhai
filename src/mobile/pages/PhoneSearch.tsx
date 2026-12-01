@@ -34,12 +34,16 @@ export function PhoneSearch({
   onClearHistory,
   onClose,
   initialQuery = '',
+  hasSources = true,
+  onAddSource,
 }: {
   history: string[];
   onSearch: (kw: string) => void;
   onClearHistory: () => void;
   onClose: () => void;
   initialQuery?: string;
+  hasSources?: boolean;
+  onAddSource?: () => void;
 }) {
   const [value, setValue] = useState(initialQuery);
   const [words, setWords] = useState<string[]>([]);
@@ -86,6 +90,17 @@ export function PhoneSearch({
   return (
     <div className="page show" id="p-search">
       <div className="glow" />
+      {/* 无源引导：首页卡片在无源时进搜索页，这里引导先添加源链接 */}
+      {!hasSources && (
+        <div className="search-src-guide" onClick={onAddSource}>
+          <span className="sg-ico">+</span>
+          <span className="sg-txt">
+            <b>还没有影视源</b>
+            <small>添加源链接后才能搜索影片，点此添加</small>
+          </span>
+          <span className="sg-go">去添加 ›</span>
+        </div>
+      )}
       <div className="searchtop">
         <div className="iconbtn" onClick={onClose}>
           <PhoneIcon name="i-back" />

@@ -39,6 +39,22 @@ echo "工程: $ROOT"
 echo "版本: $VER"
 echo "NDK: $NDK"
 echo "CC aarch64: $CC_aarch64_linux_android"
+
+# --- 原生桥注入（横屏旋转 / 返回键 / 亮度音量 / 沉浸 / 导航栏高度）---
+# 前端 lib/orientation.ts、tauriBridge.ts 等依赖 window.MuHaiAndroid，
+# 这套桥由老仓库真机验证过的补丁打进 MainActivity。首次构建需先生成 Android 工程。
+MAIN="src-tauri/gen/android/app/src/main/java/com/muhai/app/MainActivity.kt"
+if [ ! -f "$MAIN" ]; then
+  echo "=== 初始化 Tauri Android 工程 ==="
+  npx tauri android init
+fi
+if [ -f "$MAIN" ]; then
+  echo "=== 注入 MuHaiAndroid 原生桥 ==="
+  python3 scripts/patch-mainactivity.py "$MAIN"
+else
+  echo "⚠ MainActivity.kt 未找到，跳过原生桥注入（真机横屏/返回可能不可用）"
+fi
+
 echo "=== 开始构建（双架构 universal：aarch64 + armv7 打进一个 APK）==="
 # 不拆包：一个 APK 同时含 arm64-v8a + armeabi-v7a，适用手机 / 平板 / 电视；
 # 剔除 i686/x86_64 模拟器架构以减小体积。优化沿用 profile.release 的 lto+strip。

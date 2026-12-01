@@ -1,10 +1,26 @@
-// 手机端「源管理」二级页：1:1 定版原型 §7 renderSourcePage / sourceDetail / openAddSource / delSource / bindSrcSwipe。
-// 结构：影视源列表(左滑删除+点击详情) → 添加影视源 → 直播源区 → 仓库地址区；三个弹窗：详情/添加编辑/删除确认。
-import { useRef, useState } from 'react';
+// 手机端「源管理」二级页：影视源 / 直播源分区，各自只填地址即可添加（名字自动生成）。
+// 左滑删除、点击看详情；仓库地址给出真实资源入口说明。弹窗统一居中偏上，避免输入法遮挡。
+import { useEffect, useRef, useState } from 'react';
 import type { SourceConfig } from '@/engine';
+import { pushBackHandler } from '@/lib/backStack';
 import { PhoneIcon } from '../icons';
 
-type EditTarget = { id?: string; name: string; url: string } | null;
+type EditTarget = { id?: string; name: string; url: string; kind: 'vod' | 'live' } | null;
+
+// 从 URL 自动生成名字（去 www / 端口 / 路径 / m3u 后缀）
+function nameFromUrl(url: string, kind: 'vod' | 'live'): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '');
+    const parts = host.split('.');
+    const main = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+    const base = decodeURIComponent(main || '');
+    if (!base) return kind === 'live' ? '直播源' : '影视源';
+    return kind === 'live' ? `${base}直播` : base;
+  } catch {
+    return kind === 'live' ? '直播源' : '影视源';
+  }
+}
 
 export function PhoneSourceManager({
   sources,
@@ -16,7 +32,7 @@ export function PhoneSourceManager({
 }: {
   sources: SourceConfig[];
   toast: (m: string) => void;
-  onAdd: (form: { name: string; type: 'tvbox' | 'normal'; baseUrl: string }) => void;
+  onAdd: (form: { name: string; type: 'tvbox' | 'normal' | 'lives-direct'; baseUrl: string }) => void;
   onUpdate: (id: string, patch: Partial<SourceConfig>) => void;
   onRemove: (id: string) => void;
   onBack: () => void;
@@ -25,36 +41,49 @@ export function PhoneSourceManager({
   const [edit, setEdit] = useState<EditTarget>(null);
   const [delTarget, setDelTarget] = useState<SourceConfig | null>(null);
   const [alert, setAlert] = useState<{ title: string; body: string } | null>(null);
-  const [editName, setEditName] = useState('');
   const [editUrl, setEditUrl] = useState('');
   const [swiped, setSwiped] = useState<string | null>(null);
   const touchX = useRef<number>(0);
 
+  // 三级弹窗（详情/添加编辑/删除确认/信息）打开时压入返回栈：返回键/手势优先关最上层弹窗，
+  // 而不是直接退掉源管理二级页。有弹窗时消费返回，无弹窗时放行交页面级退二级页。
+  useEffect(() => {
+    const hasPopup = detail || edit || delTarget || alert;
+    if (!hasPopup) return;
+    return pushBackHandler(() => {
+      if (alert) { setAlert(null); return true; }
+      if (delTarget) { setDelTarget(null); return true; }
+      if (edit) { setEdit(null); return true; }
+      if (detail) { setDetail(null); return true; }
+      return false;
+    });
+  }, [detail, edit, delTarget, alert]);
+
   const videoSources = sources.filter((s) => s.type !== 'lives-direct');
   const liveSources = sources.filter((s) => s.type === 'lives-direct');
 
-  const openEdit = (s?: SourceConfig) => {
+  const openEdit = (kind: 'vod' | 'live', s?: SourceConfig) => {
     if (s) {
-      setEdit({ id: s.id, name: s.name, url: s.baseUrl });
-      setEditName(s.name);
+      setEdit({ id: s.id, name: s.name, url: s.baseUrl, kind });
       setEditUrl(s.baseUrl);
     } else {
-      setEdit({ name: '', url: '' });
-      setEditName('');
+      setEdit({ name: '', url: '', kind });
       setEditUrl('');
     }
     setDetail(null);
   };
   const saveEdit = () => {
-    const name = editName.trim();
     const url = editUrl.trim();
-    if (!name || !url) return toast('请填写名称和地址');
+    if (!url) return toast('请填写接口地址');
+    if (!/^https?:\/\//i.test(url)) return toast('地址需以 http(s):// 开头');
+    const kind = edit?.kind ?? 'vod';
+    const name = nameFromUrl(url, kind);
     if (edit?.id) {
       onUpdate(edit.id, { name, baseUrl: url });
       toast('已保存修改');
     } else {
-      onAdd({ name, type: 'tvbox', baseUrl: url });
-      toast('已添加影视源');
+      onAdd({ name, type: kind === 'live' ? 'lives-direct' : 'tvbox', baseUrl: url });
+      toast(kind === 'live' ? '已添加直播源' : '已添加影视源');
     }
     setEdit(null);
   };
@@ -63,11 +92,10 @@ export function PhoneSourceManager({
     onRemove(delTarget.id);
     setDelTarget(null);
     setDetail(null);
-    toast('已删除影视源');
+    toast('已删除');
   };
 
-  // 左滑手势：touchstart 记录起点，touchend 判断位移（原型 bindSrcSwipe 阈值 -39px）
-  const onTouchStart = (e: React.TouchEvent, id: string) => {
+  const onTouchStart = (e: React.TouchEvent) => {
     touchX.current = e.touches[0].clientX;
   };
   const onTouchEnd = (e: React.TouchEvent, id: string) => {
@@ -75,6 +103,23 @@ export function PhoneSourceManager({
     if (dx < -30) setSwiped(id);
     else if (dx > 20) setSwiped(null);
   };
+
+  const srcRow = (s: SourceConfig, kind: 'vod' | 'live') => (
+    <div className="src-swipe" key={s.id}>
+      <button className="del" onClick={() => setDelTarget(s)}>删除</button>
+      <div
+        className="src-item"
+        style={{ transform: swiped === s.id ? 'translateX(-78px)' : 'translateX(0)' }}
+        onTouchStart={onTouchStart}
+        onTouchEnd={(e) => onTouchEnd(e, s.id)}
+        onClick={() => (swiped === s.id ? setSwiped(null) : setDetail(s))}
+      >
+        <div className="si"><PhoneIcon name={kind === 'live' ? 'i-live' : 'i-package'} /></div>
+        <div className="sb"><b>{s.name}</b><small>{s.baseUrl}</small></div>
+        <span className="tag">正常</span>
+      </div>
+    </div>
+  );
 
   return (
     <div className="page show" id="p-sub">
@@ -86,69 +131,47 @@ export function PhoneSourceManager({
       </div>
       <div className="line-card" id="subBody">
         <div className="sub2-t">影视源 · {videoSources.length} 个</div>
-        {videoSources.map((s) => (
-          <div className="src-swipe" key={s.id}>
-            <button className="del" onClick={() => setDelTarget(s)}>删除</button>
-            <div
-              className="src-item"
-              style={{ transform: swiped === s.id ? 'translateX(-78px)' : 'translateX(0)' }}
-              onTouchStart={(e) => onTouchStart(e, s.id)}
-              onTouchEnd={(e) => onTouchEnd(e, s.id)}
-              onClick={() => (swiped === s.id ? setSwiped(null) : setDetail(s))}
-            >
-              <div className="si"><PhoneIcon name="i-package" /></div>
-              <div className="sb"><b>{s.name}</b><small>{s.baseUrl}</small></div>
-              <span className="tag">正常</span>
-            </div>
-          </div>
-        ))}
-        <div className="btn-add" onClick={() => openEdit()}>＋ 添加影视源</div>
+        {videoSources.map((s) => srcRow(s, 'vod'))}
+        <div className="btn-add" onClick={() => openEdit('vod')}>＋ 添加影视源</div>
 
         <div className="sub2-t">直播源 · {liveSources.length} 个</div>
-        {liveSources.length ? liveSources.map((s) => (
-          <div className="src-item" key={s.id} onClick={() => setAlert({ title: '直播源详情', body: `接口地址：${s.baseUrl}<br>类型：直播源<br>状态：正常` })}>
-            <div className="si"><PhoneIcon name="i-live" /></div>
-            <div className="sb"><b>{s.name}</b><small>直播订阅 · m3u</small></div>
-            <span className="tag">正常</span>
-          </div>
-        )) : (
-          <div className="src-item" onClick={() => setAlert({ title: '直播源详情', body: '接口地址：暂无<br>类型：直播源<br>在「添加影视源」中粘贴 m3u 订阅即可观看' })}>
-            <div className="si"><PhoneIcon name="i-live" /></div>
-            <div className="sb"><b>综合直播</b><small>央视 / 卫视 · 添加 m3u 订阅</small></div>
-            <span className="tag">正常</span>
-          </div>
-        )}
+        {liveSources.map((s) => srcRow(s, 'live'))}
+        <div className="btn-add" onClick={() => openEdit('live')}>＋ 添加直播源</div>
 
         <div className="sub2-t">仓库地址</div>
-        <div className="src-item" onClick={() => setAlert({ title: '订阅仓库', body: '仓库地址：https://github.com/wxadxmyz/muhai<br>用于批量导入源地址' })}>
+        <div className="src-item" onClick={() => setAlert({ title: '订阅仓库', body: '批量导入影视源：把影视仓 / 苹果 CMS 配置地址填入「添加影视源」即可。<br><br>直播源：把 m3u 订阅地址填入「添加直播源」即可。<br><br>源链接需自行添加，App 不内置任何片源。' })}>
           <div className="si"><PhoneIcon name="i-link" /></div>
-          <div className="sb"><b>订阅仓库</b><small>批量导入源地址</small></div>
+          <div className="sb"><b>订阅说明</b><small>查看如何添加影视源与直播源</small></div>
           <PhoneIcon name="i-chev" />
         </div>
       </div>
 
-      {/* 详情弹窗：返回 / 编辑 / 删除 */}
+      {/* 详情弹窗 */}
       {detail && (
         <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setDetail(null)}>
           <div className="cbox" onClick={(e) => e.stopPropagation()}>
             <h4>{detail.name}</h4>
-            <p>接口地址：{detail.baseUrl}<br />状态：正常 · 响应 0.3s</p>
+            <p>接口地址：{detail.baseUrl}<br />类型：{detail.type === 'lives-direct' ? '直播源' : '影视源'}</p>
             <div className="btns">
               <button className="btn ghost" onClick={() => setDetail(null)}>返回</button>
-              <button className="btn" onClick={() => openEdit(detail)}>编辑</button>
+              <button className="btn" onClick={() => openEdit(detail.type === 'lives-direct' ? 'live' : 'vod', detail)}>编辑</button>
               <button className="btn danger" onClick={() => { setDelTarget(detail); setDetail(null); }}>删除</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 添加/编辑弹窗 */}
+      {/* 添加/编辑弹窗：只有一个地址输入框，名字自动生成 */}
       {edit && (
         <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setEdit(null)}>
           <div className="cbox" onClick={(e) => e.stopPropagation()}>
-            <h4>{edit.id ? '编辑影视源' : '添加影视源'}</h4>
-            <input value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="源名称，如：影视仓 · 多线" />
-            <input value={editUrl} onChange={(e) => setEditUrl(e.target.value)} placeholder="接口地址 https://…" />
+            <h4>{edit.id ? '编辑' : '添加'}{edit.kind === 'live' ? '直播源' : '影视源'}</h4>
+            <p>只需填入地址，名称自动生成。</p>
+            <input
+              value={editUrl}
+              onChange={(e) => setEditUrl(e.target.value)}
+              placeholder={edit.kind === 'live' ? 'm3u 订阅地址 https://…' : '接口地址 https://…'}
+            />
             <div className="btns">
               <button className="btn ghost" onClick={() => setEdit(null)}>取消</button>
               <button className="btn" onClick={saveEdit}>保存</button>
@@ -161,7 +184,7 @@ export function PhoneSourceManager({
       {delTarget && (
         <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setDelTarget(null)}>
           <div className="cbox" onClick={(e) => e.stopPropagation()}>
-            <h4>删除影视源</h4>
+            <h4>删除源</h4>
             <p>确定删除「{delTarget.name}」？删除后需要时可重新添加。</p>
             <div className="btns">
               <button className="btn ghost" onClick={() => setDelTarget(null)}>取消</button>
@@ -171,7 +194,7 @@ export function PhoneSourceManager({
         </div>
       )}
 
-      {/* 信息弹窗（直播源/仓库地址） */}
+      {/* 信息弹窗（仓库地址说明） */}
       {alert && (
         <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setAlert(null)}>
           <div className="cbox" onClick={(e) => e.stopPropagation()}>

@@ -1,9 +1,10 @@
-// 手机端直播：1:1 原型 §7 p-live + p-live-room。真实频道来自 aggregateLives，播放用 HLS 后端。
+// 手机端直播：1:1 原型 §7 p-live + p-live-room。真实频道来自 aggregateLivesExpanded，播放用 HLS 后端。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { PhoneIcon } from '../icons';
 import { PhoneEmptyCompact } from '../PhoneEmpty';
+import { PhoneCastSheet } from '../PhoneCastSheet';
 
 interface Group {
   sourceId: string;
@@ -16,20 +17,25 @@ export function PhoneLive({
   onLandscape,
   toast,
   onAddSource,
+  openSheet,
 }: {
   sources: SourceConfig[];
   onLandscape: (ch: LiveChannelSource) => void;
   toast: (m: string) => void;
   onAddSource: () => void;
+  openSheet: (title: string, body: React.ReactNode) => void;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [inRoom, setInRoom] = useState(false);
-  const [groupIdx, setGroupIdx] = useState(0);
   const [activeCh, setActiveCh] = useState<LiveChannelSource | null>(null);
   const [playing, setPlaying] = useState(false);
   const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const hideTimer = useRef<number | undefined>(undefined);
+  const playUrlRef = useRef<string>('');
 
   useEffect(() => {
     let alive = true;
@@ -43,27 +49,64 @@ export function PhoneLive({
     };
   }, [sources]);
 
-  const channels = useMemo(() => groups[groupIdx]?.channels ?? [], [groups, groupIdx]);
+  // 全部频道打平，按 m3u 的 group-title 分类（对齐老仓库）
+  const allChannels = useMemo(() => groups.flatMap((g) => g.channels), [groups]);
+  const cats = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of allChannels) if (c.group) set.add(c.group);
+    return set.size ? ['全部', ...Array.from(set)] : ['全部'];
+  }, [allChannels]);
+  const [activeCat, setActiveCat] = useState('全部');
+  const channels = useMemo(
+    () => (activeCat === '全部' ? allChannels : allChannels.filter((c) => c.group === activeCat)),
+    [allChannels, activeCat],
+  );
 
   const playChannel = (ch: LiveChannelSource) => {
     setActiveCh(ch);
     setPlaying(true);
+    setBuffering(true);
     const v = videoRef.current;
     if (v && ch.url) {
+      playUrlRef.current = ch.url;
       attachHlsWithBackend(v, ch.url, {
         headers: ch.headers,
-        onError: () => toast('该频道无法播放，请换一个'),
+        onError: () => {
+          setBuffering(false);
+          toast('该频道无法播放，请换一个');
+        },
       });
-      v.play().catch(() => {});
+      v.addEventListener('playing', () => setBuffering(false), { once: true });
+      v.play().catch(() => setBuffering(false));
     }
   };
 
   useEffect(() => {
     const videoEl = videoRef.current;
+    if (!videoEl) return;
+    const onPlaying = () => setBuffering(false);
+    const onWaiting = () => setBuffering(true);
+    videoEl.addEventListener('playing', onPlaying);
+    videoEl.addEventListener('waiting', onWaiting);
     return () => {
-      if (videoEl) detachHls(videoEl);
+      videoEl.removeEventListener('playing', onPlaying);
+      videoEl.removeEventListener('waiting', onWaiting);
+      detachHls(videoEl);
     };
   }, []);
+
+  // 控件 3 秒自动隐藏；点击画面显示/隐藏
+  const armHide = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    stage.classList.remove('ui-hidden');
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => stage.classList.add('ui-hidden'), 3000);
+  };
+  useEffect(() => {
+    if (inRoom) armHide();
+    return () => window.clearTimeout(hideTimer.current);
+  }, [inRoom, playing]);
 
   if (!inRoom) {
     return (
@@ -74,8 +117,7 @@ export function PhoneLive({
         </div>
         {loading ? (
           <div className="live-hint">正在加载频道列表…</div>
-        ) : groups.length === 0 ? (
-          // 无直播源：轻量空态，纯背景色，不用实心方块
+        ) : allChannels.length === 0 ? (
           <PhoneEmptyCompact
             icon="i-tv"
             title="暂无直播源"
@@ -84,42 +126,41 @@ export function PhoneLive({
             onAction={onAddSource}
           />
         ) : (
-          <div className="live-hint">选择直播线路进入播放室</div>
+          <div className="live-hint">选择频道进入播放室</div>
         )}
-        {groups.map((g, i) => (
-          <div
-            key={g.sourceId}
-            className="live-src"
-            onClick={() => {
-              setGroupIdx(i);
-              setActiveCh(null);
-              setPlaying(false);
-              setInRoom(true);
-            }}
-          >
-            <div className="ic">
-              <PhoneIcon name="i-tv" />
-            </div>
-            <div className="body">
-              <div className="nm">{g.sourceName}</div>
-              <div className="sub">直播线路 · {g.channels.length} 个频道</div>
-            </div>
+        {allChannels.length > 0 && (
+          <div className="live-quick" onClick={() => setInRoom(true)}>
+            <span className="ib">
+              <PhoneIcon name="i-live" />
+            </span>
+            <span className="body">
+              <b>进入直播</b>
+              <small>{allChannels.length} 个频道 · {cats.length - 1 || 1} 个分类</small>
+            </span>
             <span className="chev">
               <PhoneIcon name="i-chev" />
             </span>
           </div>
-        ))}
+        )}
       </div>
     );
   }
 
   return (
     <div className="page show" id="p-live-room" style={{ paddingBottom: 0 }}>
-      <div className={`lr-stage${locked ? ' lock-mode' : ''}`}>
+      <div
+        className={`lr-stage${locked ? ' lock-mode' : ''}`}
+        ref={stageRef}
+        onClick={armHide}
+      >
         <video
           ref={videoRef}
           className="lr-video"
           playsInline
+          onClick={(e) => {
+            e.stopPropagation();
+            armHide();
+          }}
           style={{
             position: 'absolute',
             inset: 0,
@@ -129,9 +170,16 @@ export function PhoneLive({
             background: '#000',
           }}
         />
-        <div className="ph-art" id="lrArt" style={{ display: playing ? 'none' : undefined }}>
-          {activeCh ? `选中：${activeCh.name} · 点击下方播放` : '点击播放或选择下方频道'}
-        </div>
+        {buffering && (
+          <div className="lr-buffer">
+            <span className="spin" /> 加载中…
+          </div>
+        )}
+        {!playing && !buffering && (
+          <div className="ph-art" id="lrArt">
+            点击下方频道开始播放
+          </div>
+        )}
         <div className="lr-topbar">
           <button
             className="back"
@@ -139,52 +187,45 @@ export function PhoneLive({
               detachHls(videoRef.current);
               setInRoom(false);
             }}
+            aria-label="返回"
           >
             <PhoneIcon name="i-back" />
           </button>
           <div className="ttl">
-            <span id="lrName">{activeCh?.name ?? '未播放'}</span>
+            <span id="lrName">{activeCh?.name ?? '选择频道'}</span>
             <span className="res">1080P</span>
           </div>
-          <button className="cast">
+          <button
+            className="cast"
+            onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
+          >
             <PhoneIcon name="i-cast" />
           </button>
         </div>
-        <button
-          className="lr-big"
-          id="lrBig"
-          onClick={() => {
-            if (!playing) {
-              if (!activeCh) return toast('请先在下方选择频道');
-              playChannel(activeCh);
-            } else {
-              toast('直播为实时播放，不支持暂停');
-            }
-          }}
-        >
-          <PhoneIcon name={playing ? 'i-pause' : 'i-play'} />
-        </button>
+        {/* 直播不支持暂停：不渲染 lr-big 播放/暂停按钮 */}
         <div className="lr-side">
-          <button id="lrLock" className={locked ? 'on' : ''} onClick={() => setLocked(!locked)}>
+          <button
+            id="lrLock"
+            className={locked ? 'on' : ''}
+            onClick={() => setLocked(!locked)}
+            aria-label="锁定"
+          >
             <PhoneIcon name={locked ? 'i-lock' : 'i-lock-open'} />
           </button>
-          <button onClick={() => activeCh && onLandscape(activeCh)}>
+          <button onClick={() => activeCh && onLandscape(activeCh)} aria-label="横屏">
             <PhoneIcon name="i-rotate" />
           </button>
         </div>
       </div>
       <div className="lr-pick">
         <div className="lr-cats" id="lrCats">
-          {groups.map((g, i) => (
+          {cats.map((c) => (
             <div
-              key={g.sourceId}
-              className={`cat${i === groupIdx ? ' on' : ''}`}
-              onClick={() => {
-                setGroupIdx(i);
-                setActiveCh(null);
-              }}
+              key={c}
+              className={`cat${c === activeCat ? ' on' : ''}`}
+              onClick={() => setActiveCat(c)}
             >
-              {g.sourceName}
+              {c}
             </div>
           ))}
         </div>
@@ -199,6 +240,7 @@ export function PhoneLive({
               {ch.name}
             </div>
           ))}
+          {!channels.length && <div className="live-hint">该分类暂无频道</div>}
         </div>
       </div>
     </div>

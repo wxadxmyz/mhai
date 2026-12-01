@@ -1,13 +1,18 @@
 // 幕海手机端主装配：1:1 定版原型 §7/§8 的全部界面与状态机，接真实数据源。
 // 页面切换用 screen 状态模拟原型的 showPage；数据源用 useSources / useLibrary / useSettings / engine。
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { useSources } from '@/lib/store';
 import { useLibrary } from '@/lib/library';
 import { useSettings } from '@/lib/settings';
 import { isTauri } from '@/lib/tauriBridge';
+import { dispatchBack } from '@/lib/backStack';
+import { useSwipeBack } from '@/lib/swipeBack';
+import { requestOrientation } from '@/lib/orientation';
+import { calcCacheSize, clearCacheData } from '@/lib/cache';
+import { exitApp } from '@/lib/tauriBridge';
 import type { MediaItem, LiveChannelSource } from '@/engine';
+import { DEFAULT_PLAYBACK, type PlaybackSnapshot } from './playback';
 import { Disclaimer } from '@/shared/components/Disclaimer';
 import { PhoneIcon, PhoneIconDefs } from './icons';
 import { PhoneHome } from './PhoneHome';
@@ -36,8 +41,37 @@ export function PhoneApp() {
   const [landscapeMode, setLandscapeMode] = useState<'vod' | 'live'>('vod');
   const [liveChannel, setLiveChannel] = useState<LiveChannelSource | undefined>(undefined);
   const [episodeIndex, setEpisodeIndex] = useState(0);
+  // 竖横屏共享播放快照（方案 A：切形态接着播）
+  const [playback, setPlayback] = useState<PlaybackSnapshot>(DEFAULT_PLAYBACK);
+  const patchPlayback = useCallback((patch: Partial<PlaybackSnapshot>) => {
+    setPlayback((p) => ({ ...p, ...patch }));
+  }, []);
+  // 观看进度节流落盘（续播）：播放器每 2s 上报 time/ep，这里每 5s 写一次库，避免频繁全量序列化
+  const lastSaveRef = useRef(0);
+  useEffect(() => {
+    if (screen !== 'player' || !detail || playback.time <= 0) return;
+    const now = Date.now();
+    if (now - lastSaveRef.current < 5000) return;
+    lastSaveRef.current = now;
+    const showKey = `${detail.sourceId}:${detail.id}`;
+    library.setProgressBoth(
+      detail.id,
+      playback.time,
+      showKey,
+      playback.epIdx,
+      detail.title,
+      detail.sourceId,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playback.time, screen, detail]);
   const [appVersion, setAppVersion] = useState('1.0.0');
+  const [cacheBytes, setCacheBytes] = useState(0);
+  const refreshCacheBytes = () => setCacheBytes(calcCacheSize());
   const [settingsInSub, setSettingsInSub] = useState(false);
+  // 设置页内部逐级返回句柄：由 PhoneSettings 挂载时注册，全局返回键/边缘手势优先调用它
+  const settingsBackRef = useRef<(() => boolean) | null>(null);
+  // 手机端左边缘右滑返回（二级/三级界面逐级退层），与物理返回键共用同一条 dispatchBack 链
+  useSwipeBack();
   const [sheet, setSheet] = useState<{ title: string; body: React.ReactNode } | null>(null);
   const [center, setCenter] = useState<React.ReactNode | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -46,7 +80,6 @@ export function PhoneApp() {
 
   // 第8条原型：添加 JSON 源 —— 手动粘贴（源名称 + 接口地址）/ 文件导入 / 扫码推送
   const [addOpen, setAddOpen] = useState(false);
-  const [srcName, setSrcName] = useState('');
   const [srcUrl, setSrcUrl] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -56,14 +89,26 @@ export function PhoneApp() {
     return 'tvbox'; // 影视仓/订阅类统一按 tvbox（JSON 配置）处理，适配器会兼容 m3u
   };
 
+  // 名字自动生成：取 URL 主域名（去 www / 端口 / 路径），用户只需填地址一格。
+  const nameFromUrl = (url: string): string => {
+    try {
+      const u = new URL(url);
+      const host = u.hostname.replace(/^www\./, '');
+      const parts = host.split('.');
+      const main = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+      return decodeURIComponent(main || '影视源') || '影视源';
+    } catch {
+      return '影视源';
+    }
+  };
+
   const doAddSource = () => {
-    const name = srcName.trim();
     const url = srcUrl.trim();
-    if (!name || !url) return toast('请填写源名称和接口地址');
+    if (!url) return toast('请填写接口地址');
     if (!/^https?:\/\//i.test(url)) return toast('接口地址需以 http(s):// 开头');
+    const name = nameFromUrl(url);
     store.add({ name, type: guessType(url), baseUrl: url });
     setAddOpen(false);
-    setSrcName('');
     setSrcUrl('');
     toast(`已添加「${name}」，正在聚合…`);
   };
@@ -82,7 +127,6 @@ export function PhoneApp() {
   };
 
   const openAdd = () => {
-    setSrcName('');
     setSrcUrl('');
     setAddOpen(true);
   };
@@ -112,11 +156,18 @@ export function PhoneApp() {
     setCenter(null);
   }, []);
 
-  const switchTab = (t: Tab) => {
+  const switchTab = useCallback((t: Tab) => {
     setTab(t);
     setScreen(t);
     setDetail(null);
     setSettingsInSub(false);
+    if (t === 'settings') setCacheBytes(calcCacheSize()); // 进入设置时统计真实缓存大小
+  }, []);
+  // 真实清除缓存：前端清 localStorage/sessionStorage/图片缓存（原生 clear_webview_cache 是 no-op 且部分 ROM 会被回收）
+  const doClearCache = () => {
+    clearCacheData();
+    refreshCacheBytes();
+    toast('缓存已清除');
   };
   const openSearch = () => {
     setQuery('');
@@ -130,23 +181,53 @@ export function PhoneApp() {
     setQuery(q);
     setScreen('result');
   };
+  // 首页热榜卡片点击分流：有源 → 搜索结果页；无源 → 搜索页（页内引导添加源）
+  const onHomeCardClick = (q: string) => {
+    const kw = (q || '').trim();
+    if (!kw) return;
+    if (store.sources.length) {
+      library.addSearch(kw);
+      setQuery(kw);
+      setScreen('result');
+    } else {
+      setQuery(kw);
+      setScreen('search');
+    }
+  };
   const openDetail = (it: MediaItem) => {
     const showKey = `${it.sourceId}:${it.id}`;
     const resumeEp = library.lib.resumeEp[showKey] ?? 0;
+    const resumeSec = library.lib.watchProgress[it.id] ?? 0;
     setEpisodeIndex(Math.max(0, resumeEp));
+    setPlayback({
+      ...DEFAULT_PLAYBACK,
+      time: Math.max(0, resumeSec),
+      epIdx: Math.max(0, resumeEp),
+      playing: true,
+    });
     setDetail(it);
     setScreen('player');
     library.addHistory(it);
   };
-  const closePlayer = () => {
+  const closePlayer = useCallback(() => {
+    requestOrientation('portrait', { silent: true });
     setDetail(null);
     setScreen(tab);
-  };
+  }, [tab]);
   const enterLandscape = (mode: 'vod' | 'live', epsIdx = 0) => {
     setLandscapeMode(mode);
     setEpisodeIndex(epsIdx);
+    // 真机请求旋转到横屏（桥未就绪时自动等待/校验，失败则由 CSS 全屏兜底）
+    requestOrientation('landscape', { silent: true });
     setLandscape(true);
   };
+  const exitLandscape = useCallback(() => {
+    setLandscape(false);
+    // 回到竖屏后恢复竖屏方向（真机）
+    requestOrientation('portrait', { silent: true });
+    // 同步横屏最新进度回竖屏快照
+    setPlayback((p) => ({ ...p }));
+  }, []);
 
   const doReset = async () => {
     try {
@@ -166,53 +247,69 @@ export function PhoneApp() {
       /* ignore */
     }
     try {
-      await invoke('clear_webview_cache');
+      clearCacheData();
     } catch {
       /* ignore */
     }
-    switchTab('home');
-    toast('已重置，正在重启…');
+    toast('已重置，正在重新启动…');
+    // 重置后自动重新进软件：重载页面即回到全新安装状态（所有持久化数据已清空）
+    setTimeout(() => {
+      try {
+        window.location.reload();
+      } catch {
+        exitApp();
+      }
+    }, 500);
   };
 
-  // 返回键（Android/Tauri）
+  // 返回键（Android/Tauri）+ 左边缘滑动返回，共用一条链：
+  // 1) dispatchBack() 先问栈内 handler（横屏浮层、源管理弹窗、设置子页栈——内层优先）
+  // 2) 栈无人消费，才走页面级兜底 back()：横屏 → 弹窗 → 播放器 → 结果页 → Tab → 放行退出
+  // 这样三级弹窗 → 二级子页 → 一级主页 → Tab → 退出，严格逐级，不会一次关多层或状态错乱。
   useEffect(() => {
     const back = () => {
       if (landscape) {
-        setLandscape(false);
-        return false;
+        exitLandscape();
+        return true; // 已消费：横屏已退出
       }
       if (addOpen) {
         setAddOpen(false);
-        return false;
+        return true;
       }
       if (sheet || center) {
         closeOv();
-        return false;
+        return true;
+      }
+      if (settingsInSub) {
+        // 设置页仍在子页态但栈内 handler 未消费（句柄偶发未就绪）→ 兜底退出子页态
+        if (settingsBackRef.current?.()) return true;
+        setSettingsInSub(false);
+        return true;
       }
       if (screen === 'player') {
-        setDetail(null);
-        setScreen(tab);
-        return false;
+        closePlayer();
+        return true;
       }
       if (screen === 'result' || screen === 'search') {
         setScreen(tab);
-        return false;
-      }
-      if (screen !== 'home' && screen !== 'live' && screen !== 'history' && screen !== 'settings') {
-        setScreen(tab);
-        return false;
+        return true;
       }
       if (tab !== 'home') {
         switchTab('home');
-        return false;
+        return true;
       }
-      return true;
+      return false; // 放行 → 交系统退出
     };
-    (window as any).__onAndroidBack = back;
+    // 原生侧读单槽桥：先走返回栈（内层 consumer），无人消费再走页面级兜底。
+    // dispatchBack 语义：返回 true=栈内已消费；页面级 back 返回 true=已消费。
+    (window as any).__onAndroidBack = () => {
+      if (dispatchBack()) return false; // 内层已逐级退一层 → 拦截，不退出 App
+      return back() ? false : true; // 页面级已退 → 拦截；否则放行系统退出
+    };
     return () => {
       delete (window as any).__onAndroidBack;
     };
-  }, [landscape, addOpen, sheet, center, screen, tab, closeOv]);
+  }, [landscape, addOpen, sheet, center, settingsInSub, screen, tab, closeOv, closePlayer, exitLandscape, switchTab]);
 
   const isTabBarVisible =
     ['home', 'live', 'history', 'settings'].includes(screen) && !(screen === 'settings' && settingsInSub);
@@ -235,11 +332,9 @@ export function PhoneApp() {
             <div className="page show" id="p-home">
               <PhoneHome
                 sources={store.sources}
-                onSearch={openSearch}
-                onOpenDetail={openDetail}
+                onCardClick={onHomeCardClick}
+                onSearchOpen={openSearch}
                 onOpenSources={() => switchTab('settings')}
-                onAddSource={openAdd}
-                onImportSource={() => fileRef.current?.click()}
               />
             </div>
           )}
@@ -253,6 +348,8 @@ export function PhoneApp() {
               }}
               onClose={closeSearch}
               initialQuery={query}
+              hasSources={store.sources.length > 0}
+              onAddSource={openAdd}
             />
           )}
           {screen === 'result' && (
@@ -274,6 +371,7 @@ export function PhoneApp() {
               }}
               toast={toast}
               onAddSource={openAdd}
+              openSheet={openSheet}
             />
           )}
           {screen === 'history' && (
@@ -281,8 +379,7 @@ export function PhoneApp() {
               history={library.lib.history}
               favorites={library.lib.favorites}
               progressOf={(it) => {
-                const key = `${it.sourceId}:${it.id}`;
-                const sec = library.lib.watchProgress[key] || 0;
+                const sec = library.lib.watchProgress[it.id] || 0;
                 return sec ? Math.min(100, Math.round(sec / 30)) : 0;
               }}
               onOpenDetail={openDetail}
@@ -297,15 +394,14 @@ export function PhoneApp() {
               sources={store.sources}
               appVersion={appVersion}
               onAddSource={openAdd}
-              onClearCache={() => {
-                invoke('clear_webview_cache').catch(() => {});
-                toast('缓存已清除');
-              }}
+              onClearCache={doClearCache}
+              cacheBytes={cacheBytes}
               update={update}
               onSourceAdd={store.add}
               onSourceUpdate={store.update}
               onSourceRemove={store.remove}
               onSubChange={setSettingsInSub}
+              backRef={settingsBackRef}
               onReset={() =>
                 openCenter(
                   <>
@@ -337,13 +433,17 @@ export function PhoneApp() {
               sources={store.sources}
               isFav={library.isFavorite(detail)}
               onToggleFav={() => library.toggleFavorite(detail)}
-              onLandscape={(it, eps) => {
+              onLandscape={(it, eps, snap) => {
                 setDetail(it);
+                setEpisodeIndex(eps);
+                setPlayback(snap);
                 enterLandscape('vod', eps);
               }}
               onClose={closePlayer}
               toast={toast}
               openSheet={openSheet}
+              playback={playback}
+              onProgress={patchPlayback}
             />
           )}
 
@@ -377,8 +477,11 @@ export function PhoneApp() {
               episodeIndex={episodeIndex}
               channel={liveChannel}
               sources={store.sources}
-              onClose={() => setLandscape(false)}
+              onClose={exitLandscape}
               toast={toast}
+              playback={playback}
+              onProgress={patchPlayback}
+              openSheet={openSheet}
             />
           )}
 
@@ -404,17 +507,12 @@ export function PhoneApp() {
           {addOpen && (
             <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setAddOpen(false)}>
               <div className="cbox">
-                <h4>添加 JSON 源</h4>
-                <p>填入源名称与接口地址，添加后首页将自动聚合该源内容。</p>
-                <input
-                  value={srcName}
-                  onChange={(e) => setSrcName(e.target.value)}
-                  placeholder="源名称，如：影视仓"
-                />
+                <h4>添加影视源</h4>
+                <p>只需填入接口地址，源名称自动生成。</p>
                 <input
                   value={srcUrl}
                   onChange={(e) => setSrcUrl(e.target.value)}
-                  placeholder="JSON 接口地址 https://..."
+                  placeholder="接口地址 https://..."
                 />
                 <div className="btns">
                   <button className="btn ghost" onClick={() => setAddOpen(false)}>

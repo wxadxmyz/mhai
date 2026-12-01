@@ -94,12 +94,14 @@ export function PhoneResult({
             <span className="sd" style={{ background: 'var(--accent)' }} />
             全部
           </div>
-          {doneSources.map((s) => (
-            <div key={s.id} className={`src${activeSrc === s.id ? ' on' : ''}`} onClick={() => setActiveSrc(s.id)}>
-              <span className="sd" style={{ background: 'var(--accent2)' }} />
-              {s.name}
-            </div>
-          ))}
+          {doneSources
+            .filter((s) => s.count > 0)
+            .map((s) => (
+              <div key={s.id} className={`src${activeSrc === s.id ? ' on' : ''}`} onClick={() => setActiveSrc(s.id)}>
+                <span className="sd" style={{ background: 'var(--accent2)' }} />
+                {s.name}
+              </div>
+            ))}
         </div>
         <div className="res-grid">
           {shown.map((it, i) => (
