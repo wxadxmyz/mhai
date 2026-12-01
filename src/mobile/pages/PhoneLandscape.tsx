@@ -166,19 +166,23 @@ export function PhoneLandscape({
     const onMeta = () => setDur(Number.isFinite(v.duration) ? v.duration : 2779);
     // 第4条：只有起播/上集/下集（effect 与 changeEp 里 setBuffering）才黑屏；中间卡顿只在画面显示"加载中"
     const onWaiting = () => setSeekBuffering(true);
+    // 第5条：画面真的动了（playing/seeked）才清除"加载中"
     const onPlaying = () => {
       setBuffering(false);
       setSeekBuffering(false);
     };
+    const onSeeked = () => setSeekBuffering(false);
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('waiting', onWaiting);
     v.addEventListener('playing', onPlaying);
+    v.addEventListener('seeked', onSeeked);
     return () => {
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('waiting', onWaiting);
       v.removeEventListener('playing', onPlaying);
+      v.removeEventListener('seeked', onSeeked);
     };
   }, []);
 
@@ -192,13 +196,28 @@ export function PhoneLandscape({
     return () => window.clearInterval(id);
   }, [onProgress, ep]);
 
-  // 第6条：控件显隐改用 state 驱动（照老仓库 controlsVisible），避免直接改 DOM class 被重渲染覆盖
+  // 第6/7条：控件显隐改用 state 驱动（照老仓库 controlsVisible），避免直接改 DOM class 被重渲染覆盖
   const [hideUi, setHideUi] = useState(false);
-  const armHide = useCallback(() => {
-    setHideUi(false);
-    window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => setHideUi(true), 3000);
+  // armHide：显示控件并在播放 3 秒后自动隐藏；锁定态保持隐藏（只留小锁）；暂停/加载时常显。
+  const armHide = useCallback((forceShow = false) => {
+    if (!lockedRef.current) {
+      if (forceShow) setHideUi(false);
+      window.clearTimeout(hideTimer.current);
+      if (playRef.current) hideTimer.current = window.setTimeout(() => setHideUi(true), 3000);
+      else setHideUi(false);
+    }
   }, []);
+  // ref 持有最新 locked/play，供事件回调与定时器读取，避免闭包旧值
+  const lockedRef = useRef(locked);
+  const playRef = useRef(play);
+  lockedRef.current = locked;
+  playRef.current = play;
+  useEffect(() => {
+    if (buffering) {
+      window.clearTimeout(hideTimer.current);
+      setHideUi(false);
+    }
+  }, [buffering]);
   useEffect(() => {
     armHide();
     return () => window.clearTimeout(hideTimer.current);
@@ -219,21 +238,29 @@ export function PhoneLandscape({
     tipTimer.current = window.setTimeout(() => setGestureTip(null), 900);
   };
 
+  // 第7条：点小锁 → 锁定，隐藏全部控件标题只留小锁，小锁 3 秒后自动隐藏；
+  // 再点小锁解锁 → 显示全部控件 → 3 秒后自动隐藏。
   const toggleLock = () => {
     const next = !locked;
     setLocked(next);
     setShowLock(true);
     window.clearTimeout(lockTimer.current);
     lockTimer.current = window.setTimeout(() => setShowLock(false), 3000);
-    toast(next ? '已锁定屏幕 · 点画面显示小锁' : '已解锁');
+    if (next) {
+      // 锁定：隐藏全部控件
+      window.clearTimeout(hideTimer.current);
+      setHideUi(true);
+    } else {
+      // 解锁：显示全部控件，3 秒后自动隐藏
+      setHideUi(false);
+      window.clearTimeout(hideTimer.current);
+      if (playRef.current) hideTimer.current = window.setTimeout(() => setHideUi(true), 3000);
+    }
+    toast(next ? '已锁定 · 点画面显示小锁' : '已解锁');
   };
 
-  const seekTimer = useRef<number | undefined>(undefined);
-  const markSeekBuffering = () => {
-    setSeekBuffering(true);
-    window.clearTimeout(seekTimer.current);
-    seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 450);
-  };
+  // 第5条：由 playing/seeked 事件清除加载中，不用定时器到点就清
+  const markSeekBuffering = () => setSeekBuffering(true);
   const seekFromClientX = (clientX: number, el: HTMLElement) => {
     const v = videoRef.current;
     const bar = el.getBoundingClientRect();
@@ -259,6 +286,7 @@ export function PhoneLandscape({
 
   // 双击暂停/播放 + 滑动快进快退
   const lastTap = useRef(0);
+  const singleTapTimer = useRef<number | undefined>(undefined);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const onVideoTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -276,10 +304,12 @@ export function PhoneLandscape({
       const delta = dx > 0 ? 30 : -30;
       const v = videoRef.current;
       if (v && Number.isFinite(v.duration) && mode === 'vod') {
-        v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
-        setCur(v.currentTime);
-        markSeekBuffering(); // P76：画面上加载中，不黑屏
-        showGestureTip(`${delta > 0 ? '快进' : '快退'} +${Math.abs(delta)}s`);
+        const target = Math.max(0, Math.min(v.duration, v.currentTime + delta));
+        v.currentTime = target;
+        setCur(target);
+        markSeekBuffering();
+        // 第4条：提示显示"滑动后的时间 / 本集总时长"
+        showGestureTip(`${fmtClock(target)} / ${fmtClock(v.duration)}`);
       }
       return;
     }
@@ -288,13 +318,27 @@ export function PhoneLandscape({
       if (now - lastTap.current < 300) {
         // 双击：暂停/播放（直播不支持）
         lastTap.current = 0;
+        window.clearTimeout(singleTapTimer.current);
         if (mode === 'live') return toast('直播为实时播放，不支持暂停/快进');
+        // 隐藏态双击暂停 → 显示所有控件
+        window.clearTimeout(hideTimer.current);
+        setHideUi(false);
         togglePlay();
       } else {
-        // 单击：切换标题/控件显隐（P74），并重设 3 秒自动隐藏（P75）
+        // 单击：锁定态只切换小锁显隐；未锁定切换标题/控件显隐
         lastTap.current = now;
-        window.setTimeout(() => {
-          if (lastTap.current !== 0) return; // 期间发生了双击，取消本次单击
+        singleTapTimer.current = window.setTimeout(() => {
+          lastTap.current = 0;
+          if (lockedRef.current) {
+            // 第7条：锁定态单击——只显示/隐藏小锁，不动控件
+            setShowLock((s) => {
+              const next = !s;
+              window.clearTimeout(lockTimer.current);
+              if (next) lockTimer.current = window.setTimeout(() => setShowLock(false), 3000);
+              return next;
+            });
+            return;
+          }
           setHideUi((curHidden) => {
             if (curHidden) {
               armHide();
@@ -390,6 +434,16 @@ export function PhoneLandscape({
             )}
           </div>
 
+          {/* 第7条：点播锁定态保留的居中"小锁"（左中那个直播遗留锁已在第20条删除） */}
+          <button
+            className="fs-lock-mini"
+            onClick={toggleLock}
+            style={{ opacity: showLock ? 1 : 0, pointerEvents: showLock ? 'auto' : 'none' }}
+            aria-label="解锁"
+          >
+            <PhoneIcon name="i-lock" />
+          </button>
+
           {/* 直播横屏专用 */}
           <div className="ls-watermark">
             <span className="cctv">CCTV</span>
@@ -457,8 +511,6 @@ export function PhoneLandscape({
                 onPointerMove={(e) => dragging && seekFromClientX(e.clientX, e.currentTarget)}
                 onPointerUp={(e) => {
                   setDragging(false);
-                  window.clearTimeout(seekTimer.current);
-                  seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 250);
                   try {
                     e.currentTarget.releasePointerCapture(e.pointerId);
                   } catch {

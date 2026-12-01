@@ -15,14 +15,13 @@ import { PhoneCastSheet } from '../PhoneCastSheet';
 const SPEEDS = [1, 1.5, 2, 0.5];
 const DECODES = ['系统', 'IJK硬解', 'IJK软解', 'EXO'];
 
-/** 第20条：竖屏播放页背景按封面取色——用片名决定的渐变（低饱和）铺底，压暗后不抢正文。 */
+/** 第13条：竖屏播放页背景——有封面直接用封面图铺底（配合 CSS 模糊+压暗），无封面用片名渐变兜底。 */
 function episodeBgStyle(item: MediaItem): React.CSSProperties {
-  const seed = item.title || '幕海';
-  const grad = gradientFor(seed);
-  return {
-    backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.15), var(--bg) 320px), ${grad}`,
-    backgroundBlendMode: 'normal',
-  };
+  const cover = (item.cover || '').trim();
+  if (/^https?:\/\//i.test(cover) || cover.startsWith('data:')) {
+    return { backgroundImage: `url("${cover.replace(/"/g, '%22')}")` };
+  }
+  return { backgroundImage: gradientFor(item.title || '幕海') };
 }
 
 /** 片头/片尾 toggle 行：自治组件，读全局 settings，点击立即刷新数字（P86）。
@@ -286,19 +285,23 @@ export function PhonePlayer({
     };
     // 第4条：只有起播/换集（effect 里 setBuffering）才黑屏；中间卡顿只在画面上显示"加载中"
     const onWaiting = () => setSeekBuffering(true);
+    // 第5条：画面真的开始动了（playing/seeked）才清除"加载中"，不再用定时器到点就清。
     const onPlaying = () => {
       setBuffering(false);
       setSeekBuffering(false);
     };
+    const onSeeked = () => setSeekBuffering(false);
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('waiting', onWaiting);
     v.addEventListener('playing', onPlaying);
+    v.addEventListener('seeked', onSeeked);
     return () => {
       v.removeEventListener('timeupdate', onTime);
       v.removeEventListener('loadedmetadata', onMeta);
       v.removeEventListener('waiting', onWaiting);
       v.removeEventListener('playing', onPlaying);
+      v.removeEventListener('seeked', onSeeked);
     };
   }, []);
 
@@ -314,13 +317,25 @@ export function PhonePlayer({
   // 第6条：控件显隐改用 React state 驱动（照老仓库 controlsVisible 方案），
   // 不再直接 classList 操作 DOM——那样会被任何一次重渲染覆盖，导致显隐失效。
   const [uiHidden, setUiHidden] = useState(false);
-  const armHide = useCallback(() => {
-    setUiHidden(false);
+  // 第6条：仅"播放中"才启动 3 秒自动隐藏；暂停/加载时保持控件常显。
+  const armHide = useCallback((forceShow = false) => {
+    if (forceShow) setUiHidden(false);
     window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => setUiHidden(true), 3000);
-  }, []);
+    if (playing) hideTimer.current = window.setTimeout(() => setUiHidden(true), 3000);
+  }, [playing]);
+  // 黑屏加载时强制显示所有控件/标题（第6条）；起播后由 playing 触发 3 秒自动隐藏。
   useEffect(() => {
-    armHide();
+    if (buffering) {
+      window.clearTimeout(hideTimer.current);
+      setUiHidden(false);
+    }
+  }, [buffering]);
+  useEffect(() => {
+    if (playing) armHide();
+    else {
+      window.clearTimeout(hideTimer.current);
+      setUiHidden(false); // 暂停时常显
+    }
     return () => window.clearTimeout(hideTimer.current);
   }, [playing, armHide]);
 
@@ -330,7 +345,7 @@ export function PhonePlayer({
     tipTimer.current = window.setTimeout(() => setGestureTip(null), 900);
   };
 
-  const togglePlay = () => {
+  const togglePlay = (showAllUI = false) => {
     const v = videoRef.current;
     if (!v) return;
     if (v.paused) {
@@ -341,23 +356,22 @@ export function PhonePlayer({
       v.pause();
       setPlaying(false);
     }
-    armHide();
+    // 第6条：隐藏时双击暂停 → 显示所有控件（暂停态不会自动隐藏）
+    if (showAllUI) {
+      window.clearTimeout(hideTimer.current);
+      setUiHidden(false);
+    }
   };
 
-  // 拖动进度条（pointer 事件，鼠标/触摸通用）
-  const seekTimer = useRef<number | undefined>(undefined);
-  const markSeekBuffering = () => {
-    setSeekBuffering(true);
-    window.clearTimeout(seekTimer.current);
-    seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 450);
-  };
+  // 第5条：拖动/点击进度条显示"加载中"，由 video 的 playing/seeked 事件清除——画面真的动了才消失。
+  const markSeekBuffering = () => setSeekBuffering(true);
   const seekFromClientX = (clientX: number, el: HTMLElement) => {
     const v = videoRef.current;
     const bar = el.getBoundingClientRect();
     const pct = Math.max(0, Math.min(100, ((clientX - bar.left) / bar.width) * 100));
     if (v && Number.isFinite(v.duration)) v.currentTime = (pct / 100) * v.duration;
     setCur((pct / 100) * dur);
-    markSeekBuffering(); // P76：画面上显示加载中，不黑屏
+    markSeekBuffering();
   };
   const [dragging, setDragging] = useState(false);
   const onBarDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -370,8 +384,6 @@ export function PhonePlayer({
   };
   const onBarUp = (e: React.PointerEvent<HTMLDivElement>) => {
     setDragging(false);
-    window.clearTimeout(seekTimer.current);
-    seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 250);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -379,8 +391,9 @@ export function PhonePlayer({
     }
   };
 
-  // 双击暂停/播放 + 单击显隐 + 左右滑动快进快退
+  // 第6条：单击显隐 / 隐藏时双击暂停并显示所有控件 + 左右滑动快进快退
   const lastTap = useRef(0);
+  const singleTapTimer = useRef<number | undefined>(undefined);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const onStageTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -394,29 +407,33 @@ export function PhonePlayer({
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
-      // 右滑快进、左滑快退
+      // 右滑快进、左滑快退；第4条：提示显示"滑动后的时间 / 本集总时长"，放画面中间顶部
       const delta = dx > 0 ? 30 : -30;
       const v = videoRef.current;
       if (v && Number.isFinite(v.duration)) {
-        v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
-        setCur(v.currentTime);
-        markSeekBuffering(); // P76：画面上加载中，不黑屏
+        const target = Math.max(0, Math.min(v.duration, v.currentTime + delta));
+        v.currentTime = target;
+        setCur(target);
+        markSeekBuffering();
+        showGestureTip(`${fmtClock(target)} / ${fmtClock(v.duration)}`);
       }
-      showGestureTip(`${delta > 0 ? '快进' : '快退'} +${Math.abs(delta)}s`);
       return;
     }
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
       const now = Date.now();
       if (now - lastTap.current < 300) {
+        // 双击：取消待执行的单击，暂停播放并显示所有控件（第6条）
         lastTap.current = 0;
-        togglePlay();
+        window.clearTimeout(singleTapTimer.current);
+        togglePlay(true);
       } else {
         lastTap.current = now;
-        window.setTimeout(() => {
-          if (lastTap.current !== 0) return;
+        window.clearTimeout(singleTapTimer.current);
+        singleTapTimer.current = window.setTimeout(() => {
+          lastTap.current = 0;
           setUiHidden((h) => {
             const next = !h;
-            if (!next) armHide(); // 显示后重设 3 秒自动隐藏
+            if (!next) armHide(); // 显示后：播放中重设 3 秒自动隐藏；暂停时常显
             return next;
           });
         }, 300);
@@ -507,7 +524,9 @@ export function PhonePlayer({
   const coverBg = episodeBgStyle(item);
 
   return (
-    <div className="page show p-player-page" id="p-player" style={{ paddingBottom: 0, ...coverBg }}>
+    <div className="page show p-player-page" id="p-player" style={{ paddingBottom: 0 }}>
+      {/* 第13条：按封面取色铺底（封面图模糊+压暗），无封面回退片名渐变 */}
+      <div className="p-cover-bg" style={coverBg} />
       <div
         className={`p-stage${buffering ? ' is-buffering' : ''}${uiHidden ? ' ui-hidden' : ''}`}
         onTouchStart={onStageTouchStart}
@@ -563,7 +582,7 @@ export function PhonePlayer({
             <PhoneIcon name="i-star" />
           </button>
         </div>
-        <button className="p-big" id="pBig" onClick={togglePlay}>
+        <button className="p-big" id="pBig" onClick={() => togglePlay()}>
           <PhoneIcon name={playing ? 'i-pause' : 'i-play'} />
         </button>
         <div className="p-ctrl">

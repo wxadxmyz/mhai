@@ -11,25 +11,25 @@ export interface Skin {
 // 多套完整皮肤：每套包含底色模式 + 主色 + 背景质感（通过 CSS 变量整体切换）
 export const SKINS: Skin[] = [
   {
-    // 方案4「标准紫蓝」——用户 2026-12-01 从色谱对比页选定，作为默认皮肤。
+    // 方案4「午夜靛蓝」——用户 2026-12-01 从新色谱对比页选定，作为默认皮肤。
     id: 'violetblue',
-    name: '紫蓝',
+    name: '午夜靛蓝',
     mode: 'dark',
-    swatch: 'linear-gradient(135deg,#141033,#362d79)',
+    swatch: 'linear-gradient(135deg,#0C1020,#212A4C)',
     vars: {
-      '--bg': '#141033',
-      '--panel': '#221b4d',
-      '--panel2': '#2b2362',
-      '--panel3': '#362d79',
-      '--text': '#efedff',
-      '--muted': '#aaa3d4',
-      '--border': '#322a66',
+      '--bg': '#0C1020',
+      '--panel': '#171D38',
+      '--panel2': '#212A4C',
+      '--panel3': '#2B3760',
+      '--text': '#E8EEFF',
+      '--muted': '#93A0C4',
+      '--border': '#26315A',
       '--danger': '#ff6b7d',
-      '--ok': '#36e0c0',
-      '--accent': '#6c5ce7',
-      '--accent2': '#9b6dff',
-      '--accent-soft': 'rgba(108,92,231,.18)',
-      '--shadow': '0 8px 30px rgba(20,10,60,.5)',
+      '--ok': '#3ED0A0',
+      '--accent': '#5B8DEF',
+      '--accent2': '#8FB4FF',
+      '--accent-soft': 'rgba(91,141,239,.18)',
+      '--shadow': '0 8px 30px rgba(6,10,30,.55)',
     },
   },
   {

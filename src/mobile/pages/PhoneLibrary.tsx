@@ -76,7 +76,6 @@ function LibPoster({
       <div className="art" style={coverStyle(item.title, item.cover, img)}>
         {!img && item.title.slice(0, 2)}
       </div>
-      {armed && <div className="del-mask">松开删除</div>}
       <div className="seen">{which === 'hist' ? '继续观看' : '已收藏'}</div>
       <div className="name">{item.title}</div>
       {which === 'hist' && (

@@ -137,9 +137,6 @@ export function PhoneHome({
             <div className="handle" />
             <div className="sh">
               <h4>选择站点</h4>
-              <span className="x" onClick={() => setSheetOpen(false)}>
-                <PhoneIcon name="i-x" size={16} />
-              </span>
             </div>
             <div
               className="set-row"

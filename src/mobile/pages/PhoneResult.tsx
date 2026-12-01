@@ -28,6 +28,9 @@ type ResultCache = {
 const resultCache = new Map<string, ResultCache>();
 const cacheKey = (keyword: string, sources: SourceConfig[]) =>
   `${keyword}::${sources.map((s) => s.id).sort().join(',')}`;
+// 第10条：模块级记住"最近一次主动搜索"的 nonce。PhoneResult 挂载时若 refreshKey 比它新，
+// 说明是重新点卡片（要重搜）→ 删缓存；否则是从播放页返回（用缓存）。
+let lastAppliedNonce = 0;
 
 export function PhoneResult({
   keyword,
@@ -36,6 +39,7 @@ export function PhoneResult({
   onBack,
   onSearch,
   resultStyle = 'grid2',
+  refreshKey = 0,
 }: {
   keyword: string;
   sources: SourceConfig[];
@@ -43,12 +47,20 @@ export function PhoneResult({
   onBack: () => void;
   onSearch: () => void;
   resultStyle?: 'grid2' | 'list';
+  refreshKey?: number;
 }) {
   const ckey = cacheKey(keyword, sources);
+  // 第10条：refreshKey 比模块记录新 → 重新点卡片/重新搜索 → 删缓存强制重搜；
+  // 否则（从播放页返回，refreshKey 不变）→ 用缓存（第8/14条）。
+  const isFreshSearch = refreshKey > lastAppliedNonce;
+  if (isFreshSearch) {
+    lastAppliedNonce = refreshKey;
+    resultCache.delete(ckey);
+  }
   const cached = resultCache.get(ckey);
   const [items, setItems] = useState<MediaItem[]>(cached?.items ?? []);
   const [doneSources, setDoneSources] = useState<{ id: string; name: string; count: number }[]>(cached?.doneSources ?? []);
-  const [loading, setLoading] = useState(cached ? cached.loading : true);
+  const [loading, setLoading] = useState(isFreshSearch || !cached ? true : cached.loading);
   const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? 'all');
 
   // 子站选择变化时更新缓存（第14条：返回后仍停留在选中的子站）
@@ -58,7 +70,7 @@ export function PhoneResult({
   }, [activeSrc, ckey]);
 
   useEffect(() => {
-    // 已有缓存且已完成 → 直接复用，不重新请求（第8条）
+    // 已有缓存且已完成 → 直接复用，不重新请求（第8条：从播放页返回）
     const c = resultCache.get(ckey);
     if (c && !c.loading) {
       setItems(c.items);

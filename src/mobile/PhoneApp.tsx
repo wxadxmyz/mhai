@@ -41,6 +41,8 @@ export function PhoneApp() {
   const [screen, setScreen] = useState<Screen>('home');
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
+  // 第10条：每次主动搜索（首页卡片/搜索按钮）+1，让结果页强制重搜；从播放页返回不增，用缓存。
+  const [searchNonce, setSearchNonce] = useState(0);
   const [detail, setDetail] = useState<MediaItem | null>(null);
   // 记录进入播放器之前的来源页，返回时逐级退回（P92：player → 来源页 → tab → 首页）
   const playerFromRef = useRef<Screen>('home');
@@ -129,12 +131,14 @@ export function PhoneApp() {
     }
   };
 
+  // 第12条：添加源区分影视源/直播源——直播 tab 进来的存 lives-direct，归到直播源。
+  const [addKind, setAddKind] = useState<'vod' | 'live'>('vod');
   const doAddSource = () => {
     const url = srcUrl.trim();
     if (!url) return toast('请填写接口地址');
     if (!/^https?:\/\//i.test(url)) return toast('接口地址需以 http(s):// 开头');
     const name = srcName.trim() || nameFromUrl(url);
-    store.add({ name, type: guessType(url), baseUrl: url });
+    store.add({ name, type: addKind === 'live' ? 'lives-direct' : guessType(url), baseUrl: url });
     setAddOpen(false);
     setSrcUrl('');
     setSrcName('');
@@ -154,9 +158,10 @@ export function PhoneApp() {
     }
   };
 
-  const openAdd = () => {
+  const openAdd = (kind: 'vod' | 'live' = 'vod') => {
     setSrcUrl('');
     setSrcName('');
+    setAddKind(kind);
     setAddOpen(true);
   };
 
@@ -208,18 +213,22 @@ export function PhoneApp() {
     if (!q) return toast('请输入搜索内容');
     library.addSearch(q);
     setQuery(q);
+    setSearchNonce((n) => n + 1); // 第10条：主动搜索，强制重搜
     setScreen('result');
   };
   // 首页热榜卡片点击分流：有源 → 搜索结果页；无源 → 搜索页（页内引导添加源）
   const onHomeCardClick = (q: string) => {
     const kw = (q || '').trim();
     if (!kw) return;
-    if (store.sources.length) {
+    // 第12条：按"影视源"判定（直播源不算）——无影视源（即使有直播源）也进带添加源引导的搜索页
+    const hasVod = store.sources.some((s) => s.type !== 'lives-direct');
+    if (hasVod) {
       library.addSearch(kw);
       setQuery(kw);
+      setSearchNonce((n) => n + 1); // 第10条：每次点卡片都重新搜一遍
       setScreen('result');
     } else {
-      // 第12条：无源时进搜索页并清空输入词，露出「添加影视源」整页引导
+      // 无影视源时进搜索页并清空输入词，露出「添加影视源」整页引导
       setQuery('');
       setScreen('search');
     }
@@ -413,6 +422,7 @@ export function PhoneApp() {
               onBack={closeSearch}
               onSearch={openSearch}
               resultStyle={settings.resultStyle ?? 'grid2'}
+              refreshKey={searchNonce}
             />
           )}
           {screen === 'live' && (
@@ -420,11 +430,10 @@ export function PhoneApp() {
               sources={store.sources}
               onLandscape={(ch) => {
                 setLiveChannel(ch);
-                setLandscapeMode('live');
-                setLandscape(true);
+                enterLandscape('live'); // 第8条：直播横屏按钮要真正请求旋转（原来漏了 requestOrientation）
               }}
               toast={toast}
-              onAddSource={openAdd}
+              onAddSource={() => openAdd('live')}
               openSheet={openSheet}
             />
           )}
@@ -540,8 +549,15 @@ export function PhoneApp() {
             />
           )}
 
-          {/* 通用底部浮层 / 居中弹窗 */}
-          {sheet && (
+          {/* 通用底部浮层 / 居中弹窗。第21条：投屏浮层改成"添加源"那种居中弹窗大小。 */}
+          {sheet && sheet.title === '投屏' ? (
+            <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && closeOv()}>
+              <div className="cbox cast-cbox" id="ovSheet">
+                <h4>{sheet.title}</h4>
+                <div>{sheet.body}</div>
+              </div>
+            </div>
+          ) : sheet ? (
             <div className="ov show" onClick={(e) => e.target === e.currentTarget && closeOv()}>
               <div className="sheet" id="ovSheet">
                 <div className="handle" />
@@ -551,7 +567,7 @@ export function PhoneApp() {
                 <div>{sheet.body}</div>
               </div>
             </div>
-          )}
+          ) : null}
           {center && (
             <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && closeOv()}>
               <div className="cbox">{center}</div>
@@ -562,7 +578,7 @@ export function PhoneApp() {
           {addOpen && (
             <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setAddOpen(false)}>
               <div className="cbox">
-                <h4>添加影视源</h4>
+                <h4>{addKind === 'live' ? '添加直播源' : '添加影视源'}</h4>
                 <p>填写源名称与接口地址。</p>
                 <input
                   value={srcName}
@@ -572,7 +588,7 @@ export function PhoneApp() {
                 <input
                   value={srcUrl}
                   onChange={(e) => setSrcUrl(e.target.value)}
-                  placeholder="接口地址 https://..."
+                  placeholder={addKind === 'live' ? 'm3u 订阅地址 https://...' : '接口地址 https://...'}
                 />
                 <div className="btns">
                   <button className="btn ghost" onClick={() => setAddOpen(false)}>

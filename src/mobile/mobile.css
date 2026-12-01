@@ -6,18 +6,18 @@
   background: var(--bg);
   position: relative;
   overflow: hidden;
-  /* 方案4「标准紫蓝」：用户 2026-12-01 从色谱对比页选定，真机默认生效色。 */
-  --accent: #6c5ce7;
-  --accent2: #9b6dff;
-  --accent-soft: rgba(108, 92, 231, 0.18);
-  --bg: #141033;
-  --panel: #221b4d;
-  --panel2: #2b2362;
-  --panel3: #362d79;
-  --text: #efedff;
-  --text2: #cdc6ea;
-  --muted: #aaa3d4;
-  --border: #3a3170;
+  /* 方案4「午夜靛蓝」：用户 2026-12-01 从新色谱对比页选定，真机默认生效色。 */
+  --accent: #5b8def;
+  --accent2: #8fb4ff;
+  --accent-soft: rgba(91, 141, 239, 0.18);
+  --bg: #0c1020;
+  --panel: #171d38;
+  --panel2: #212a4c;
+  --panel3: #2b3760;
+  --text: #e8eeff;
+  --text2: #b9c6e8;
+  --muted: #93a0c4;
+  --border: #26315a;
   --gold: #ffcf4a;
   --green: #39d98a;
   --blue: #4aa8ff;
@@ -1646,20 +1646,14 @@
   outline: 2px dashed var(--red);
   outline-offset: -3px;
 }
+/* 第14条：长按删除时不显示任何文字提示，只保留红色虚线框反馈 */
 .phone #libList .poster.press-del::after {
-  content: '松开删除';
+  content: '';
   position: absolute;
   inset: 0;
-  background: rgba(255, 107, 120, 0.82);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  display: grid;
-  place-items: center;
+  background: rgba(255, 107, 120, 0.14);
   border-radius: 9px;
   z-index: 5;
-  box-shadow: inset 0 0 0 2px var(--red);
 }
 /* ===== 设置（分组标题 + 精简）===== */
 .phone .grp-title {
@@ -3504,7 +3498,7 @@
   color: #cfd5e4;
   font-size: 12px;
 }
-/* P76：快进/快退/拖进度时画面上的"加载中"——半透明小胶囊，不盖黑屏 */
+/* 第5条：快进/快退/拖进度时画面上的"加载中"——去掉黑色底罩，只留 spinner+文字（带文字阴影保证可读） */
 .phone .p-seek-buf,
 .phone .fs-seek-buf {
   position: absolute;
@@ -3515,11 +3509,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(0, 0, 0, 0.58);
+  background: transparent;
   color: #fff;
   padding: 9px 15px;
   border-radius: 22px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   pointer-events: none;
 }
 .phone .p-seek-buf .spin,
@@ -3542,29 +3538,23 @@
     transform: rotate(360deg);
   }
 }
-/* 手势快进/快退提示 */
+/* 第4条：手势快进/快退提示——"当前时间 / 总时长"放画面中间顶部 */
 .phone .p-gesture-tip,
 .phone .fs-gesture-tip {
   position: absolute;
-  top: 50%;
+  top: 18%;
   z-index: 5;
-  transform: translateY(-50%);
-  background: rgba(0, 0, 0, 0.68);
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0, 0, 0, 0.5);
   color: #fff;
-  padding: 10px 16px;
+  padding: 8px 16px;
   border-radius: 12px;
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: 1px;
   pointer-events: none;
   animation: tipPop 0.9s ease forwards;
-}
-.phone .p-gesture-tip {
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-.phone .fs-gesture-tip {
-  left: 50%;
-  transform: translate(-50%, -50%);
 }
 @keyframes tipPop {
   0% { opacity: 0; }
@@ -4003,34 +3993,34 @@
   font-weight: 800;
   color: var(--text);
 }
+/* 第16条：线路右边的框大小跟"线路"两个字一样大（紧凑 padding，不再放大） */
 .phone .p-lines .p-cap {
-  padding: 10px 18px;
-  font-size: 14px;
+  padding: 5px 9px;
+  font-size: 13px;
   font-weight: 700;
-  border-radius: 0;
 }
 .phone .p-lines .p-cap.on {
   background: var(--accent);
   color: #fff;
 }
-/* 线路/分集/选集统一直角长方形 */
+/* 第18条：线路框 / 分集框 / 选集框改回圆角 */
 .phone .p-cap,
 .phone .p-eps button,
 .phone .p-ep-groups span,
 .phone .fs-epgrid button,
 .phone .fs-ep-groups span,
 .phone .fs-sheet.side .fs-epgrid-lg button {
-  border-radius: 0 !important;
+  border-radius: 8px !important;
 }
-/* 集数框加高（约 +2mm）、间距缩到最小 */
+/* 第17条：集数框高度降 1px（padding 12→11）；间距缩到最小 */
 .phone .p-eps {
   gap: 3px;
 }
 .phone .p-eps button {
-  padding: 12px 0;
+  padding: 11px 0;
   font-size: 13px;
 }
-/* 分集标签与集数框等宽：改用 grid 与选集同列数 */
+/* 分集标签与集数框等宽：grid 与选集同列数 */
 .phone .p-ep-groups {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -4046,11 +4036,17 @@
 .phone .p-ep-groups.p-ep-groups-long {
   grid-template-columns: repeat(4, 1fr);
 }
+/* 第19条：集数最后一行到底部留空隙，不贴屏幕边 */
+.phone #p-player .p-eps,
+.phone #p-player .p-ep-groups {
+  margin-bottom: 16px;
+}
 
-/* ===== 第8批：第13/24/25条 搜索结果页UI =====
-   第24条：搜索框栏固定，左侧子站列与右侧卡片列各自独立滚动。
-   第13条：左侧子站整列有底色、当前子站底部高亮、子站名字绿色。
-   第25条：子站之间留空隙。 */
+/* ===== 第15条：搜索结果页回退 1.0.5 视觉 + 搜索框固定 + 左右独立滚动 =====
+   - 搜索框行（res-top/res-count）固定不随上滑走。
+   - 左侧子站列、右侧卡片列各自独立上滑。
+   - 视觉回退 1.0.5：子站普通灰字、选中底色、无绿字/无高亮条/无整列底色。
+   - 卡片保持 1.0.5 的两列 grid + gap 9px + padding，不挤在一起。 */
 .phone .page#p-result {
   display: flex;
   flex-direction: column;
@@ -4071,32 +4067,33 @@
   align-self: stretch;
   height: 100%;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--panel) 55%, transparent);
-  border-right: 1px solid var(--border);
-  padding: 6px 0 20px;
+  /* 回退 1.0.5：去掉整列底色与右边框 */
+  padding: 6px 0 20px 8px;
 }
 .phone #p-result .src-col::-webkit-scrollbar,
 .phone #p-result .res-grid::-webkit-scrollbar {
   width: 0;
 }
+/* 回退 1.0.5 子站样式：普通灰字、选中 panel2 底色，无绿字无高亮条 */
 .phone #p-result .src-col .src {
-  margin-bottom: 6px; /* 第25条：子站间空隙 */
-  color: var(--green); /* 第13条：子站名字绿色 */
-  font-weight: 600;
-}
-.phone #p-result .src-col .src .sd {
-  background: var(--green);
+  margin-bottom: 0;
+  color: var(--text2);
+  font-weight: 400;
 }
 .phone #p-result .src-col .src.on {
-  background: var(--accent-soft);
-  box-shadow: inset 0 -3px 0 var(--accent); /* 当前子站底部高亮条 */
-  color: var(--green);
-  font-weight: 800;
+  background: var(--panel2);
+  color: var(--text);
+  font-weight: 700;
 }
 .phone #p-result .res-grid {
   align-self: stretch;
   height: 100%;
   overflow-y: auto;
+  /* 保持 1.0.5 卡片间距，不挤在一起 */
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+  padding: 6px var(--pg) 20px 6px;
+  align-content: start;
 }
 
 /* 第9条：全部站点抽屉只占屏幕底部 1/3（原内容撑满整屏） */
@@ -4121,4 +4118,99 @@
     margin: 0 !important;
     transform: none !important;
   }
+}
+
+/* ===== 第13条：竖屏点播背景按封面取色 ===== */
+.phone #p-player.p-player-page {
+  position: relative;
+  background: transparent;
+}
+.phone #p-player .p-cover-bg {
+  position: absolute;
+  inset: -40px;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(28px) saturate(1.25) brightness(0.55);
+  opacity: 0.85;
+  transform: scale(1.06);
+  pointer-events: none;
+}
+/* 封面层之上再压一层主题底色渐变，保证正文可读 */
+.phone #p-player .p-cover-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.25), var(--bg) 78%);
+}
+/* 播放页正文需在封面层之上 */
+.phone #p-player > .p-stage,
+.phone #p-player > .p-info,
+.phone #p-player > .p-func {
+  position: relative;
+  z-index: 1;
+}
+
+/* ===== 第20条：删掉点播横屏左中的小锁（ls-play 是直播专用，点播任何状态都隐藏） ===== */
+.phone .fs:not(.live-mode) .ls-play {
+  display: none !important;
+}
+/* 第7条：点播锁定态——全部控件隐藏后只保留这一枚居中"小锁"，由 showLock 控制显隐 */
+.phone .fs-lock-mini {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  z-index: 8;
+  place-items: center;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+.phone .fs-lock-mini > .i {
+  width: 26px;
+  height: 26px;
+  fill: #fff;
+}
+.phone .fs:not(.live-mode).fs-locked .fs-lock-mini {
+  display: grid;
+}
+
+/* ===== 第21条：投屏浮层——居中弹窗大小 + 统一背景（消除中间深色块） ===== */
+.phone .ov-center .cast-cbox {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  max-width: 92%;
+}
+.phone .cast-cbox .cast-sheet {
+  background: transparent;
+}
+.phone .cast-cbox .cs-head,
+.phone .cast-cbox .cs-state,
+.phone .cast-cbox .cs-list,
+.phone .cast-cbox .cs-tip {
+  background: transparent;
+}
+/* 覆盖任何残留在投屏浮层中的深色底罩 */
+.phone .cast-cbox .cs-state,
+.phone .cast-cbox .cs-state.muted {
+  background: transparent;
+}
+
+/* ===== 第6/9条：黑屏加载中也要能看到/点到所有控件标题 =====
+   根因：黑屏遮罩 z-index:4 盖住了 p-top/p-ctrl/lr-topbar/lr-side（z-index 2~3），
+   点击虽然切了显隐状态，控件却仍在黑屏之下看不见。把控件提到黑屏之上。 */
+.phone .p-stage .p-top,
+.phone .p-stage .p-ctrl,
+.phone .p-stage .p-big,
+.phone .lr-stage .lr-topbar,
+.phone .lr-stage .lr-side,
+.phone .lr-stage .lr-big {
+  z-index: 6;
 }

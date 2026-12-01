@@ -72,10 +72,6 @@ class NetdiskLoginActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 第2条：登录页加载前黑屏——窗口与内容背景先设白，避免 WebView 首帧露出黑色。
-        try {
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
-        } catch (e: Exception) { /* ignore */ }
 
         // V4.5.4：网盘授权浮窗化（影视仓式）——本 Activity 以 Dialog 主题（见 android.yml 注册的
         // Theme.MuhaiNetdiskDialog）盖在详情页上方，直接显示官方登录页生成的真二维码，
@@ -153,7 +149,6 @@ class NetdiskLoginActivity : AppCompatActivity() {
         // ── 登录 WebView（独立，不导航主 Tauri WebView）──
         webView = WebView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-            setBackgroundColor(Color.WHITE) // 第2条：加载期白底，不黑屏
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
