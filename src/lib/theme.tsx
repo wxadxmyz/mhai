@@ -11,6 +11,28 @@ export interface Skin {
 // 多套完整皮肤：每套包含底色模式 + 主色 + 背景质感（通过 CSS 变量整体切换）
 export const SKINS: Skin[] = [
   {
+    // 方案4「标准紫蓝」——用户 2026-12-01 从色谱对比页选定，作为默认皮肤。
+    id: 'violetblue',
+    name: '紫蓝',
+    mode: 'dark',
+    swatch: 'linear-gradient(135deg,#141033,#362d79)',
+    vars: {
+      '--bg': '#141033',
+      '--panel': '#221b4d',
+      '--panel2': '#2b2362',
+      '--panel3': '#362d79',
+      '--text': '#efedff',
+      '--muted': '#aaa3d4',
+      '--border': '#322a66',
+      '--danger': '#ff6b7d',
+      '--ok': '#36e0c0',
+      '--accent': '#6c5ce7',
+      '--accent2': '#9b6dff',
+      '--accent-soft': 'rgba(108,92,231,.18)',
+      '--shadow': '0 8px 30px rgba(20,10,60,.5)',
+    },
+  },
+  {
     id: 'night',
     name: '暗夜黑',
     mode: 'dark',
@@ -263,7 +285,9 @@ function apply(skin: Skin) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [selectedId, setSelectedId] = useState<string>(() => localStorage.getItem(KEY) || 'clean');
+  // 第27条：方案4「标准紫蓝」为默认皮肤（用户 2026-12-01 从色谱页选定）。
+  // 老用户若已存过选择则尊重其选择；首次安装落到 violetblue。
+  const [selectedId, setSelectedId] = useState<string>(() => localStorage.getItem(KEY) || 'violetblue');
   const [systemDark, setSystemDark] = useState<boolean>(getSystemDark);
 
   // 跟随系统时：按系统明暗选用记忆的暗/亮色皮肤；手动选择：用所选皮肤
@@ -271,7 +295,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolvedId =
     selectedId === 'auto'
       ? systemDark
-        ? localStorage.getItem(KEY_DARK) || 'night'
+        ? localStorage.getItem(KEY_DARK) || 'violetblue'
         : localStorage.getItem(KEY_LIGHT) || 'clean'
       : selectedId;
   const skin = SKINS.find((s) => s.id === resolvedId) || SKINS[0];

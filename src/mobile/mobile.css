@@ -6,16 +6,18 @@
   background: var(--bg);
   position: relative;
   overflow: hidden;
-  --accent: #7c6cff;
-  --accent2: #5a8dff;
-  --accent-soft: rgba(124, 108, 255, 0.16);
-  --bg: #0e1018;
-  --panel: #171a27;
-  --panel2: #202435;
-  --text: #f5f7ff;
-  --text2: #c2cae0;
-  --muted: #aab4d0;
-  --border: #323850;
+  /* 方案4「标准紫蓝」：用户 2026-12-01 从色谱对比页选定，真机默认生效色。 */
+  --accent: #6c5ce7;
+  --accent2: #9b6dff;
+  --accent-soft: rgba(108, 92, 231, 0.18);
+  --bg: #141033;
+  --panel: #221b4d;
+  --panel2: #2b2362;
+  --panel3: #362d79;
+  --text: #efedff;
+  --text2: #cdc6ea;
+  --muted: #aaa3d4;
+  --border: #3a3170;
   --gold: #ffcf4a;
   --green: #39d98a;
   --blue: #4aa8ff;
@@ -187,7 +189,11 @@
 }
 .phone .fs.hide-ui .fs-top,
 .phone .fs.hide-ui .fs-ctl,
-.phone .fs.hide-ui .fs-center {
+.phone .fs.hide-ui .fs-center,
+.phone .fs.hide-ui .ls-top,
+.phone .fs.hide-ui .ls-play,
+.phone .fs.hide-ui .ls-side,
+.phone .fs.hide-ui .ls-watermark {
   opacity: 0;
   pointer-events: none;
 }
@@ -762,7 +768,8 @@
    若被这里改成 relative/z-index:1，会掉进文档流被页面内容压住——
    表现就是"全部站点点不开""输入框弹窗跑到屏幕外/太靠下"（P87/P88/P89）。
    同时排除 lr-stage/p-stage（播放器 sticky 容器，已有自己的 z-index:6）。 */
-.phone .page > *:not(.glow):not(.ov) {
+/* 第19条：排除 .p-stage/.lr-stage——它们是 sticky 播放容器，上滑时窗口必须固定不随内容滚走。 */
+.phone .page > *:not(.glow):not(.ov):not(.p-stage):not(.lr-stage) {
   position: relative;
   z-index: 1;
 }
@@ -1945,6 +1952,10 @@
   color: var(--text2);
   line-height: 1.6;
   margin-top: 9px;
+  /* 第15条：简介只显示一行，多的省略号 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .phone .p-func {
   display: flex;
@@ -2047,6 +2058,26 @@
   border-color: var(--accent);
   color: #fff;
   font-weight: 700;
+}
+/* 第26条：日期名/长名选集一行 4 个（框内显示真实集名，字号缩小、省略） */
+.phone .p-eps.p-eps-long {
+  grid-template-columns: repeat(4, 1fr);
+}
+.phone .p-eps.p-eps-long button {
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 10px 2px;
+}
+.phone .fs-epgrid.fs-epgrid-long {
+  grid-template-columns: repeat(4, 1fr);
+}
+.phone .fs-epgrid.fs-epgrid-long button {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* ===== 底部 Tab ===== */
 .phone .tabbar {
@@ -3961,4 +3992,133 @@
 /* 返回箭头 path 偏左，视觉上右移 1px 居中（仅 back 按钮内的 i） */
 .phone .back > .i {
   transform: translateX(1px);
+}
+
+/* ===== 第8批：第16/17/18条 线路与选集样式 =====
+   第16条：线路标签与选集一样大且高亮；线路框与选集框同等大小。
+   第17条：线路/分集/选集框全部长方形无圆角。
+   第18条：集数框高度+2mm（padding 增大）、框间距缩到最小、分集标签与集数框等宽。 */
+.phone .p-lines .lab {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+.phone .p-lines .p-cap {
+  padding: 10px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 0;
+}
+.phone .p-lines .p-cap.on {
+  background: var(--accent);
+  color: #fff;
+}
+/* 线路/分集/选集统一直角长方形 */
+.phone .p-cap,
+.phone .p-eps button,
+.phone .p-ep-groups span,
+.phone .fs-epgrid button,
+.phone .fs-ep-groups span,
+.phone .fs-sheet.side .fs-epgrid-lg button {
+  border-radius: 0 !important;
+}
+/* 集数框加高（约 +2mm）、间距缩到最小 */
+.phone .p-eps {
+  gap: 3px;
+}
+.phone .p-eps button {
+  padding: 12px 0;
+  font-size: 13px;
+}
+/* 分集标签与集数框等宽：改用 grid 与选集同列数 */
+.phone .p-ep-groups {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding-left: var(--pg, 14px);
+  padding-right: var(--pg, 14px);
+}
+.phone .p-ep-groups span {
+  text-align: center;
+  padding: 6px 2px;
+}
+/* 长名模式（一行4个）时，分集标签也跟随 4 列 */
+.phone .p-ep-groups.p-ep-groups-long {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* ===== 第8批：第13/24/25条 搜索结果页UI =====
+   第24条：搜索框栏固定，左侧子站列与右侧卡片列各自独立滚动。
+   第13条：左侧子站整列有底色、当前子站底部高亮、子站名字绿色。
+   第25条：子站之间留空隙。 */
+.phone .page#p-result {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.phone #p-result .res-top,
+.phone #p-result .res-count {
+  flex: 0 0 auto;
+}
+.phone #p-result .res-body {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  overflow: hidden;
+}
+.phone #p-result .src-col {
+  align-self: stretch;
+  height: 100%;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
+  border-right: 1px solid var(--border);
+  padding: 6px 0 20px;
+}
+.phone #p-result .src-col::-webkit-scrollbar,
+.phone #p-result .res-grid::-webkit-scrollbar {
+  width: 0;
+}
+.phone #p-result .src-col .src {
+  margin-bottom: 6px; /* 第25条：子站间空隙 */
+  color: var(--green); /* 第13条：子站名字绿色 */
+  font-weight: 600;
+}
+.phone #p-result .src-col .src .sd {
+  background: var(--green);
+}
+.phone #p-result .src-col .src.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -3px 0 var(--accent); /* 当前子站底部高亮条 */
+  color: var(--green);
+  font-weight: 800;
+}
+.phone #p-result .res-grid {
+  align-self: stretch;
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* 第9条：全部站点抽屉只占屏幕底部 1/3（原内容撑满整屏） */
+.phone .sheet.sheet-third {
+  height: 33vh;
+  min-height: 200px;
+  overflow-y: auto;
+  border-radius: 18px 18px 0 0;
+}
+
+/* ===== 第5条：真机横屏修正 =====
+   真机上 requestOrientation('landscape') 已把 Activity 转成横屏，
+   此时再对 .fs-rot 做 rotate(90deg) 会二次旋转 → 画面方向错乱/"看着没转正/不同步"。
+   网页预览窗口始终是竖屏(orientation:portrait)，仍走 CSS 旋转模拟。
+   真机横屏(orientation:landscape)时：旋转容器铺满、取消 transform。 */
+@media (orientation: landscape) {
+  .phone .fs-rot {
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
 }

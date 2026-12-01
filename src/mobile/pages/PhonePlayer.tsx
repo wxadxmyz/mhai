@@ -1,5 +1,5 @@
 // 手机端竖屏播放器：1:1 原型 §7 p-player。真实 resolvePlay + HLS 后端，交互按定版。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
@@ -7,13 +7,23 @@ import { downloadStore } from '@/lib/downloads';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
 import { getSettings, updateSettingsGlobal, useSettings } from '@/lib/settings';
 import type { PlaybackSnapshot } from '../playback';
-import { fmtClock, lineGroupsOf } from '../common';
+import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName } from '../common';
+import { gradientFor } from '@/lib/cover';
 import { PhoneIcon } from '../icons';
 import { PhoneCastSheet } from '../PhoneCastSheet';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 const DECODES = ['系统', 'IJK硬解', 'IJK软解', 'EXO'];
-const EP_GROUP = 50; // 分集标识：每 50 集一段
+
+/** 第20条：竖屏播放页背景按封面取色——用片名决定的渐变（低饱和）铺底，压暗后不抢正文。 */
+function episodeBgStyle(item: MediaItem): React.CSSProperties {
+  const seed = item.title || '幕海';
+  const grad = gradientFor(seed);
+  return {
+    backgroundImage: `linear-gradient(180deg, rgba(0,0,0,.15), var(--bg) 320px), ${grad}`,
+    backgroundBlendMode: 'normal',
+  };
+}
 
 /** 片头/片尾 toggle 行：自治组件，读全局 settings，点击立即刷新数字（P86）。
  *  点一下设为当前播放时间（变数字），再点一下取消（变回"未设置"）。 */
@@ -116,6 +126,7 @@ export function PhonePlayer({
   openSheet,
   playback,
   onProgress,
+  paused = false,
 }: {
   item: MediaItem;
   sources: SourceConfig[];
@@ -127,6 +138,7 @@ export function PhonePlayer({
   openSheet: (title: string, body: React.ReactNode) => void;
   playback: PlaybackSnapshot;
   onProgress: (patch: Partial<PlaybackSnapshot>) => void;
+  paused?: boolean; // 第5条：横屏时暂停竖屏 video，杜绝双声音/画面不同步
 }) {
   // 播放器期间禁用边缘滑动返回，画面内左右滑专用于快进/快退
   useDisableSwipeBack();
@@ -160,7 +172,6 @@ export function PhonePlayer({
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
   const [epGroup, setEpGroup] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const tipTimer = useRef<number | undefined>(undefined);
   const episodes = groups[lineIdx] ?? [];
@@ -170,6 +181,43 @@ export function PhonePlayer({
 
   // 当前播放 URL（供投屏用）
   const playUrlRef = useRef<string>('');
+
+  // 第5条：横屏时暂停竖屏 video（双实例并存时不能两个都发声），退出横屏解除静音。
+  // 横屏退出后进度由 onProgress 快照同步，这里不强行 play，避免与横屏 video 抢播。
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (paused) {
+      try {
+        v.pause();
+        v.muted = true;
+      } catch {
+        /* ignore */
+      }
+    } else {
+      v.muted = false;
+    }
+  }, [paused]);
+
+  // 第7条：当前集播完自动切下一集。用 ref 持有最新值，避免 ended 监听闭包捕获旧 epIdx。
+  const epIdxRef = useRef(epIdx);
+  const epsRef = useRef(episodes);
+  epIdxRef.current = epIdx;
+  epsRef.current = episodes;
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onEnded = () => {
+      const next = epIdxRef.current + 1;
+      if (next < epsRef.current.length) {
+        setEpIdx(next);
+        onProgress({ epIdx: next, time: 0 });
+        toast(`自动播放第 ${next + 1} 集`);
+      }
+    };
+    v.addEventListener('ended', onEnded);
+    return () => v.removeEventListener('ended', onEnded);
+  }, []);
 
   // 起播 / 换集 / 换线路：加载黑屏 + 起播后消失，恢复倍速与续播进度
   useEffect(() => {
@@ -236,8 +284,12 @@ export function PhonePlayer({
       if (h > 0) setQualityLabel(`${h}P`);
       else if (v.videoHeight > 0) setQualityLabel(`${v.videoHeight}P`);
     };
-    const onWaiting = () => setBuffering(true);
-    const onPlaying = () => setBuffering(false);
+    // 第4条：只有起播/换集（effect 里 setBuffering）才黑屏；中间卡顿只在画面上显示"加载中"
+    const onWaiting = () => setSeekBuffering(true);
+    const onPlaying = () => {
+      setBuffering(false);
+      setSeekBuffering(false);
+    };
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('waiting', onWaiting);
@@ -252,24 +304,25 @@ export function PhonePlayer({
 
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (paused) return; // 横屏期间不上报，避免竖屏旧进度覆盖横屏快照（第5条）
       const v = videoRef.current;
       if (v) onProgress({ time: v.currentTime, playing: !v.paused, speed: v.playbackRate || 1 });
     }, 2000);
     return () => window.clearInterval(id);
-  }, [onProgress]);
+  }, [onProgress, paused]);
 
-  // 控件 3 秒自动隐藏；点击画面空白处显示/隐藏
-  const armHide = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    stage.classList.remove('ui-hidden');
+  // 第6条：控件显隐改用 React state 驱动（照老仓库 controlsVisible 方案），
+  // 不再直接 classList 操作 DOM——那样会被任何一次重渲染覆盖，导致显隐失效。
+  const [uiHidden, setUiHidden] = useState(false);
+  const armHide = useCallback(() => {
+    setUiHidden(false);
     window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => stage.classList.add('ui-hidden'), 3000);
-  };
+    hideTimer.current = window.setTimeout(() => setUiHidden(true), 3000);
+  }, []);
   useEffect(() => {
     armHide();
     return () => window.clearTimeout(hideTimer.current);
-  }, [playing]);
+  }, [playing, armHide]);
 
   const showGestureTip = (text: string) => {
     setGestureTip({ text, id: Date.now() });
@@ -361,8 +414,11 @@ export function PhonePlayer({
         lastTap.current = now;
         window.setTimeout(() => {
           if (lastTap.current !== 0) return;
-          const stage = stageRef.current;
-          stage?.classList.toggle('ui-hidden');
+          setUiHidden((h) => {
+            const next = !h;
+            if (!next) armHide(); // 显示后重设 3 秒自动隐藏
+            return next;
+          });
         }, 300);
       }
     }
@@ -440,15 +496,20 @@ export function PhonePlayer({
     toast(next ? '已加入收藏' : '已取消收藏');
   };
 
+  // 第26条：日期名/长名每组 40（一行 4 个），序列号每组 50（一行 5 个）
+  const EP_GROUP = epGroupSize(episodes);
+  const longNames = isLongEpName(episodes);
   const groupCount = Math.ceil(episodes.length / EP_GROUP);
   const groupStart = epGroup * EP_GROUP;
   const visibleEps = episodes.slice(groupStart, groupStart + EP_GROUP);
 
+  // 第20条：背景按封面/片名取色——有封面用封面模糊铺底，无封面用片名决定的渐变。
+  const coverBg = episodeBgStyle(item);
+
   return (
-    <div className="page show" id="p-player" style={{ paddingBottom: 0 }}>
+    <div className="page show p-player-page" id="p-player" style={{ paddingBottom: 0, ...coverBg }}>
       <div
-        className={`p-stage${buffering ? ' is-buffering' : ''}`}
-        ref={stageRef}
+        className={`p-stage${buffering ? ' is-buffering' : ''}${uiHidden ? ' ui-hidden' : ''}`}
         onTouchStart={onStageTouchStart}
         onTouchEnd={onStageTouchEnd}
       >
@@ -533,12 +594,17 @@ export function PhonePlayer({
             {qualityLabel}
           </span>
         </div>
+        {/* 第15条：评分 / 年份 / 地区 / 类型 / 导演 —— 取真实数据（raw 里的 vod_area / vod_director） */}
         <div className="meta">
           {item.score && <span className="score">★ {item.score}</span>}
           {item.year && <span>{item.year}</span>}
-          <span>{item.genre || '影视'}</span>
+          {(item.raw?.area || item.raw?.vod_area) && <span>{item.raw.area || item.raw.vod_area}</span>}
+          <span>{item.genre || item.raw?.type || item.raw?.vod_class || '影视'}</span>
+          {(item.raw?.director || item.raw?.vod_director) && (
+            <span>导演：{item.raw.director || item.raw.vod_director}</span>
+          )}
         </div>
-        <div className="desc">{item.desc || '暂无简介'}</div>
+        <div className="desc" title={item.desc || ''}>{item.desc || '暂无简介'}</div>
       </div>
 
       <div className="p-func">
@@ -717,7 +783,7 @@ export function PhonePlayer({
         <span>选集</span>
       </div>
       {groupCount > 1 && (
-        <div className="p-ep-groups">
+        <div className={`p-ep-groups${longNames ? ' p-ep-groups-long' : ''}`}>
           {Array.from({ length: groupCount }, (_, i) => (
             <span
               key={i}
@@ -729,12 +795,12 @@ export function PhonePlayer({
           ))}
         </div>
       )}
-      <div className="p-eps" id="pEps">
-        {visibleEps.map((_, i) => {
+      <div className={`p-eps${longNames ? ' p-eps-long' : ''}`} id="pEps">
+        {visibleEps.map((epItem, i) => {
           const realIdx = groupStart + i;
           return (
             <button key={realIdx} className={realIdx === epIdx ? 'on' : ''} onClick={() => pickEp(realIdx)}>
-              {realIdx + 1}
+              {longNames && epItem.name ? epItem.name : realIdx + 1}
             </button>
           );
         })}

@@ -39,3 +39,26 @@ export function lineGroupsOf(item: {
   const g = item.raw?.lineGroups as { name: string; url: string }[][] | undefined;
   return g && g.length ? g : [item.episodes ?? []];
 }
+
+/**
+ * 第26条：判断选集名称是「长名/日期名」还是「序列号」。
+ * - 长名/日期名（如 2024-01-15、第01期·嘉宾）：一行 4 个，分段 1-40 / 41-80（每组 40）。
+ * - 序列号（如 1、2、1080P 纯数字）：一行 5 个，分段 1-50 / 51-100（每组 50）。
+ * 取前 10 集采样，过半命中即判定，避免个别异常集名干扰整体布局。
+ */
+export function isLongEpName(eps: { name?: string }[]): boolean {
+  if (!eps.length) return false;
+  const sample = eps.slice(0, 10).map((e) => (e.name || '').trim()).filter(Boolean);
+  if (!sample.length) return false; // 没有名称 → 按序列号（用序号渲染）
+  const dateOrLong = sample.filter((n) => {
+    const dateLike = /^\d{4}[-/.年]\d{1,2}([-/.月]\d{1,2})?/.test(n) || /^\d{1,2}[-/.月]\d{1,2}/.test(n);
+    return dateLike || n.length > 4;
+  }).length;
+  return dateOrLong > sample.length / 2;
+}
+
+/** 每组集数：长名 40、序列号 50。 */
+export function epGroupSize(eps: { name?: string }[]): number {
+  return isLongEpName(eps) ? 40 : 50;
+}
+

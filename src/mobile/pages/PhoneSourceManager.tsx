@@ -42,6 +42,8 @@ export function PhoneSourceManager({
   const [delTarget, setDelTarget] = useState<SourceConfig | null>(null);
   const [alert, setAlert] = useState<{ title: string; body: string } | null>(null);
   const [editUrl, setEditUrl] = useState('');
+  // 第11条：名字 + 地址两个输入框
+  const [editName, setEditName] = useState('');
   const [swiped, setSwiped] = useState<string | null>(null);
   const touchX = useRef<number>(0);
 
@@ -66,9 +68,11 @@ export function PhoneSourceManager({
     if (s) {
       setEdit({ id: s.id, name: s.name, url: s.baseUrl, kind });
       setEditUrl(s.baseUrl);
+      setEditName(s.name);
     } else {
       setEdit({ name: '', url: '', kind });
       setEditUrl('');
+      setEditName('');
     }
     setDetail(null);
   };
@@ -77,7 +81,7 @@ export function PhoneSourceManager({
     if (!url) return toast('请填写接口地址');
     if (!/^https?:\/\//i.test(url)) return toast('地址需以 http(s):// 开头');
     const kind = edit?.kind ?? 'vod';
-    const name = nameFromUrl(url, kind);
+    const name = editName.trim() || nameFromUrl(url, kind);
     if (edit?.id) {
       onUpdate(edit.id, { name, baseUrl: url });
       toast('已保存修改');
@@ -161,12 +165,17 @@ export function PhoneSourceManager({
         </div>
       )}
 
-      {/* 添加/编辑弹窗：只有一个地址输入框，名字自动生成 */}
+      {/* 添加/编辑弹窗：名字 + 地址两个输入框（第11条） */}
       {edit && (
         <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setEdit(null)}>
           <div className="cbox" onClick={(e) => e.stopPropagation()}>
             <h4>{edit.id ? '编辑' : '添加'}{edit.kind === 'live' ? '直播源' : '影视源'}</h4>
-            <p>只需填入地址，名称自动生成。</p>
+            <p>填写名称与地址，名称留空则自动生成。</p>
+            <input
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="源名称"
+            />
             <input
               value={editUrl}
               onChange={(e) => setEditUrl(e.target.value)}

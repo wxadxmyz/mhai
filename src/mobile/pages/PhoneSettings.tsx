@@ -409,7 +409,7 @@ export function PhoneSettings({
       case 'version': toast(`幕海 v${appVersion}`); return true;
       case 'update': toast('已是最新版本'); return true;
       case 'sourceList': toast(`当前 ${sources.length} 个影视源，可在「添加源」继续添加`); return true;
-      case 'noop': toast('功能占位'); return true;
+      case 'noop': toast('请先在「源管理 → 添加源」配置对应的网盘 / alist 源后再使用'); return true;
       default: return false;
     }
   };

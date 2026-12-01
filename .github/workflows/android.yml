@@ -164,7 +164,7 @@ jobs:
           color_file = 'src-tauri/gen/android/app/src/main/res/values/colors.xml'
           cs = open(color_file, encoding='utf-8').read() if os.path.exists(color_file) else '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n</resources>\n'
           if 'muhai_launch_bg' not in cs:
-              cs = cs.replace('</resources>', '    <color name="muhai_launch_bg">#0d0f14</color>\n</resources>')
+              cs = cs.replace('</resources>', '    <color name="muhai_launch_bg">#141033</color>\n</resources>')
               open(color_file, 'w', encoding='utf-8').write(cs)
           PYEOF
 
@@ -318,8 +318,8 @@ jobs:
                   // V4.5.2 #7：首帧兜底深色底——JS 起来后 setNavBarColor 会刷成皮肤主色。
                   // 覆盖「React 挂载前」那一帧，消除启动白屏。
                   try {
-                      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#0d0f14")))
-                      webView.setBackgroundColor(android.graphics.Color.parseColor("#0d0f14"))
+                      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#141033")))
+                      webView.setBackgroundColor(android.graphics.Color.parseColor("#141033"))
                   } catch (e: Exception) { /* ignore */ }
                   // 兜底：再排一枪，防止个别 ROM 在 onWebViewCreate 之后重建页面导致注入丢失
                   _muhaiHealHandler.postDelayed({ _muhaiBind() }, 800)
@@ -610,7 +610,7 @@ jobs:
                   super.onStart()
                   // V4.5.4 #12：尽早设深色窗口底（早于 onWebViewCreate），消除启动白屏
                   try {
-                      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#0d0f14")))
+                      window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#141033")))
                   } catch (e: Exception) { /* ignore */ }
                   _muhaiHealStart()
                   _injectNavBarInset()

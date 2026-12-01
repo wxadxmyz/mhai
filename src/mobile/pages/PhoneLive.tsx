@@ -1,5 +1,5 @@
 // 手机端直播：1:1 原型 §7 p-live + p-live-room。真实频道来自 aggregateLivesExpanded，播放用 HLS 后端。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { PhoneIcon } from '../icons';
@@ -33,21 +33,24 @@ export function PhoneLive({
   const [loading, setLoading] = useState(false);
   const [buffering, setBuffering] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const playUrlRef = useRef<string>('');
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    // force：每次进入直播页都重新聚合，确保刚在源管理/直播页添加的直播源立即出现（P77）
-    aggregateLivesExpanded(sources, { force: true })
+    // 第3/21条：去掉 force，改由聚合层按「直播源 id+baseUrl」缓存。
+    // 加源后 sources 引用与缓存 key 变化 → 自动重新加载（第3条满足）；
+    // 仅切换 tab、源未变 → 命中缓存，不再重复拉取（第21条满足）。
+    const hasCache = groups.length > 0;
+    if (!hasCache) setLoading(true);
+    aggregateLivesExpanded(sources)
       .then((r) => alive && setGroups(r.groups))
       .catch(() => {})
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sources]);
 
   // 全部频道打平，按 m3u 的 group-title 分类（对齐老仓库）
@@ -96,28 +99,28 @@ export function PhoneLive({
     };
   }, []);
 
-  // 控件 3 秒自动隐藏；点击画面显示/隐藏（P73/P74/P75）
-  const armHide = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    stage.classList.remove('ui-hidden');
+  // 第6条：控件显隐改 state 驱动（照老仓库 controlsVisible），避免 classList 被重渲染覆盖
+  const [uiHidden, setUiHidden] = useState(false);
+  const armHide = useCallback(() => {
+    setUiHidden(false);
     window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => stage.classList.add('ui-hidden'), 3000);
-  };
+    hideTimer.current = window.setTimeout(() => setUiHidden(true), 3000);
+  }, []);
   // 点一下画面：显示时隐藏、隐藏时显示（toggle），并重设 3 秒自动隐藏
   const toggleUi = () => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    if (stage.classList.contains('ui-hidden')) armHide();
-    else {
+    setUiHidden((cur) => {
+      if (cur) {
+        armHide();
+        return false;
+      }
       window.clearTimeout(hideTimer.current);
-      stage.classList.add('ui-hidden');
-    }
+      return true;
+    });
   };
   useEffect(() => {
     if (inRoom) armHide();
     return () => window.clearTimeout(hideTimer.current);
-  }, [inRoom, playing]);
+  }, [inRoom, playing, armHide]);
 
   if (!inRoom) {
     return (
@@ -160,8 +163,7 @@ export function PhoneLive({
   return (
     <div className="page show" id="p-live-room" style={{ paddingBottom: 0 }}>
       <div
-        className={`lr-stage${locked ? ' lock-mode' : ''}`}
-        ref={stageRef}
+        className={`lr-stage${locked ? ' lock-mode' : ''}${uiHidden ? ' ui-hidden' : ''}`}
         onClick={toggleUi}
       >
         <video

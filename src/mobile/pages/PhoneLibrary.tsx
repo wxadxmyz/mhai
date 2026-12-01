@@ -21,7 +21,9 @@ function LibPoster({
   const [armed, setArmed] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const skipClick = useRef(false);
-  const start = () => {
+  const startPt = useRef<{ x: number; y: number } | null>(null);
+  const start = (x = 0, y = 0) => {
+    startPt.current = { x, y };
     skipClick.current = false;
     timer.current = window.setTimeout(() => {
       setArmed(true);
@@ -32,6 +34,14 @@ function LibPoster({
         /* ignore */
       }
     }, 600);
+  };
+  // 第23条：只有移动超过阈值才取消，手指轻微抖动不再打断长按
+  const move = (x: number, y: number) => {
+    const p = startPt.current;
+    if (p && (Math.abs(x - p.x) > 12 || Math.abs(y - p.y) > 12)) {
+      window.clearTimeout(timer.current);
+      if (armed) setArmed(false);
+    }
   };
   const cancel = () => {
     window.clearTimeout(timer.current);
@@ -47,13 +57,13 @@ function LibPoster({
   return (
     <div
       className={`poster${armed ? ' press-del' : ''}`}
-      onMouseDown={start}
+      onMouseDown={(e) => start(e.clientX, e.clientY)}
       onMouseUp={finish}
       onMouseLeave={cancel}
-      onMouseMove={cancel}
-      onTouchStart={start}
+      onMouseMove={(e) => move(e.clientX, e.clientY)}
+      onTouchStart={(e) => start(e.touches[0]?.clientX ?? 0, e.touches[0]?.clientY ?? 0)}
       onTouchEnd={finish}
-      onTouchMove={cancel}
+      onTouchMove={(e) => move(e.touches[0]?.clientX ?? 0, e.touches[0]?.clientY ?? 0)}
       onTouchCancel={cancel}
       onClick={() => {
         if (skipClick.current) {

@@ -106,6 +106,8 @@ export function PhoneApp() {
   // 第8条原型：添加 JSON 源 —— 手动粘贴（源名称 + 接口地址）/ 文件导入 / 扫码推送
   const [addOpen, setAddOpen] = useState(false);
   const [srcUrl, setSrcUrl] = useState('');
+  // 第11条：添加源改回两个输入框（名字 + 地址），名字可手填，留空则自动生成
+  const [srcName, setSrcName] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const guessType = (url: string): 'tvbox' | 'normal' => {
@@ -131,10 +133,11 @@ export function PhoneApp() {
     const url = srcUrl.trim();
     if (!url) return toast('请填写接口地址');
     if (!/^https?:\/\//i.test(url)) return toast('接口地址需以 http(s):// 开头');
-    const name = nameFromUrl(url);
+    const name = srcName.trim() || nameFromUrl(url);
     store.add({ name, type: guessType(url), baseUrl: url });
     setAddOpen(false);
     setSrcUrl('');
+    setSrcName('');
     toast(`已添加「${name}」，正在聚合…`);
   };
 
@@ -153,6 +156,7 @@ export function PhoneApp() {
 
   const openAdd = () => {
     setSrcUrl('');
+    setSrcName('');
     setAddOpen(true);
   };
 
@@ -215,7 +219,8 @@ export function PhoneApp() {
       setQuery(kw);
       setScreen('result');
     } else {
-      setQuery(kw);
+      // 第12条：无源时进搜索页并清空输入词，露出「添加影视源」整页引导
+      setQuery('');
       setScreen('search');
     }
   };
@@ -223,8 +228,10 @@ export function PhoneApp() {
     // 记录来源页：从结果页进播放器，返回时先回结果页；从历史进则回历史（P92）
     playerFromRef.current = screen === 'player' ? playerFromRef.current : screen;
     const showKey = `${it.sourceId}:${it.id}`;
-    const resumeEp = library.lib.resumeEp[showKey] ?? 0;
-    const resumeSec = library.lib.watchProgress[it.id] ?? 0;
+    // 第22条：跨子站同片续播——优先按片名取进度（titleProgress），再退回本源进度。
+    const byTitle = library.getTitleProgress(it.title);
+    const resumeEp = byTitle?.ep ?? library.lib.resumeEp[showKey] ?? 0;
+    const resumeSec = byTitle?.sec ?? library.lib.watchProgress[it.id] ?? 0;
     setEpisodeIndex(Math.max(0, resumeEp));
     setPlayback({
       ...DEFAULT_PLAYBACK,
@@ -491,6 +498,7 @@ export function PhoneApp() {
               openSheet={openSheet}
               playback={playback}
               onProgress={patchPlayback}
+              paused={landscape}
             />
           )}
 
@@ -555,7 +563,12 @@ export function PhoneApp() {
             <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && setAddOpen(false)}>
               <div className="cbox">
                 <h4>添加影视源</h4>
-                <p>只需填入接口地址，源名称自动生成。</p>
+                <p>填写源名称与接口地址。</p>
+                <input
+                  value={srcName}
+                  onChange={(e) => setSrcName(e.target.value)}
+                  placeholder="源名称（留空自动生成）"
+                />
                 <input
                   value={srcUrl}
                   onChange={(e) => setSrcUrl(e.target.value)}

@@ -133,7 +133,7 @@ export function PhoneHome({
 
       {sheetOpen && (
         <div className="ov show" onClick={() => setSheetOpen(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="sheet sheet-third" onClick={(e) => e.stopPropagation()}>
             <div className="handle" />
             <div className="sh">
               <h4>选择站点</h4>

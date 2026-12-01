@@ -17,6 +17,18 @@ function ResCard({ item, onClick }: { item: MediaItem; onClick: () => void }) {
   );
 }
 
+// 第8/14条：搜索结果与子站选择缓存到模块级。从播放页返回时直接用缓存，
+// 不再重新搜索（否则"返回还要再搜一遍"），并保留用户上次选中的子站。
+type ResultCache = {
+  items: MediaItem[];
+  doneSources: { id: string; name: string; count: number }[];
+  loading: boolean;
+  activeSrc: string;
+};
+const resultCache = new Map<string, ResultCache>();
+const cacheKey = (keyword: string, sources: SourceConfig[]) =>
+  `${keyword}::${sources.map((s) => s.id).sort().join(',')}`;
+
 export function PhoneResult({
   keyword,
   sources,
@@ -32,17 +44,35 @@ export function PhoneResult({
   onSearch: () => void;
   resultStyle?: 'grid2' | 'list';
 }) {
-  const [items, setItems] = useState<MediaItem[]>([]);
-  const [doneSources, setDoneSources] = useState<{ id: string; name: string; count: number }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeSrc, setActiveSrc] = useState<string>('all');
+  const ckey = cacheKey(keyword, sources);
+  const cached = resultCache.get(ckey);
+  const [items, setItems] = useState<MediaItem[]>(cached?.items ?? []);
+  const [doneSources, setDoneSources] = useState<{ id: string; name: string; count: number }[]>(cached?.doneSources ?? []);
+  const [loading, setLoading] = useState(cached ? cached.loading : true);
+  const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? 'all');
+
+  // 子站选择变化时更新缓存（第14条：返回后仍停留在选中的子站）
+  useEffect(() => {
+    const c = resultCache.get(ckey);
+    if (c) c.activeSrc = activeSrc;
+  }, [activeSrc, ckey]);
 
   useEffect(() => {
+    // 已有缓存且已完成 → 直接复用，不重新请求（第8条）
+    const c = resultCache.get(ckey);
+    if (c && !c.loading) {
+      setItems(c.items);
+      setDoneSources(c.doneSources);
+      setLoading(false);
+      return;
+    }
     let alive = true;
     setLoading(true);
     setItems([]);
     setDoneSources([]);
     setActiveSrc('all');
+    const entry: ResultCache = { items: [], doneSources: [], loading: true, activeSrc: 'all' };
+    resultCache.set(ckey, entry);
     (async () => {
       try {
         const ex = await expandSources(sources);
@@ -50,24 +80,34 @@ export function PhoneResult({
           timeout: 18000,
           onSourceDone: (info) => {
             if (!alive) return;
-            setDoneSources((prev) => [
-              ...prev.filter((s) => s.id !== info.sourceId),
+            const next = [
+              ...entry.doneSources.filter((s) => s.id !== info.sourceId),
               { id: info.sourceId, name: info.sourceName, count: info.count },
-            ]);
+            ];
+            entry.doneSources = next;
+            setDoneSources([...next]);
           },
-          onPartial: (partial) => alive && setItems([...partial]),
+          onPartial: (partial) => {
+            if (!alive) return;
+            entry.items = [...partial];
+            setItems([...partial]);
+          },
         });
-        if (alive) setItems(r.items);
+        if (alive) {
+          entry.items = r.items;
+          setItems(r.items);
+        }
       } catch {
         /* 搜索失败保留空结果 */
       } finally {
+        entry.loading = false;
         if (alive) setLoading(false);
       }
     })();
     return () => {
       alive = false;
     };
-  }, [keyword, sources]);
+  }, [ckey]);
 
   const shown = useMemo(
     () => (activeSrc === 'all' ? items : items.filter((i) => i.sourceId === activeSrc)),

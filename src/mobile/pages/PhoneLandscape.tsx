@@ -1,12 +1,12 @@
 // 手机端横屏播放器：1:1 原型 §7 fsPlayer（画面在手机框内旋转90°）。点播+直播双模式。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveChannelSource, MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
 import type { PlaybackSnapshot } from '../playback';
 import { pushBackHandler } from '@/lib/backStack';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
-import { fmtClock, lineGroupsOf } from '../common';
+import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName } from '../common';
 import { PhoneIcon } from '../icons';
 import { PhoneCastSheet } from '../PhoneCastSheet';
 import { useDanmakuText } from '@/lib/useDanmaku';
@@ -21,7 +21,6 @@ const SIZES = [
   { label: '原始', fit: 'none' },
   { label: '剪裁', fit: 'cover' },
 ];
-const EP_GROUP = 50;
 
 export function PhoneLandscape({
   mode,
@@ -78,6 +77,24 @@ export function PhoneLandscape({
   const tipTimer = useRef<number | undefined>(undefined);
   const playUrlRef = useRef<string>('');
   const needResume = useRef(Boolean(playback && playback.time > 0 && playback.epIdx === (episodeIndex ?? 0)));
+
+  // 第7条：播完自动切下一集。ref 持有最新值，避免 ended 监听闭包捕获旧 ep。
+  const epRef = useRef(ep);
+  const totalRef = useRef(totalEps);
+  epRef.current = ep;
+  totalRef.current = totalEps;
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onEnded = () => {
+      if (mode !== 'vod') return;
+      const next = epRef.current + 1;
+      if (next <= totalRef.current) changeEp(next);
+    };
+    v.addEventListener('ended', onEnded);
+    return () => v.removeEventListener('ended', onEnded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
 
   // 真实播放地址：换集 / 下一集 / 上一集都会重挂载，黑屏加载中出画面后消失
   useEffect(() => {
@@ -147,8 +164,12 @@ export function PhoneLandscape({
     if (!v) return;
     const onTime = () => setCur(v.currentTime || 0);
     const onMeta = () => setDur(Number.isFinite(v.duration) ? v.duration : 2779);
-    const onWaiting = () => setBuffering(true);
-    const onPlaying = () => setBuffering(false);
+    // 第4条：只有起播/上集/下集（effect 与 changeEp 里 setBuffering）才黑屏；中间卡顿只在画面显示"加载中"
+    const onWaiting = () => setSeekBuffering(true);
+    const onPlaying = () => {
+      setBuffering(false);
+      setSeekBuffering(false);
+    };
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('waiting', onWaiting);
@@ -171,17 +192,17 @@ export function PhoneLandscape({
     return () => window.clearInterval(id);
   }, [onProgress, ep]);
 
-  // 控制条 3 秒自动隐藏
-  const armHide = () => {
-    const el = document.getElementById('fsPlayer');
-    el?.classList.remove('hide-ui');
+  // 第6条：控件显隐改用 state 驱动（照老仓库 controlsVisible），避免直接改 DOM class 被重渲染覆盖
+  const [hideUi, setHideUi] = useState(false);
+  const armHide = useCallback(() => {
+    setHideUi(false);
     window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => el?.classList.add('hide-ui'), 3000);
-  };
+    hideTimer.current = window.setTimeout(() => setHideUi(true), 3000);
+  }, []);
   useEffect(() => {
     armHide();
     return () => window.clearTimeout(hideTimer.current);
-  }, [play]);
+  }, [play, armHide]);
 
   // 横屏浮层（选集/设置/选台）挂载时压入返回栈：返回键先关最内层浮层，逐层退出
   useEffect(() => {
@@ -274,13 +295,14 @@ export function PhoneLandscape({
         lastTap.current = now;
         window.setTimeout(() => {
           if (lastTap.current !== 0) return; // 期间发生了双击，取消本次单击
-          const el = document.getElementById('fsPlayer');
-          if (!el) return;
-          if (el.classList.contains('hide-ui')) armHide();
-          else {
+          setHideUi((curHidden) => {
+            if (curHidden) {
+              armHide();
+              return false;
+            }
             window.clearTimeout(hideTimer.current);
-            el.classList.add('hide-ui');
-          }
+            return true;
+          });
         }, 300);
       }
     }
@@ -331,12 +353,16 @@ export function PhoneLandscape({
 
   const cats = ['频道名称', 'CCTV', '卫视', '地方'];
   const chNames = ['CCTV1', 'CCTV2', 'CCTV5', '湖南卫视', '浙江卫视', '东方卫视', '北京卫视'];
+  // 第26条：日期名/长名每组 40（一行 4 个），序列号每组 50（一行 5 个）
+  const eps0 = groups[0] ?? [];
+  const EP_GROUP = epGroupSize(eps0);
+  const longNames = isLongEpName(eps0);
   const groupCount = Math.ceil(totalEps / EP_GROUP);
   const groupStart = epGroup * EP_GROUP;
   const visibleEps = Array.from({ length: Math.min(EP_GROUP, totalEps - groupStart) }, (_, i) => groupStart + i);
 
   return (
-    <div className={`fs show${mode === 'live' ? ' live-mode' : ''}${locked ? ' fs-locked' : ''}`} id="fsPlayer">
+    <div className={`fs show${mode === 'live' ? ' live-mode' : ''}${locked ? ' fs-locked' : ''}${hideUi ? ' hide-ui' : ''}`} id="fsPlayer">
       <div className="fs-rot-wrap">
         <div className="fs-rot">
           <div className="fs-video" id="fsVideo" onTouchStart={onVideoTouchStart} onTouchEnd={onVideoTouchEnd}>
@@ -527,7 +553,7 @@ export function PhoneLandscape({
                 {sheet.body === 'eps' && (
                   <>
                     {groupCount > 1 && (
-                      <div className="fs-ep-groups">
+                      <div className={`fs-ep-groups${longNames ? ' fs-ep-groups-long' : ''}`}>
                         {Array.from({ length: groupCount }, (_, i) => (
                           <span
                             key={i}
@@ -539,7 +565,7 @@ export function PhoneLandscape({
                         ))}
                       </div>
                     )}
-                    <div className="fs-epgrid fs-epgrid-lg">
+                    <div className={`fs-epgrid fs-epgrid-lg${longNames ? ' fs-epgrid-long' : ''}`}>
                       {visibleEps.map((i) => (
                         <button
                           key={i}
@@ -549,7 +575,7 @@ export function PhoneLandscape({
                             setSheet(null);
                           }}
                         >
-                          {i + 1}
+                          {longNames && eps0[i]?.name ? eps0[i].name : i + 1}
                         </button>
                       ))}
                     </div>
