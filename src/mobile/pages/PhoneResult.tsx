@@ -23,12 +23,14 @@ export function PhoneResult({
   onOpenDetail,
   onBack,
   onSearch,
+  resultStyle = 'grid2',
 }: {
   keyword: string;
   sources: SourceConfig[];
   onOpenDetail: (it: MediaItem) => void;
   onBack: () => void;
   onSearch: () => void;
+  resultStyle?: 'grid2' | 'list';
 }) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [doneSources, setDoneSources] = useState<{ id: string; name: string; count: number }[]>([]);
@@ -103,7 +105,7 @@ export function PhoneResult({
               </div>
             ))}
         </div>
-        <div className="res-grid">
+        <div className={`res-grid${resultStyle === 'list' ? ' res-list' : ''}`}>
           {shown.map((it, i) => (
             <ResCard key={`${it.sourceId}:${it.id}:${i}`} item={it} onClick={() => onOpenDetail(it)} />
           ))}

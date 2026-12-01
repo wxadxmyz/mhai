@@ -46,11 +46,13 @@ export function PhoneHome({
   onCardClick,
   onSearchOpen,
   onOpenSources,
+  posterStyle = 'grid3',
 }: {
   sources: SourceConfig[];
   onCardClick: (q: string) => void;
   onSearchOpen: () => void;
   onOpenSources: () => void;
+  posterStyle?: 'grid3' | 'grid2' | 'list';
 }) {
   // 首帧优先用缓存热榜，避免白屏；后台静默刷新。加载中不再显示长方形占据框。
   const [hotData, setHotData] = useState<HotData | null>(() => cacheReadStale());
@@ -121,7 +123,7 @@ export function PhoneHome({
           <div className="sec">
             <h3>{sec.title}</h3>
           </div>
-          <div className="grid">
+          <div className={`grid${posterStyle === 'list' ? ' grid-list' : posterStyle === 'grid2' ? ' grid-2' : ''}`}>
             {sec.list.map((it) => (
               <Poster key={it.id} item={it} onClick={() => onCardClick(it.name)} />
             ))}

@@ -34,9 +34,7 @@ pub(crate) async fn dlnascan(timeout_ms: Option<u64>) -> Result<Vec<DlnaDevice>,
     let socket = UdpSocket::bind("0.0.0.0:0")
         .await
         .map_err(|e| e.to_string())?;
-    socket
-        .set_broadcast(true)
-        .map_err(|e| e.to_string())?;
+    socket.set_broadcast(true).map_err(|e| e.to_string())?;
     socket
         .send_to(SSDP_MSG.as_bytes(), SSDP_ADDR)
         .await
@@ -155,7 +153,10 @@ fn parse_dlna(xml: String, location: &str) -> Option<(String, String)> {
         return None;
     }
     // 把相对 controlURL 绝对化（用 location 的 origin 拼接）
-    let ctrl = if url::Url::parse(&ctrl_rel).map(|u| u.has_host()).unwrap_or(false) {
+    let ctrl = if url::Url::parse(&ctrl_rel)
+        .map(|u| u.has_host())
+        .unwrap_or(false)
+    {
         ctrl_rel.clone()
     } else if let Ok(base) = url::Url::parse(&location) {
         match base.join(&ctrl_rel) {
@@ -188,40 +189,61 @@ pub(crate) async fn castvideo(location: String, video_url: String) -> Result<Str
         .map_err(|e| e.to_string())?;
     let (_name, ctrl) = parse_dlna(xml, &location).ok_or("无法解析设备控制地址")?;
 
+    // XML 转义：URL 里常带 & sign= token= 等，未转义会破坏 SOAP 体导致设备拒绝
+    let uri_escaped = quick_xml::escape::escape(&video_url);
     let metadata = format!(
-        r#"<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:r="urn:schemas-upnp-org:rest:2006/05#" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="0" parentID="-1" restricted="0"><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/mp4:*">{url}</res><dc:title>Live</dc:title></item></DIDL-Lite>"#,
-        url = video_url
+        r#"<DIDL-Lite xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" xmlns:r="urn:schemas-upnp-org:rest:2006/05#" xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"><item id="0" parentID="-1" restricted="0"><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/mp4:*">{url}</res><dc:title>MuHai</dc:title></item></DIDL-Lite>"#,
+        url = uri_escaped
     );
-    let body = format!(
-        r#"<?xml version="1.0" encoding="utf-8"?>
+    let soap = |body_inner: String| -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="utf-8"?>
 <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-<s:Body>
-<u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">
-<InstanceID>0</InstanceID>
-<CurrentURI>{uri}</CurrentURI>
-<CurrentURIMetaData>{meta}</CurrentURIMetaData>
-</u:SetAVTransportURI>
-</s:Body>
+<s:Body>{inner}</s:Body>
 </s:Envelope>"#,
-        uri = video_url,
+            inner = body_inner,
+        )
+    };
+    let post = |action: String, body: String| {
+        let ctrl = ctrl.clone();
+        let client = client.clone();
+        async move {
+            client
+                .post(&ctrl)
+                .header("Content-Type", "text/xml; charset=\"utf-8\"")
+                .header(
+                    "SOAPAction",
+                    format!("\"urn:schemas-upnp-org:service:AVTransport:1#{}\"", action),
+                )
+                .body(body)
+                .send()
+                .await
+        }
+    };
+
+    // ① SetAVTransportURI：把播放地址推给设备
+    let set_uri = format!(
+        r#"<u:SetAVTransportURI xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID><CurrentURI>{uri}</CurrentURI><CurrentURIMetaData>{meta}</CurrentURIMetaData></u:SetAVTransportURI>"#,
+        uri = uri_escaped,
         meta = quick_xml::escape::escape(&metadata)
     );
-
-    let resp = client
-        .post(&ctrl)
-        .header("Content-Type", "text/xml; charset=\"utf-8\"")
-        .header(
-            "SOAPAction",
-            "\"urn:schemas-upnp-org:service:AVTransport:1#SetAVTransportURI\"",
-        )
-        .body(body)
-        .send()
+    let resp = post("SetAVTransportURI".to_string(), soap(set_uri))
         .await
         .map_err(|e| e.to_string())?;
-    let status = resp.status();
-    if status.is_success() {
-        Ok("投屏已发送".into())
-    } else {
-        Err(format!("投屏失败：HTTP {}", status))
+    if !resp.status().is_success() {
+        return Err(format!("投屏设置地址失败：HTTP {}", resp.status()));
+    }
+
+    // ② Play：关键修复——只设置地址不发送 Play，设备不会真正开始播放（P85 真机"投屏没反应"）
+    let play_body = soap(
+        r#"<u:Play xmlns:u="urn:schemas-upnp-org:service:AVTransport:1"><InstanceID>0</InstanceID><Speed>1</Speed></u:Play>"#.to_string(),
+    );
+    match post("Play".to_string(), play_body).await {
+        Ok(r) if r.status().is_success() => Ok("已投屏并开始播放".into()),
+        Ok(r) => Err(format!(
+            "投屏地址已设置，但播放指令失败：HTTP {}",
+            r.status()
+        )),
+        Err(e) => Err(format!("投屏地址已设置，但播放指令失败：{}", e)),
     }
 }

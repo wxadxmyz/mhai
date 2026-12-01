@@ -255,6 +255,18 @@ if "MuHaiAndroid" not in src:
                     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c))
                     val wv = _backWebView ?: findBackWebView(window.decorView as? android.view.ViewGroup)
                     wv?.setBackgroundColor(c)
+                    // P84：状态栏同步皮肤色 + 图标浅色（深色皮肤配白字，避免看不清）
+                    if (android.os.Build.VERSION.SDK_INT >= 21) {
+                        window.statusBarColor = c
+                        val decor = window.decorView
+                        var flags = decor.systemUiVisibility
+                        if (android.os.Build.VERSION.SDK_INT >= 23) {
+                            // LIGHT_STATUS_BAR 让状态栏图标变深色；仅浅色皮肤才需要。
+                            flags = if (lightBars) flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                                    else flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+                        }
+                        decor.systemUiVisibility = flags
+                    }
                 } catch (e: Exception) { /* ignore */ }
             }
         }

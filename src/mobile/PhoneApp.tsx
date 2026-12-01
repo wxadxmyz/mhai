@@ -9,9 +9,11 @@ import { isTauri } from '@/lib/tauriBridge';
 import { dispatchBack } from '@/lib/backStack';
 import { useSwipeBack } from '@/lib/swipeBack';
 import { requestOrientation } from '@/lib/orientation';
+import { lockPhoneMode } from '@/lib/deviceMode';
 import { calcCacheSize, clearCacheData } from '@/lib/cache';
 import { exitApp } from '@/lib/tauriBridge';
 import type { MediaItem, LiveChannelSource } from '@/engine';
+import { createSource, findSourceConfig } from '@/engine';
 import { DEFAULT_PLAYBACK, type PlaybackSnapshot } from './playback';
 import { Disclaimer } from '@/shared/components/Disclaimer';
 import { PhoneIcon, PhoneIconDefs } from './icons';
@@ -28,6 +30,9 @@ type Screen = 'home' | 'live' | 'history' | 'settings' | 'search' | 'result' | '
 type Tab = 'home' | 'live' | 'history' | 'settings';
 
 export function PhoneApp() {
+  // 进入手机界面即锁定手机形态：旋转到横屏后 innerWidth>820 不再被误判为桌面版，
+  // 杜绝"点横屏变电脑界面"以及随之而来的返回栈丢失（P71/P92）
+  lockPhoneMode();
   const store = useSources('video');
   const library = useLibrary('video');
   const { settings, update } = useSettings();
@@ -37,6 +42,8 @@ export function PhoneApp() {
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
   const [detail, setDetail] = useState<MediaItem | null>(null);
+  // 记录进入播放器之前的来源页，返回时逐级退回（P92：player → 来源页 → tab → 首页）
+  const playerFromRef = useRef<Screen>('home');
   const [landscape, setLandscape] = useState(false);
   const [landscapeMode, setLandscapeMode] = useState<'vod' | 'live'>('vod');
   const [liveChannel, setLiveChannel] = useState<LiveChannelSource | undefined>(undefined);
@@ -77,6 +84,24 @@ export function PhoneApp() {
   const toastTimer = useRef<number | undefined>(undefined);
   const [toastMsg, setToastMsg] = useState('');
   const [toastOn, setToastOn] = useState(false);
+
+  // 键盘高度监听：软键盘弹出时把带输入框的居中弹窗上移，避免输入框被遮挡（P88）
+  useEffect(() => {
+    const vv = (window as any).visualViewport as VisualViewport | undefined;
+    if (!vv) return;
+    const apply = () => {
+      const kh = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--kb-height', `${kh}px`);
+      // 弹窗上移量：键盘高度的一半，最多 180px
+      document.documentElement.style.setProperty('--kb-shift', `${Math.min(180, kh / 2)}px`);
+    };
+    vv.addEventListener('resize', apply);
+    vv.addEventListener('scroll', apply);
+    return () => {
+      vv.removeEventListener('resize', apply);
+      vv.removeEventListener('scroll', apply);
+    };
+  }, []);
 
   // 第8条原型：添加 JSON 源 —— 手动粘贴（源名称 + 接口地址）/ 文件导入 / 扫码推送
   const [addOpen, setAddOpen] = useState(false);
@@ -195,6 +220,8 @@ export function PhoneApp() {
     }
   };
   const openDetail = (it: MediaItem) => {
+    // 记录来源页：从结果页进播放器，返回时先回结果页；从历史进则回历史（P92）
+    playerFromRef.current = screen === 'player' ? playerFromRef.current : screen;
     const showKey = `${it.sourceId}:${it.id}`;
     const resumeEp = library.lib.resumeEp[showKey] ?? 0;
     const resumeSec = library.lib.watchProgress[it.id] ?? 0;
@@ -208,11 +235,29 @@ export function PhoneApp() {
     setDetail(it);
     setScreen('player');
     library.addHistory(it);
+    // P80：后台拉详情补简介/选集（搜索结果列表项通常不带 desc，进播放器后异步补齐）
+    const cfg = findSourceConfig(store.sources, it.sourceId);
+    if (cfg && !it.desc) {
+      const src = createSource(cfg);
+      if (src.getDetail) {
+        src.getDetail(it.id)
+          .then((d) => {
+            if (!d) return;
+            const desc = (d as any).desc || (d as any).raw?.vod_content || '';
+            if (!desc) return;
+            setDetail((cur) => (cur && cur.id === it.id && cur.sourceId === it.sourceId ? { ...cur, desc } : cur));
+          })
+          .catch(() => {});
+      }
+    }
   };
   const closePlayer = useCallback(() => {
     requestOrientation('portrait', { silent: true });
     setDetail(null);
-    setScreen(tab);
+    // P92：逐级返回——回到进入播放器前的来源页（结果页/历史页），而不是一步跳回首页。
+    // 只有来源本身是 tab 页或首页时，才落到 tab。
+    const from = playerFromRef.current;
+    setScreen(from === 'result' || from === 'search' || from === 'history' ? from : tab);
   }, [tab]);
   const enterLandscape = (mode: 'vod' | 'live', epsIdx = 0) => {
     setLandscapeMode(mode);
@@ -316,7 +361,7 @@ export function PhoneApp() {
 
   return (
     <div className="app video-theme phone-mode">
-      <div className={`phone${nativeShell ? ' native-app' : ''}`}>
+      <div className={`phone${nativeShell ? ' native-app' : ''} wallpaper-${settings.homeWallpaper ?? 'default'}`}>
         <PhoneIconDefs />
         {!nativeShell && (
           <>
@@ -335,6 +380,7 @@ export function PhoneApp() {
                 onCardClick={onHomeCardClick}
                 onSearchOpen={openSearch}
                 onOpenSources={() => switchTab('settings')}
+                posterStyle={settings.posterStyle ?? 'grid3'}
               />
             </div>
           )}
@@ -359,6 +405,7 @@ export function PhoneApp() {
               onOpenDetail={openDetail}
               onBack={closeSearch}
               onSearch={openSearch}
+              resultStyle={settings.resultStyle ?? 'grid2'}
             />
           )}
           {screen === 'live' && (

@@ -63,14 +63,33 @@ function hasNoHoverPointer(): boolean {
 }
 
 // 核心判定（纯函数，便于单测）。
+// 手机形态锁：真机 App 一旦以 phone 启动，就锁定为手机形态。
+// 根因：手机旋转到横屏后 window.innerWidth 会 >820（甚至 >1024），旧判定会把
+// 手机横屏误判为 desktop → VideoApp 切到桌面版界面（用户所说"点横屏变成电脑版"），
+// 且 PhoneApp 被卸载导致返回栈丢失（用户所说"返回直接回首页"）。
+// 用户已明确"优先手机、TV 后置"，因此 Android 触屏设备一律保持 phone，
+// 不再因旋转/宽度变化切到 desktop。
+let phoneLocked = false;
+export function lockPhoneMode(): void {
+  phoneLocked = true;
+  if (cached !== 'phone') {
+    cached = 'phone';
+    listeners.forEach((cb) => {
+      try { cb('phone'); } catch { /* ignore */ }
+    });
+  }
+}
+
 export function detectDeviceMode(): DeviceMode {
   const touch = hasTouch();
   const w = viewportWidth();
 
-  // V4.2.7：大屏 Android 直接判电视（最高优先）。手机 CSS 逻辑宽最多 ~600px，
-  // ≥1280 在安卓生态里几乎只可能是电视 / 盒子 / 大屏安卓设备；
-  // 不再依赖会被国产盒子 ROM 谎报的「触摸 / 精细指针 / Leanback UA」信号。
-  if (isAndroid() && w >= 1280) return 'tv';
+  // 已锁定手机形态（真机 App）：横屏旋转不再切换到桌面/电视界面
+  if (phoneLocked) return 'phone';
+
+  // 大屏 Android 且无触摸：电视 / 盒子（手机横屏有触摸，不会命中）
+  if (isAndroid() && !touch && (w >= 1024 || isLeanbackUA())) return 'tv';
+  if (isAndroid() && w >= 1280 && !touch) return 'tv';
 
   if (!touch) {
     // 无触摸大屏：可能是桌面(键鼠)或电视(遥控器)
@@ -80,7 +99,10 @@ export function detectDeviceMode(): DeviceMode {
 
   if (isAndroid() && w >= 1024 && (isLeanbackUA() || hasNoHoverPointer())) return 'tv';
 
-  // 有触摸：按宽度区分（竖屏平板=手机放大，横屏平板=电脑版）
+  // Android 触屏设备一律 phone（手机优先，横屏不切电脑版）
+  if (isAndroid()) return 'phone';
+
+  // 非 Android 触屏（如浏览器里模拟）：按宽度区分
   return w > 820 ? 'desktop' : 'phone';
 }
 

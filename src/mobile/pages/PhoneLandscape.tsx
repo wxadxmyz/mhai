@@ -69,6 +69,8 @@ export function PhoneLandscape({
   const [activeCat, setActiveCat] = useState('频道名称');
   const [epGroup, setEpGroup] = useState(0);
   const [buffering, setBuffering] = useState(false);
+  // P76：快进/拖进度时画面上显示加载中（不黑屏）
+  const [seekBuffering, setSeekBuffering] = useState(false);
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
@@ -205,11 +207,18 @@ export function PhoneLandscape({
     toast(next ? '已锁定屏幕 · 点画面显示小锁' : '已解锁');
   };
 
+  const seekTimer = useRef<number | undefined>(undefined);
+  const markSeekBuffering = () => {
+    setSeekBuffering(true);
+    window.clearTimeout(seekTimer.current);
+    seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 450);
+  };
   const seekFromClientX = (clientX: number, el: HTMLElement) => {
     const v = videoRef.current;
     const bar = el.getBoundingClientRect();
     const pct = Math.max(0, Math.min(100, ((clientX - bar.left) / bar.width) * 100));
     if (v && Number.isFinite(v.duration)) v.currentTime = (pct / 100) * v.duration;
+    markSeekBuffering(); // P76
   };
   const [dragging, setDragging] = useState(false);
 
@@ -235,7 +244,6 @@ export function PhoneLandscape({
     if (t) touchStart.current = { x: t.clientX, y: t.clientY };
   };
   const onVideoTouchEnd = (e: React.TouchEvent) => {
-    armHide();
     const t = e.changedTouches[0];
     const start = touchStart.current;
     touchStart.current = null;
@@ -243,13 +251,13 @@ export function PhoneLandscape({
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+      armHide(); // 滑动时显示控件并重置自动隐藏计时
       const delta = dx > 0 ? 30 : -30;
       const v = videoRef.current;
       if (v && Number.isFinite(v.duration) && mode === 'vod') {
         v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
         setCur(v.currentTime);
-        setBuffering(true);
-        window.setTimeout(() => setBuffering(false), 350);
+        markSeekBuffering(); // P76：画面上加载中，不黑屏
         showGestureTip(`${delta > 0 ? '快进' : '快退'} +${Math.abs(delta)}s`);
       }
       return;
@@ -257,11 +265,23 @@ export function PhoneLandscape({
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
       const now = Date.now();
       if (now - lastTap.current < 300) {
+        // 双击：暂停/播放（直播不支持）
         lastTap.current = 0;
         if (mode === 'live') return toast('直播为实时播放，不支持暂停/快进');
         togglePlay();
       } else {
+        // 单击：切换标题/控件显隐（P74），并重设 3 秒自动隐藏（P75）
         lastTap.current = now;
+        window.setTimeout(() => {
+          if (lastTap.current !== 0) return; // 期间发生了双击，取消本次单击
+          const el = document.getElementById('fsPlayer');
+          if (!el) return;
+          if (el.classList.contains('hide-ui')) armHide();
+          else {
+            window.clearTimeout(hideTimer.current);
+            el.classList.add('hide-ui');
+          }
+        }, 300);
       }
     }
   };
@@ -330,6 +350,9 @@ export function PhoneLandscape({
                 <span className="spin" /> 加载中…
               </div>
             )}
+            {seekBuffering && !buffering && (
+              <div className="fs-seek-buf"><span className="spin" />加载中</div>
+            )}
             {gestureTip && <div className="fs-gesture-tip" key={gestureTip.id}>{gestureTip.text}</div>}
             {danmu && danmuItems.length > 0 && (
               <DanmakuLayer
@@ -355,7 +378,6 @@ export function PhoneLandscape({
               <small>[1280X720]</small>
             </div>
             <span className="sp" />
-            <span className="rate">480B/s</span>
           </div>
           <button className="ls-play" onClick={toggleLock} style={{ opacity: showLock ? 1 : 0.25 }}>
             <PhoneIcon name={locked ? 'i-lock' : 'i-lock-open'} />
@@ -409,6 +431,8 @@ export function PhoneLandscape({
                 onPointerMove={(e) => dragging && seekFromClientX(e.clientX, e.currentTarget)}
                 onPointerUp={(e) => {
                   setDragging(false);
+                  window.clearTimeout(seekTimer.current);
+                  seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 250);
                   try {
                     e.currentTarget.releasePointerCapture(e.pointerId);
                   } catch {

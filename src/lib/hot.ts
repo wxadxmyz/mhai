@@ -47,19 +47,60 @@ function cacheRead(): HotData | null {
   return null;
 }
 
+// 内置首帧兜底数据：首次安装无任何缓存时也能立即渲染卡片，杜绝"进软件一片空白、
+// 反应好久才出卡片"（P68）。后台 fetchHot 成功后会被真实数据替换。
+const BUILTIN_HOT: HotData = {
+  updated: 'builtin',
+  banner: [],
+  categories: {
+    tv: [
+      { id: 'bt-tv-1', name: '庆余年', rating: 7.9 },
+      { id: 'bt-tv-2', name: '漫长的季节', rating: 9.4 },
+      { id: 'bt-tv-3', name: '狂飙', rating: 8.5 },
+      { id: 'bt-tv-4', name: '琅琊榜', rating: 9.2 },
+      { id: 'bt-tv-5', name: '甄嬛传', rating: 9.1 },
+      { id: 'bt-tv-6', name: '人民的名义', rating: 8.3 },
+    ],
+    movie: [
+      { id: 'bt-mv-1', name: '流浪地球', rating: 8.4 },
+      { id: 'bt-mv-2', name: '满江红', rating: 7.4 },
+      { id: 'bt-mv-3', name: '长安三万里', rating: 8.3 },
+      { id: 'bt-mv-4', name: '封神第一部', rating: 7.8 },
+      { id: 'bt-mv-5', name: '孤注一掷', rating: 7.3 },
+      { id: 'bt-mv-6', name: '热烈', rating: 7.2 },
+    ],
+    variety: [
+      { id: 'bt-va-1', name: '奔跑吧', rating: 7.0 },
+      { id: 'bt-va-2', name: '极限挑战', rating: 8.2 },
+      { id: 'bt-va-3', name: '你好星期六', rating: 7.1 },
+      { id: 'bt-va-4', name: '王牌对王牌', rating: 7.5 },
+      { id: 'bt-va-5', name: '舌尖上的中国', rating: 9.3 },
+      { id: 'bt-va-6', name: '航拍中国', rating: 9.1 },
+    ],
+    anime: [
+      { id: 'bt-an-1', name: '斗破苍穹', rating: 7.6 },
+      { id: 'bt-an-2', name: '凡人修仙传', rating: 8.7 },
+      { id: 'bt-an-3', name: '画江湖之不良人', rating: 8.5 },
+      { id: 'bt-an-4', name: '一人之下', rating: 8.8 },
+      { id: 'bt-an-5', name: '狐妖小红娘', rating: 8.1 },
+      { id: 'bt-an-6', name: '完美世界', rating: 7.9 },
+    ],
+  },
+};
+
 // V3.6.6 B3：读「过期缓存」——忽略 TTL，只要有历史数据就返回。
 // 配合 stale-while-revalidate：首帧先用旧数据渲染（不白屏），后台再静默刷新。
-// 宁可显示 12 小时前的热榜，也好过让用户对着空白等 4 秒。
+// 无任何缓存时返回内置兜底数据（P68：首帧立即有卡片，不空白）。
 export function cacheReadStale(): HotData | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return null;
+    if (!raw) return BUILTIN_HOT;
     const obj = JSON.parse(raw);
     if (obj?.data) return obj.data as HotData;
   } catch {
     /* ignore */
   }
-  return null;
+  return BUILTIN_HOT;
 }
 
 function cacheWrite(data: HotData) {

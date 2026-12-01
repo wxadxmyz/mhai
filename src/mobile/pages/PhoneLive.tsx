@@ -40,7 +40,8 @@ export function PhoneLive({
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    aggregateLivesExpanded(sources)
+    // force：每次进入直播页都重新聚合，确保刚在源管理/直播页添加的直播源立即出现（P77）
+    aggregateLivesExpanded(sources, { force: true })
       .then((r) => alive && setGroups(r.groups))
       .catch(() => {})
       .finally(() => alive && setLoading(false));
@@ -95,13 +96,23 @@ export function PhoneLive({
     };
   }, []);
 
-  // 控件 3 秒自动隐藏；点击画面显示/隐藏
+  // 控件 3 秒自动隐藏；点击画面显示/隐藏（P73/P74/P75）
   const armHide = () => {
     const stage = stageRef.current;
     if (!stage) return;
     stage.classList.remove('ui-hidden');
     window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => stage.classList.add('ui-hidden'), 3000);
+  };
+  // 点一下画面：显示时隐藏、隐藏时显示（toggle），并重设 3 秒自动隐藏
+  const toggleUi = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (stage.classList.contains('ui-hidden')) armHide();
+    else {
+      window.clearTimeout(hideTimer.current);
+      stage.classList.add('ui-hidden');
+    }
   };
   useEffect(() => {
     if (inRoom) armHide();
@@ -151,7 +162,7 @@ export function PhoneLive({
       <div
         className={`lr-stage${locked ? ' lock-mode' : ''}`}
         ref={stageRef}
-        onClick={armHide}
+        onClick={toggleUi}
       >
         <video
           ref={videoRef}
@@ -159,7 +170,7 @@ export function PhoneLive({
           playsInline
           onClick={(e) => {
             e.stopPropagation();
-            armHide();
+            toggleUi();
           }}
           style={{
             position: 'absolute',

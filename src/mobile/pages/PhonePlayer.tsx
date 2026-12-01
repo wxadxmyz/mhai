@@ -5,7 +5,7 @@ import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
 import { downloadStore } from '@/lib/downloads';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
-import { getSettings, updateSettingsGlobal } from '@/lib/settings';
+import { getSettings, updateSettingsGlobal, useSettings } from '@/lib/settings';
 import type { PlaybackSnapshot } from '../playback';
 import { fmtClock, lineGroupsOf } from '../common';
 import { PhoneIcon } from '../icons';
@@ -14,6 +14,30 @@ import { PhoneCastSheet } from '../PhoneCastSheet';
 const SPEEDS = [1, 1.5, 2, 0.5];
 const DECODES = ['系统', 'IJK硬解', 'IJK软解', 'EXO'];
 const EP_GROUP = 50; // 分集标识：每 50 集一段
+
+/** 片头/片尾 toggle 行：自治组件，读全局 settings，点击立即刷新数字（P86）。
+ *  点一下设为当前播放时间（变数字），再点一下取消（变回"未设置"）。 */
+function SkipSettingRows({ getTime, toast }: { getTime: () => number; toast: (m: string) => void }) {
+  const { settings, update } = useSettings();
+  const toggle = (field: 'skipIntro' | 'skipOutro', label: string) => {
+    const cur = settings[field] || 0;
+    const next = cur > 0 ? 0 : Math.floor(getTime());
+    update({ [field]: next } as any);
+    toast(next > 0 ? `${label}已设 ${fmtClock(next)}` : `${label}已取消`);
+  };
+  return (
+    <div className="ps-skip-wrap">
+      <div className="ps-skip" onClick={() => toggle('skipIntro', '片头')}>
+        <span>片头</span>
+        <span className="sv">{(settings.skipIntro || 0) > 0 ? fmtClock(settings.skipIntro) : '未设置'}</span>
+      </div>
+      <div className="ps-skip" onClick={() => toggle('skipOutro', '片尾')}>
+        <span>片尾</span>
+        <span className="sv">{(settings.skipOutro || 0) > 0 ? fmtClock(settings.skipOutro) : '未设置'}</span>
+      </div>
+    </div>
+  );
+}
 
 /** 缓存浮窗：清晰度/后续集数读写真实设置，开始缓存落真实下载队列（设置→下载管理可见）。 */
 function CacheSheet({
@@ -129,9 +153,11 @@ export function PhonePlayer({
   const [zoomIdx, setZoomIdx] = useState(0);
   const [fav, setFav] = useState(isFav);
   const [buffering, setBuffering] = useState(false);
+  // P79：清晰度标签显示实际档位（如 1080P），而非文字"清晰度"
+  const [qualityLabel, setQualityLabel] = useState('1080P');
+  // 快进/快退/拖进度时的"画面上加载中"——不盖黑屏（P76）
+  const [seekBuffering, setSeekBuffering] = useState(false);
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
-  const [headMark, setHeadMark] = useState<number | null>(null);
-  const [tailMark, setTailMark] = useState<number | null>(null);
   const [epGroup, setEpGroup] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -202,7 +228,14 @@ export function PhonePlayer({
     const onTime = () => {
       setCur(v.currentTime || 0);
     };
-    const onMeta = () => setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+    const onMeta = () => {
+      setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+      // P79：起播后取实际清晰度档位显示（取最高档，四舍五入到常见档位）
+      const levels = getLevels(v);
+      const h = levels.length ? Math.max(...levels.map((l) => l.height)) : 0;
+      if (h > 0) setQualityLabel(`${h}P`);
+      else if (v.videoHeight > 0) setQualityLabel(`${v.videoHeight}P`);
+    };
     const onWaiting = () => setBuffering(true);
     const onPlaying = () => setBuffering(false);
     v.addEventListener('timeupdate', onTime);
@@ -259,12 +292,19 @@ export function PhonePlayer({
   };
 
   // 拖动进度条（pointer 事件，鼠标/触摸通用）
+  const seekTimer = useRef<number | undefined>(undefined);
+  const markSeekBuffering = () => {
+    setSeekBuffering(true);
+    window.clearTimeout(seekTimer.current);
+    seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 450);
+  };
   const seekFromClientX = (clientX: number, el: HTMLElement) => {
     const v = videoRef.current;
     const bar = el.getBoundingClientRect();
     const pct = Math.max(0, Math.min(100, ((clientX - bar.left) / bar.width) * 100));
     if (v && Number.isFinite(v.duration)) v.currentTime = (pct / 100) * v.duration;
     setCur((pct / 100) * dur);
+    markSeekBuffering(); // P76：画面上显示加载中，不黑屏
   };
   const [dragging, setDragging] = useState(false);
   const onBarDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -277,6 +317,8 @@ export function PhonePlayer({
   };
   const onBarUp = (e: React.PointerEvent<HTMLDivElement>) => {
     setDragging(false);
+    window.clearTimeout(seekTimer.current);
+    seekTimer.current = window.setTimeout(() => setSeekBuffering(false), 250);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
@@ -305,8 +347,7 @@ export function PhonePlayer({
       if (v && Number.isFinite(v.duration)) {
         v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + delta));
         setCur(v.currentTime);
-        setBuffering(true);
-        window.setTimeout(() => setBuffering(false), 350);
+        markSeekBuffering(); // P76：画面上加载中，不黑屏
       }
       showGestureTip(`${delta > 0 ? '快进' : '快退'} +${Math.abs(delta)}s`);
       return;
@@ -337,6 +378,7 @@ export function PhonePlayer({
     const idx = ordered.findIndex((l) => l.index === curLvl);
     const next = idx < 0 ? 0 : (idx + 1) % ordered.length;
     setLevel(v, ordered[next].index);
+    setQualityLabel(`${ordered[next].height}P`);
     toast(`清晰度：${ordered[next].height}P`);
   };
 
@@ -430,6 +472,10 @@ export function PhonePlayer({
             <span>加载中…</span>
           </div>
         )}
+        {/* P76：快进/快退/拖进度时，画面上显示加载中（半透明，不盖黑屏） */}
+        {seekBuffering && !buffering && (
+          <div className="p-seek-buf"><span className="spin" />加载中</div>
+        )}
         {gestureTip && <div className="p-gesture-tip" key={gestureTip.id}>{gestureTip.text}</div>}
         <div className="p-top">
           <button className="back" onClick={onClose} aria-label="返回">
@@ -484,7 +530,7 @@ export function PhonePlayer({
         </div>
         <div className="qlt-line">
           <span className="qlt" onClick={switchQuality}>
-            清晰度
+            {qualityLabel}
           </span>
         </div>
         <div className="meta">
@@ -618,28 +664,7 @@ export function PhonePlayer({
                     ))}
                   </div>
                 </div>
-                <div className="ps-skip-wrap">
-                  <div
-                    className="ps-skip"
-                    onClick={() => {
-                      setHeadMark((m) => (m === null ? Math.floor(cur) : null));
-                      toast(headMark === null ? `片头已设 ${fmtClock(cur)}` : '片头已取消');
-                    }}
-                  >
-                    <span>片头</span>
-                    <span className="sv">{headMark !== null ? fmtClock(headMark) : '未设置'}</span>
-                  </div>
-                  <div
-                    className="ps-skip"
-                    onClick={() => {
-                      setTailMark((m) => (m === null ? Math.floor(cur) : null));
-                      toast(tailMark === null ? `片尾已设 ${fmtClock(cur)}` : '片尾已取消');
-                    }}
-                  >
-                    <span>片尾</span>
-                    <span className="sv">{tailMark !== null ? fmtClock(tailMark) : '未设置'}</span>
-                  </div>
-                </div>
+                <SkipSettingRows getTime={() => videoRef.current?.currentTime ?? cur} toast={toast} />
                 <div className="ps-acts">
                   <button
                     onClick={() => {

@@ -48,6 +48,13 @@ export interface AppSettings {
   wifiOnlyDownload: boolean; // 仅 Wi-Fi 下载
   cacheNextEpisodes: number; // 缓存后续集数 0/1/3/5
   cacheQuality: 'standard' | 'high' | 'lossless'; // 缓存清晰度（独立于播放默认清晰度）
+  // 个性设置真实生效（P82）
+  homeWallpaper: 'default' | 'deepblue' | 'green'; // 首页壁纸
+  posterStyle: 'grid3' | 'grid2' | 'list'; // 海报展示样式
+  resultStyle: 'grid2' | 'list'; // 搜索结果样式
+  uiLanguage: 'zh-CN' | 'zh-TW' | 'en'; // 界面语言（记忆）
+  uaMode: 'default' | 'desktop' | 'mobile'; // User-Agent 模式（记忆，供媒体请求使用）
+  bufferScale: 'normal' | 'half' | 'double'; // 缓冲时间档位（记忆，供 HLS 使用）
 }
 
 const KEY = 'mps_settings';
@@ -106,6 +113,12 @@ const DEFAULTS: AppSettings = {
   wifiOnlyDownload: false,
   cacheNextEpisodes: 0,
   cacheQuality: 'high',
+  homeWallpaper: 'default',
+  posterStyle: 'grid3',
+  resultStyle: 'grid2',
+  uiLanguage: 'zh-CN',
+  uaMode: 'default',
+  bufferScale: 'normal',
 };
 
 /* ⑭ 全局单例 store（关键修复）

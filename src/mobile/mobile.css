@@ -12,10 +12,10 @@
   --bg: #0e1018;
   --panel: #171a27;
   --panel2: #202435;
-  --text: #eef1fa;
-  --text2: #9aa3bd;
-  --muted: #8790aa;
-  --border: #272c40;
+  --text: #f5f7ff;
+  --text2: #c2cae0;
+  --muted: #aab4d0;
+  --border: #323850;
   --gold: #ffcf4a;
   --green: #39d98a;
   --blue: #4aa8ff;
@@ -39,6 +39,13 @@
   --panel: #101a30;
   --panel2: #16233f;
   --border: #20305a;
+}
+/* P82：首页壁纸真实生效——深蓝 / 墨绿渐变铺在内容区背景 */
+.phone.wallpaper-deepblue .screen {
+  background: linear-gradient(160deg, #0a1c3a 0%, #101a30 45%, var(--bg) 100%);
+}
+.phone.wallpaper-green .screen {
+  background: linear-gradient(160deg, #0a2419 0%, #10201c 45%, var(--bg) 100%);
 }
 /* ===== 横屏：手机框保持竖屏不变，只把里面的画面旋转90°（转手机即可正着看）===== */
 .phone.landscape {
@@ -194,10 +201,19 @@
   opacity: 0;
   pointer-events: none;
 }
+/* P73：直播竖屏隐藏时标题栏与右侧图标（锁/横屏）一起隐藏；占位图也一起隐藏 */
+.phone .lr-stage.ui-hidden .lr-side,
+.phone .lr-stage.ui-hidden .lr-topbar,
+.phone .lr-stage.ui-hidden .ph-art {
+  opacity: 0;
+  pointer-events: none;
+}
 .phone .p-stage .p-top,
 .phone .p-stage .p-ctrl,
 .phone .p-stage .p-big,
 .phone .lr-stage .lr-topbar,
+.phone .lr-stage .lr-side,
+.phone .lr-stage .ph-art,
 .phone .lr-big,
 .phone .p-ctrl {
   transition: opacity 0.25s ease;
@@ -742,7 +758,11 @@
   z-index: 0;
   background: radial-gradient(ellipse 90% 60% at 50% -10%, var(--accent-soft), transparent 70%);
 }
-.phone .page > *:not(.glow) {
+/* 排除 .ov：弹窗必须保持 position:absolute + z-index:65 覆盖全屏。
+   若被这里改成 relative/z-index:1，会掉进文档流被页面内容压住——
+   表现就是"全部站点点不开""输入框弹窗跑到屏幕外/太靠下"（P87/P88/P89）。
+   同时排除 lr-stage/p-stage（播放器 sticky 容器，已有自己的 z-index:6）。 */
+.phone .page > *:not(.glow):not(.ov) {
   position: relative;
   z-index: 1;
 }
@@ -909,6 +929,40 @@
   gap: 10px;
   padding: 0 var(--pg);
 }
+/* P82：海报展示样式真实生效——两列网格 / 列表 */
+.phone .grid.grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.phone .grid.grid-list {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.phone .grid.grid-list .poster {
+  aspect-ratio: auto;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+}
+.phone .grid.grid-list .poster .art {
+  position: relative;
+  inset: auto;
+  flex: 0 0 66px;
+  height: 76px;
+  border-radius: 8px;
+}
+.phone .grid.grid-list .poster .name {
+  position: static;
+  background: none;
+  padding: 0;
+  flex: 1;
+  font-size: 14px;
+  color: var(--text);
+}
+.phone .grid.grid-list .poster .score {
+  position: static;
+}
 .phone .cat-top {
   display: flex;
   align-items: center;
@@ -1032,11 +1086,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px var(--pg);
+  /* P69：搜索框高度降到与首页搜索框一致（首页 ht-search 约 34px） */
+  padding: 5px var(--pg);
 }
 .phone .iconbtn {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 11px;
   background: var(--panel2);
   border: 1px solid var(--border);
@@ -1058,7 +1113,9 @@
   background: var(--panel2);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 7px 13px;
+  /* P69：压低高度，与首页 ht-search 齐平 */
+  padding: 5px 13px;
+  height: 34px;
   min-width: 0;
 }
 .phone .sinput .i {
@@ -1190,6 +1247,41 @@
   gap: 9px;
   padding: 6px var(--pg) 20px 6px;
 }
+/* P82：搜索结果样式真实生效——单列列表 */
+.phone .res-grid.res-list {
+  grid-template-columns: 1fr;
+}
+.phone .res-grid.res-list .res-card {
+  aspect-ratio: auto;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+}
+.phone .res-grid.res-list .res-card .art {
+  position: relative;
+  inset: auto;
+  flex: 0 0 62px;
+  height: 72px;
+  border-radius: 8px;
+}
+.phone .res-grid.res-list .res-card .srcbg {
+  position: static;
+  background: none;
+  color: var(--muted);
+  padding: 0;
+  flex: 1;
+}
+.phone .res-grid.res-list .res-card .nm {
+  position: static;
+  background: none;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text);
+  max-width: 45%;
+  text-align: right;
+}
 .phone .res-card {
   position: relative;
   aspect-ratio: 3/4;
@@ -1296,8 +1388,10 @@
   background: #000;
   overflow: hidden;
 }
-.phone .lr-stage video {
-  display: none;
+/* P78：直播不能播放的根因——video 被 display:none 隐藏，画面永远不显示。
+   必须保留 video 可见（HLS 挂在这个元素上），仅用占位提示盖在上方（起播后隐藏）。 */
+.phone .lr-stage video.lr-video {
+  display: block;
 }
 .phone .lr-stage .ph-art {
   position: absolute;
@@ -2161,9 +2255,11 @@
 }
 /* ===== 通用弹窗 / 浮层（源码真实存在的：showAlert / 投屏 / 缓存 / 设置抽屉 / 添加源 / 重置确认）===== */
 .phone .ov {
-  position: absolute;
+  /* fixed 相对视口：页面滚动后弹窗不会跟着内容错位跑出屏幕（P89）；
+     z-index 100 盖住 tabbar/notch/status（P87/P88） */
+  position: fixed;
   inset: 0;
-  z-index: 65;
+  z-index: 100;
   background: rgba(0, 0, 0, 0.55);
   display: none;
   align-items: flex-end;
@@ -2177,15 +2273,25 @@
   justify-content: center;
   padding: 26px;
 }
-/* 带输入框的居中弹窗：整体偏上，输入法弹出时（:focus-within）自动上移，避免被盖住 */
+/* 带输入框的居中弹窗：整体坐到屏幕偏上（P88），键盘弹出时进一步上移避免被盖住。
+   :has 在真机 Chromium 85+ 可用；@supports 兜底覆盖不支持 :has 的 WebView。 */
+.phone .ov-center {
+  align-items: center;
+}
 .phone .ov-center:has(.cbox) {
   align-items: flex-start;
-  padding-top: 16vh;
+  padding-top: 18vh;
 }
 .phone .ov-center:has(.cbox input):focus-within {
-  padding-top: 7vh;
+  padding-top: max(8vh, calc(var(--kb-height, 0px) + 12px));
+}
+.phone .ov-center:has(.cbox input):focus-within .cbox {
+  transform: translateY(calc(-1 * var(--kb-shift, 0px)));
 }
 @supports not selector(:has(*)) {
+  .phone .ov-center:has(.cbox) {
+    align-items: flex-start;
+  }
   .phone .ov-center {
     align-items: flex-start;
     padding-top: 14vh;
@@ -3367,6 +3473,30 @@
   color: #cfd5e4;
   font-size: 12px;
 }
+/* P76：快进/快退/拖进度时画面上的"加载中"——半透明小胶囊，不盖黑屏 */
+.phone .p-seek-buf,
+.phone .fs-seek-buf {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #fff;
+  padding: 9px 15px;
+  border-radius: 22px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.phone .p-seek-buf .spin,
+.phone .fs-seek-buf .spin {
+  width: 15px;
+  height: 15px;
+  border-width: 2px;
+}
 .phone .spin {
   width: 20px;
   height: 20px;
@@ -3792,4 +3922,43 @@
   color: var(--muted);
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* ===== P91：所有圆形按钮里的图标精确居中 =====
+   根因：按钮用 display:grid;place-items:center，但 <svg> 是 inline 元素且各图标
+   symbol 的 path 在 24x24 视窗内不总是几何居中（如 i-back 偏左），真机上肉眼看就偏。
+   统一：flex 居中 + svg display:block 消除基线间隙 + 对标志性图标做轻微位移补偿。 */
+.phone .back,
+.phone .iconbtn,
+.phone .ls-play,
+.phone .fs-top .back,
+.phone .fs-center,
+.phone .p-big,
+.phone .lr-big,
+.phone .lr-side button,
+.phone .sg-ico,
+.phone .nrow .ico,
+.phone .live-src .ic {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+}
+.phone .back > .i,
+.phone .iconbtn > .i,
+.phone .ls-play > .i,
+.phone .fs-top .back > .i,
+.phone .fs-center > .i,
+.phone .p-big > .i,
+.phone .lr-big > .i,
+.phone .lr-side button > .i,
+.phone .sg-ico > .i {
+  display: block !important;
+  margin: 0 !important;
+  flex: 0 0 auto !important;
+}
+/* 返回箭头 path 偏左，视觉上右移 1px 居中（仅 back 按钮内的 i） */
+.phone .back > .i {
+  transform: translateX(1px);
 }

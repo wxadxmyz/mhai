@@ -35,9 +35,8 @@ const ND_NAMES: Record<string, string> = {
 };
 
 // 每个子页的行 + 每行的交互定义。第三列是交互类型：toggle:<字段> / cycle:<字段>:值1|值2 / act:<动作> / 子页key
-function SET_SUB(key: string, s: AppSettings, appVersion: string, locals: Record<LocalKey, number>): Row[] {
+function SET_SUB(key: string, s: AppSettings, appVersion: string): Row[] {
   const on = (b: boolean) => (b ? '开启' : '关闭');
-  const lv = (k: LocalKey) => LOCAL_CYCLES[k][locals[k]];
   switch (key) {
     case '播放设置':
       return [
@@ -47,19 +46,19 @@ function SET_SUB(key: string, s: AppSettings, appVersion: string, locals: Record
         ['倍速记忆', on(s.playbackRateMemory), 'toggle:playbackRateMemory'],
         ['线路自动探测', on(s.autoDetectLine), 'toggle:autoDetectLine'],
         ['画中画 / 后台播放', on(s.pipEnabled), 'toggle:pipEnabled'],
-        ['User-Agent', lv('ua'), 'act:ua'],
-        ['缓冲时间', lv('buffer'), 'act:buffer'],
+        ['User-Agent', UA_LABELS[s.uaMode ?? 'default'], 'act:ua'],
+        ['缓冲时间', BUFFER_LABELS[s.bufferScale ?? 'normal'], 'act:buffer'],
         ['使用本地流式代理', on(s.useMediaProxy), 'toggle:useMediaProxy'],
         ['显示媒体链路诊断', on(s.showMediaProbe), 'toggle:showMediaProbe'],
       ];
     case '个性设置':
       return [
-        ['首页壁纸', lv('wallpaper'), 'act:wallpaper'],
-        ['海报展示样式', lv('posterStyle'), 'act:posterStyle'],
-        ['搜索结果样式', lv('resultStyle'), 'act:resultStyle'],
+        ['首页壁纸', WALLPAPER_LABELS[s.homeWallpaper ?? 'default'], 'act:wallpaper'],
+        ['海报展示样式', POSTER_LABELS[s.posterStyle ?? 'grid3'], 'act:posterStyle'],
+        ['搜索结果样式', RESULT_LABELS[s.resultStyle ?? 'grid2'], 'act:resultStyle'],
         ['弹幕', on(s.enableDanmaku), 'toggle:enableDanmaku'],
         ['无痕模式', on(!s.saveHistory), 'toggle:saveHistory'],
-        ['语言', lv('language'), 'act:language'],
+        ['语言', LANG_LABELS[s.uiLanguage ?? 'zh-CN'], 'act:language'],
       ];
     case '源管理':
       return [
@@ -142,17 +141,13 @@ function subDetail(key: string, s: AppSettings, sources: SourceConfig[]): Row[] 
   }
 }
 
-// 本地 UI 态（原型里没有对应 settings 字段的展示项），仅用于真机上"点了会切换"
-type LocalKey = 'ua' | 'buffer' | 'wallpaper' | 'posterStyle' | 'resultStyle' | 'language' | 'downloadDir';
-const LOCAL_CYCLES: Record<LocalKey, string[]> = {
-  ua: ['默认', '桌面', '移动'],
-  buffer: ['1 倍', '0.5 倍', '2 倍'],
-  wallpaper: ['默认', '深蓝', '墨绿'],
-  posterStyle: ['三列网格', '两列网格', '列表'],
-  resultStyle: ['两列卡片', '单列列表'],
-  language: ['简体中文', '繁體中文', 'English'],
-  downloadDir: ['内部存储', 'SD 卡'],
-};
+// 个性/播放设置标签（与 settings 字段一一对应，P82 真实生效）
+const UA_LABELS: Record<string, string> = { default: '默认', desktop: '桌面', mobile: '移动' };
+const BUFFER_LABELS: Record<string, string> = { normal: '1 倍', half: '0.5 倍', double: '2 倍' };
+const WALLPAPER_LABELS: Record<string, string> = { default: '默认', deepblue: '深蓝', green: '墨绿' };
+const POSTER_LABELS: Record<string, string> = { grid3: '三列网格', grid2: '两列网格', list: '列表' };
+const RESULT_LABELS: Record<string, string> = { grid2: '两列卡片', list: '单列列表' };
+const LANG_LABELS: Record<string, string> = { 'zh-CN': '简体中文', 'zh-TW': '繁體中文', en: 'English' };
 
 /** 开发者调试面板（真实数据：引擎请求日志 + spider 报错 + 媒体链路诊断报告）。 */
 function DebugBody({ toast }: { toast: (m: string) => void }) {
@@ -256,9 +251,6 @@ export function PhoneSettings({
   backRef?: MutableRefObject<(() => boolean) | null>;
 }) {
   const [stack, setStack] = useState<string[] | null>(null);
-  const [locals, setLocals] = useState<Record<LocalKey, number>>({
-    ua: 0, buffer: 0, wallpaper: 0, posterStyle: 0, resultStyle: 0, language: 0, downloadDir: 0,
-  });
   const [tokenFor, setTokenFor] = useState<NetdiskKey | null>(null);
   const [tokenValue, setTokenValue] = useState('');
   const tasks = useDownloads();
@@ -297,12 +289,6 @@ export function PhoneSettings({
     setStack([key]);
     onSubChange?.(true);
   };
-  const cycleLocal = (k: LocalKey) => {
-    setLocals((p) => ({ ...p, [k]: (p[k] + 1) % LOCAL_CYCLES[k].length }));
-    toast(`${LOCAL_CYCLES[k][(locals[k] + 1) % LOCAL_CYCLES[k].length]}`);
-  };
-  const valLocal = (k: LocalKey) => LOCAL_CYCLES[k][locals[k]];
-
   // 统一交互分发：返回 true 表示已处理
   const handleAct = (act: string): boolean => {
     if (act.startsWith('toggle:')) {
@@ -311,7 +297,8 @@ export function PhoneSettings({
       update({ [field]: !cur } as Partial<AppSettings>);
       // 文案修正：无痕模式语义是 !saveHistory；解码方式显示硬解/软解，不再统一说"已开启/已关闭"
       let msg = '';
-      if (field === 'saveHistory') msg = cur ? '无痕模式已关闭' : '无痕模式已开启';
+      // P90：cur 是点击前的 saveHistory。cur=true（原记录历史）→ 点击后无痕开启
+      if (field === 'saveHistory') msg = cur ? '无痕模式已开启' : '无痕模式已关闭';
       else if (field === 'hardwareDecode') msg = cur ? '已切换为软解' : '已切换为硬解';
       else if (field === 'enableDanmaku') msg = cur ? '弹幕已关闭' : '弹幕已开启';
       else msg = cur ? '已关闭' : '已开启';
@@ -377,12 +364,48 @@ export function PhoneSettings({
     switch (act) {
       case 'addSource': onAddSource(); return true;
       case 'clearCache': onClearCache(); return true;
-      case 'ua': cycleLocal('ua'); return true;
-      case 'buffer': cycleLocal('buffer'); return true;
-      case 'wallpaper': cycleLocal('wallpaper'); return true;
-      case 'posterStyle': cycleLocal('posterStyle'); toast('海报展示：' + valLocal('posterStyle')); return true;
-      case 'resultStyle': cycleLocal('resultStyle'); toast('搜索结果：' + valLocal('resultStyle')); return true;
-      case 'language': cycleLocal('language'); return true;
+      case 'ua': {
+        const seq: AppSettings['uaMode'][] = ['default', 'desktop', 'mobile'];
+        const i = (seq.indexOf(settings.uaMode ?? 'default') + 1) % seq.length;
+        update({ uaMode: seq[i] });
+        toast('User-Agent：' + UA_LABELS[seq[i]]);
+        return true;
+      }
+      case 'buffer': {
+        const seq: AppSettings['bufferScale'][] = ['normal', 'half', 'double'];
+        const i = (seq.indexOf(settings.bufferScale ?? 'normal') + 1) % seq.length;
+        update({ bufferScale: seq[i] });
+        toast('缓冲时间：' + BUFFER_LABELS[seq[i]]);
+        return true;
+      }
+      case 'wallpaper': {
+        const seq: AppSettings['homeWallpaper'][] = ['default', 'deepblue', 'green'];
+        const i = (seq.indexOf(settings.homeWallpaper ?? 'default') + 1) % seq.length;
+        update({ homeWallpaper: seq[i] });
+        toast('首页壁纸：' + WALLPAPER_LABELS[seq[i]]);
+        return true;
+      }
+      case 'posterStyle': {
+        const seq: AppSettings['posterStyle'][] = ['grid3', 'grid2', 'list'];
+        const i = (seq.indexOf(settings.posterStyle ?? 'grid3') + 1) % seq.length;
+        update({ posterStyle: seq[i] });
+        toast('海报展示：' + POSTER_LABELS[seq[i]]);
+        return true;
+      }
+      case 'resultStyle': {
+        const seq: AppSettings['resultStyle'][] = ['grid2', 'list'];
+        const i = (seq.indexOf(settings.resultStyle ?? 'grid2') + 1) % seq.length;
+        update({ resultStyle: seq[i] });
+        toast('搜索结果：' + RESULT_LABELS[seq[i]]);
+        return true;
+      }
+      case 'language': {
+        const seq: AppSettings['uiLanguage'][] = ['zh-CN', 'zh-TW', 'en'];
+        const i = (seq.indexOf(settings.uiLanguage ?? 'zh-CN') + 1) % seq.length;
+        update({ uiLanguage: seq[i] });
+        toast('语言：' + LANG_LABELS[seq[i]]);
+        return true;
+      }
       case 'version': toast(`幕海 v${appVersion}`); return true;
       case 'update': toast('已是最新版本'); return true;
       case 'sourceList': toast(`当前 ${sources.length} 个影视源，可在「添加源」继续添加`); return true;
@@ -472,7 +495,7 @@ export function PhoneSettings({
       );
     }
 
-    const rows = isDeep ? subDetail(title, settings, sources) : SET_SUB(title, settings, appVersion, locals);
+    const rows = isDeep ? subDetail(title, settings, sources) : SET_SUB(title, settings, appVersion);
     return (
       <div className="page show" id="p-sub">
         <div className="sub-hd">
