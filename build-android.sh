@@ -28,7 +28,11 @@ export LIBCLANG_PATH=/usr/lib/llvm-18/lib
 # bindgen 必须用「目标平台」的 sysroot（Android/bionic），否则会去找宿主 glibc 的
 # gnu/stubs-32.h（Ubuntu 22.04 的 libc6-dev-i386 源里没有）。
 SR=$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot
-export BINDGEN_EXTRA_CLANG_ARGS="--target=aarch64-linux-android21 -isysroot $SR -I$SR/usr/include -I$SR/usr/include/aarch64-linux-android -Wno-implicit-function-declaration"
+# 关键：只用纯 --sysroot，不要写死 --target=aarch64。
+# 写死 target 会让 bindgen 把所有架构的 JSValue 都生成成 64 位布局，
+# 交叉编译 armv7(32位) 时 rquickjs-sys 的 NAN-boxing 位运算全部类型不匹配而失败。
+# 纯 --sysroot 让 bindgen 按当前 CARGO target 自动判断指针宽度（与 CI android.yml 一致）。
+export BINDGEN_EXTRA_CLANG_ARGS="--sysroot $SR"
 
 # 以脚本所在目录为工程根，避免硬编码绝对路径
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
