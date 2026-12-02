@@ -183,10 +183,12 @@ export function PhonePlayer({
 
   // 第5条：横屏时暂停竖屏 video（双实例并存时不能两个都发声），退出横屏解除静音。
   // 横屏退出后进度由 onProgress 快照同步，这里不强行 play，避免与横屏 video 抢播。
+  const wasPausedRef = useRef(false);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     if (paused) {
+      wasPausedRef.current = true;
       try {
         v.pause();
         v.muted = true;
@@ -195,8 +197,24 @@ export function PhonePlayer({
       }
     } else {
       v.muted = false;
+      // 第10条(v1.0.9)：从横屏回到竖屏（paused true→false），用横屏写回的 playback
+      // 快照对齐集数/进度/倍速/线路，否则竖屏 useState 还是旧值、选集停在原集数。
+      if (wasPausedRef.current) {
+        wasPausedRef.current = false;
+        setEpIdx(playback.epIdx);
+        setLineIdx(playback.lineIdx);
+        setCur(playback.time);
+        const si = SPEEDS.indexOf(playback.speed);
+        if (si >= 0) setSpeedIdx(si);
+        try {
+          v.currentTime = playback.time;
+          v.playbackRate = playback.speed;
+        } catch {
+          /* ignore */
+        }
+      }
     }
-  }, [paused]);
+  }, [paused, playback.epIdx, playback.lineIdx, playback.time, playback.speed]);
 
   // 第7条：当前集播完自动切下一集。用 ref 持有最新值，避免 ended 监听闭包捕获旧 epIdx。
   const epIdxRef = useRef(epIdx);
@@ -530,7 +548,7 @@ export function PhonePlayer({
   const coverBg = episodeBgStyle(item);
 
   return (
-    <div className="page show p-player-page" id="p-player" style={{ paddingBottom: 0 }}>
+    <div className="page show p-player-page" id="p-player">
       {/* 第13条：按封面取色铺底（封面图模糊+压暗），无封面回退片名渐变 */}
       <div className="p-cover-bg" style={coverBg} />
       <div
@@ -575,7 +593,7 @@ export function PhonePlayer({
           </div>
           <button
             className="act"
-            onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
+            onClick={() => openSheet('投屏-底部', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
           >
             <PhoneIcon name="i-cast" />
           </button>
@@ -675,7 +693,7 @@ export function PhonePlayer({
         </div>
         <div
           className="f"
-          onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
+          onClick={() => openSheet('投屏-底部', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}
         >
           <span className="ib">
             <PhoneIcon name="i-cast" />

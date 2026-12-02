@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { expandSources, type SourceConfig } from '@/engine';
 import { fetchHot, cacheReadStale, type HotData, type HotItem } from '@/lib/hot';
 import { gradientFor, initial } from '@/lib/cover';
+import { useRemoteImg } from './common';
 import { PhoneIcon } from './icons';
 
 const SECTIONS: { key: keyof HotData['categories']; title: string }[] = [
@@ -15,18 +16,9 @@ const SECTIONS: { key: keyof HotData['categories']; title: string }[] = [
 ];
 
 function Poster({ item, onClick }: { item: HotItem; onClick: () => void }) {
-  const [img, setImg] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    if (!item.pic) return;
-    import('@tauri-apps/api/core')
-      .then(({ invoke }) => invoke<string>('fetchimage', { url: item.pic! }))
-      .then((d) => alive && d && setImg(d))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [item.pic]);
+  // 第6条(v1.0.9)：改用 useRemoteImg 的模块级缓存——首次加载后同 URL 不再重拉，
+  // 从别的界面返回首页卡片直接命中缓存，封面不再闪回渐变/重新加载。
+  const img = useRemoteImg(item.pic);
   return (
     <div className="poster" onClick={onClick}>
       <div

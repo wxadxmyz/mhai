@@ -9,6 +9,7 @@ export interface SourceForm {
   baseUrl: string;
   token?: string;
   mountPath?: string;
+  usage?: 'vod' | 'live';
 }
 
 // 单例仓库：按 appKey 维护唯一内存态。所有 useSources(appKey) 调用共享同一实例，
@@ -98,6 +99,7 @@ export function useSources(appKey: string) {
           type: form.type,
           baseUrl: form.baseUrl,
           token: form.token,
+          usage: form.usage,
           enabled: true,
           priority: cur.length,
           extra: form.mountPath ? { mountPath: form.mountPath } : undefined,

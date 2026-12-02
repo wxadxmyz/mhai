@@ -1,6 +1,6 @@
 [package]
 name = "muhai"
-version = "1.0.0"
+version = "1.0.9"
 description = "幕海 - 可自定义 API 源与云盘的影视播放器"
 authors = ["MuHai Contributors"]
 edition = "2021"
@@ -35,6 +35,8 @@ quick-xml = "0.36"
 # 启用 bindgen：rquickjs-sys 0.6.2 未预生成 aarch64-linux-android 等 Android 绑定，
 # 必须由 libclang 在编译期生成（CI 需在 android.yml / release.yml 安装 clang/libclang-dev）。
 rquickjs = { version = "0.6", features = ["bindgen"] }
+# 4kvm 播放签名：在 Rust 侧运行站点 WASM（纯 Rust 解释器，无系统依赖）
+wasmi = "0.31"
 base64 = "0.22"
 md-5 = "0.10"
 tauri-plugin-dialog = "2"

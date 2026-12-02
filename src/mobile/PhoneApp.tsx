@@ -16,6 +16,7 @@ import type { MediaItem, LiveChannelSource } from '@/engine';
 import { createSource, findSourceConfig } from '@/engine';
 import { DEFAULT_PLAYBACK, type PlaybackSnapshot } from './playback';
 import { Disclaimer } from '@/shared/components/Disclaimer';
+import SplashScreen from '@/shared/components/SplashScreen';
 import { PhoneIcon, PhoneIconDefs } from './icons';
 import { PhoneHome } from './PhoneHome';
 import { PhoneSearch } from './pages/PhoneSearch';
@@ -147,7 +148,7 @@ export function PhoneApp() {
     } else {
       type = guessType(url);
     }
-    store.add({ name, type, baseUrl: url });
+    store.add({ name, type, baseUrl: url, usage: addKind });
     setAddOpen(false);
     setSrcUrl('');
     setSrcName('');
@@ -229,8 +230,9 @@ export function PhoneApp() {
   const onHomeCardClick = (q: string) => {
     const kw = (q || '').trim();
     if (!kw) return;
-    // 第12条：按"影视源"判定（直播源不算）——无影视源（即使有直播源）也进带添加源引导的搜索页
-    const hasVod = store.sources.some((s) => s.type !== 'lives-direct');
+    // 第12条(v1.0.9)：按 usage 判影视源（直播源不算）——直播 .json 即使 type=tvbox 也不算影视源。
+    // 兼容旧数据：无 usage 时靠 type==='lives-direct' 识别直播源。
+    const hasVod = store.sources.some((s) => (s.usage ?? (s.type === 'lives-direct' ? 'live' : 'vod')) === 'vod');
     if (hasVod) {
       library.addSearch(kw);
       setQuery(kw);
@@ -388,6 +390,9 @@ export function PhoneApp() {
     <div className="app video-theme phone-mode">
       <div className={`phone${nativeShell ? ' native-app' : ''} wallpaper-${settings.homeWallpaper ?? 'default'}`}>
         <PhoneIconDefs />
+        {/* 第5条(v1.0.9)：手机端启动页（1.6s 进度条+跳过，中间链条三角图标）；
+            VideoApp 的 phone 分支不渲染 SplashScreen，必须在这里挂载。 */}
+        {!nativeShell && <SplashScreen appName="幕海" />}
         {!nativeShell && (
           <>
             <div className="notch" />
@@ -571,7 +576,7 @@ export function PhoneApp() {
               <div className="sheet" id="ovSheet">
                 <div className="handle" />
                 <div className="sh">
-                  <h4>{sheet.title}</h4>
+                  <h4>{sheet.title === '投屏-底部' ? '投屏' : sheet.title}</h4>
                 </div>
                 <div>{sheet.body}</div>
               </div>

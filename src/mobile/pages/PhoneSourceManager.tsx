@@ -32,7 +32,7 @@ export function PhoneSourceManager({
 }: {
   sources: SourceConfig[];
   toast: (m: string) => void;
-  onAdd: (form: { name: string; type: 'tvbox' | 'normal' | 'lives-direct'; baseUrl: string }) => void;
+  onAdd: (form: { name: string; type: 'tvbox' | 'normal' | 'lives-direct'; baseUrl: string; usage?: 'vod' | 'live' }) => void;
   onUpdate: (id: string, patch: Partial<SourceConfig>) => void;
   onRemove: (id: string) => void;
   onBack: () => void;
@@ -61,8 +61,11 @@ export function PhoneSourceManager({
     });
   }, [detail, edit, delTarget, alert]);
 
-  const videoSources = sources.filter((s) => s.type !== 'lives-direct');
-  const liveSources = sources.filter((s) => s.type === 'lives-direct');
+  // 第12条(v1.0.9)：按用途 usage 分类（新源），兼容旧数据——旧直播源靠 type==='lives-direct' 识别。
+  // 这样直播 .json 配置即使 type='tvbox'（为展开 lives[]），也会归到直播源而非影视源。
+  const isLive = (s: SourceConfig) => s.usage === 'live' || (!s.usage && s.type === 'lives-direct');
+  const videoSources = sources.filter((s) => !isLive(s));
+  const liveSources = sources.filter(isLive);
 
   const openEdit = (kind: 'vod' | 'live', s?: SourceConfig) => {
     if (s) {
@@ -91,7 +94,7 @@ export function PhoneSourceManager({
       const type = kind === 'live'
         ? (/\.m3u8?(?:[?#]|$)/i.test(url) ? 'lives-direct' : 'tvbox')
         : 'tvbox';
-      onAdd({ name, type, baseUrl: url });
+      onAdd({ name, type, baseUrl: url, usage: kind });
       toast(kind === 'live' ? '已添加直播源' : '已添加影视源');
     }
     setEdit(null);

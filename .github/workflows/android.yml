@@ -81,6 +81,17 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install
 
+      # 版本号同步：把本次 tag 的版本写回 package.json / tauri.conf.json / Cargo.toml。
+      # getVersion() 读的是打包进 APK 的 tauri.conf.json version；不从 tag 同步的话，
+      # 无论打什么 tag，软件内永远显示 1.0.0。必须在 pnpm build 之前（vite 从 package.json
+      # 注入 __APP_VERSION__），也必须在 tauri android build 之前。
+      - name: Sync app version from tag
+        run: |
+          VER="${RELEASE_TAG#v}"
+          echo "同步版本号：$RELEASE_TAG → $VER"
+          node scripts/sync-version.mjs "$VER"
+          grep -n '"version"' package.json src-tauri/tauri.conf.json | head -4
+
       # 强制重建前端：避免 CI runner 残留旧 dist 被打进 APK（导致"新版本号旧前端"）。
       # 不依赖 tauri 自动触发的 beforeBuildCommand，这里显式 rm + build。
       - name: Force rebuild frontend dist

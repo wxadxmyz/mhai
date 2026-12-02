@@ -37,7 +37,17 @@ export BINDGEN_EXTRA_CLANG_ARGS="--sysroot $SR"
 # 以脚本所在目录为工程根，避免硬编码绝对路径
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
-VER="$(node -p "require('./package.json').version")"
+# 版本号同步：优先用命令行参数（如 ./build-android.sh 1.0.9），否则用环境变量
+# APP_VERSION，再否则沿用 package.json 现值。getVersion() 读打包进 APK 的
+# tauri.conf.json version，不同步的话软件内永远显示旧版本。
+if [ -n "$1" ]; then
+  VER="$1"
+elif [ -n "$APP_VERSION" ]; then
+  VER="${APP_VERSION#v}"
+else
+  VER="$(node -p "require('./package.json').version")"
+fi
+node scripts/sync-version.mjs "$VER"
 echo "=== 环境 ==="
 echo "工程: $ROOT"
 echo "版本: $VER"

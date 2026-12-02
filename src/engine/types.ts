@@ -15,6 +15,9 @@ export interface SourceConfig {
   token?: string;
   enabled: boolean;
   priority: number;
+  /** 第12条(v1.0.9)：源的用途分类（影视/直播）。与 type 解耦——直播 .json 配置 type 仍是 tvbox
+   *  （为了展开 lives[]），但 usage='live' 让它在源管理页归到直播源、不再混进影视源。 */
+  usage?: 'vod' | 'live';
   /** V3.3.6：子站 logo（真实图标地址）。有则播放页子站指示显示真实 logo，无则前端用六边形兜底图案。 */
   logo?: string;
   extra?: Record<string, any>;

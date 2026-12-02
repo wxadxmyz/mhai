@@ -223,6 +223,8 @@ impl Drpy3Engine {
                     .map_err(|e| e.to_string())?,
             )
             .map_err(|e| e.to_string())?;
+            // 4kvm 播放签名（WASM 自定义哈希，JS 沙箱无法复现）
+            vm4k_sign::inject(&ctx).map_err(|e| format!("注入 __mhVm4kSign 失败: {e}"))?;
             g.set(
                 "__mhLog",
                 Function::new(ctx.clone(), |v: Coerced<String>| println!("[drpy3] {}", v.0))

@@ -1,4 +1,4 @@
-// 手机端历史收藏：1:1 原型 §7 p-history。接真实 library，长按 600ms 进入待删除态。
+// 手机端历史收藏：1:1 原型 §7 p-history。接真实 library，长按 550ms 直接删除（照老仓库）。
 import { useRef, useState } from 'react';
 import type { MediaItem } from '@/engine';
 import { coverStyle, useRemoteImg } from '../common';
@@ -18,58 +18,45 @@ function LibPoster({
   onDelete: () => void;
 }) {
   const img = useRemoteImg(item.cover);
-  const [armed, setArmed] = useState(false);
+  // 第13条(v1.0.9)：照老仓库 Library.tsx——550ms 长按直接删除，用时间戳
+  // longPressedAt 抑制紧随其后的合成 click（列表移位后那个 click 可能落到相邻卡片误开别的剧）。
   const timer = useRef<number | undefined>(undefined);
-  const skipClick = useRef(false);
+  const longPressedAt = useRef(0);
   const startPt = useRef<{ x: number; y: number } | null>(null);
   const start = (x = 0, y = 0) => {
     startPt.current = { x, y };
-    skipClick.current = false;
+    if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
-      setArmed(true);
-      skipClick.current = true;
+      longPressedAt.current = Date.now();
       try {
         navigator.vibrate?.(40);
       } catch {
         /* ignore */
       }
-    }, 600);
+      onDelete(); // 长按到点直接删，不等抬手
+    }, 550);
   };
-  // 第23条：只有移动超过阈值才取消，手指轻微抖动不再打断长按
   const move = (x: number, y: number) => {
     const p = startPt.current;
     if (p && (Math.abs(x - p.x) > 12 || Math.abs(y - p.y) > 12)) {
       window.clearTimeout(timer.current);
-      if (armed) setArmed(false);
     }
   };
-  const cancel = () => {
-    window.clearTimeout(timer.current);
-    if (armed) setArmed(false);
-  };
-  const finish = () => {
-    window.clearTimeout(timer.current);
-    if (armed) {
-      setTimeout(onDelete, 500);
-    }
-  };
+  const cancel = () => window.clearTimeout(timer.current);
 
   return (
     <div
-      className={`poster${armed ? ' press-del' : ''}`}
+      className="poster"
       onMouseDown={(e) => start(e.clientX, e.clientY)}
-      onMouseUp={finish}
+      onMouseUp={cancel}
       onMouseLeave={cancel}
       onMouseMove={(e) => move(e.clientX, e.clientY)}
       onTouchStart={(e) => start(e.touches[0]?.clientX ?? 0, e.touches[0]?.clientY ?? 0)}
-      onTouchEnd={finish}
+      onTouchEnd={cancel}
       onTouchMove={(e) => move(e.touches[0]?.clientX ?? 0, e.touches[0]?.clientY ?? 0)}
       onTouchCancel={cancel}
       onClick={() => {
-        if (skipClick.current) {
-          skipClick.current = false;
-          return;
-        }
+        if (Date.now() - longPressedAt.current < 700) return;
         onOpen();
       }}
     >

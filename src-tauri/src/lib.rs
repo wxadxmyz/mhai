@@ -11,6 +11,8 @@ use tauri::tray::TrayIconBuilder;
 mod js_engine;
 // V3.6.0 drpy3 / drpy2 蜘蛛源引擎（影视仓生态的 JS 规则源）
 mod drpy3;
+// 4kvm 播放签名桥（WASM 自定义哈希，JS 沙箱无法复现）
+mod vm4k_sign;
 // V3.6.8：本地流式媒体代理的运行时诊断（真机排障用，环形缓冲 + 累计计数）
 mod probe;
 

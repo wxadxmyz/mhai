@@ -332,6 +332,22 @@ export async function attachHlsWithBackend(
     '开始加载',
     `链路=${proxyPort != null ? `代理 127.0.0.1:${proxyPort}` : 'fetchmedia 过桥'} · ${url.slice(0, 140)}`,
   );
+  // 第14条(v1.0.9)：直播点频道转圈排障——补两条关键埋点：
+  //   MANIFEST_PARSED（清单解析成功 = 链路通，问题在分片/解码）
+  //   video playing（首帧真的出来了 = 完全成功）
+  // 有了这两条就能区分「卡在清单」「卡在分片」「卡在解码」三种转圈原因。
+  markMedia('info', 'attach开始', `直播/点播挂载 HLS: ${url.slice(0, 140)}`);
+  hls.on(Hls.Events.MANIFEST_PARSED, (_e, d: any) => {
+    markMedia('ok', '清单解析', `levels=${d?.levels?.length ?? '?'} firstLevel=${d?.firstLevel ?? '?'} · ${url.slice(0, 100)}`);
+    video.play().catch(() => {});
+  });
+  let firstFrameLogged = false;
+  const onFirstPlaying = () => {
+    if (firstFrameLogged) return;
+    firstFrameLogged = true;
+    markMedia('ok', '首帧出画', `readyState=${video.readyState} t=${video.currentTime?.toFixed?.(2) ?? '?'} · ${url.slice(0, 100)}`);
+  };
+  video.addEventListener('playing', onFirstPlaying, { once: true });
   // V3.6.8 埋点：hls.js 的成功路径也记一条，用来给「到底卡在哪一片」定位。
   hls.on(Hls.Events.FRAG_LOADED, (_e, d: any) => {
     const st = d?.frag?.stats ?? {};

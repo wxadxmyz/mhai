@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Icon } from '@/shared/components/Icon';
 
-// 启动页 —— 逐条对齐原型 .splash（原型 161-168 行）：
-//   背景 linear-gradient(135deg,#1a1340,#3b1d6e 50%,#0f2b4d)
-//   logo 96px / radius 26px / 紫青渐变底 / 白色 film 图标 52px / 紫色投影
-//   名称 26px/800/letter-spacing 3px  ·  进度条 160×4   ·  跳过按钮在底部右下角（V3.5.5 由右上角改）
+// 启动页 —— 1.6s 自动淡出 + 进度条 + 跳过按钮。
+// 第5条(v1.0.9)：中间图片改用本软件链条三角图标（public/muhai-icon.svg，随包打包）。
+// 类名同时挂两套：
+//   - .splash / .splash-logo / .splash-name / .splash-bar / .splash-skip（桌面端 styles.css）
+//   - .splash / .sp-logo / .sp-name / .sp-progress / .sp-skip（手机端 mobile.css 的 .phone .splash）
+// 外层统一用 .hide 表示淡出（手机端 CSS 认 .splash.hide，桌面端用 .splash--hide 兼容保留）。
 type Props = {
   appName: string;
   duration?: number;
@@ -13,30 +14,42 @@ type Props = {
 export default function SplashScreen({ appName, duration = 1600 }: Props) {
   const [closing, setClosing] = useState(false);
   const [gone, setGone] = useState(false);
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    const t = setTimeout(() => setClosing(true), duration);
-    return () => clearTimeout(t);
+    const start = Date.now();
+    let rafId = 0;
+    const raf = () => {
+      const p = Math.min(100, ((Date.now() - start) / duration) * 100);
+      setProgress(p);
+      if (p < 100) rafId = requestAnimationFrame(raf);
+    };
+    rafId = requestAnimationFrame(raf);
+    const t = window.setTimeout(() => setClosing(true), duration);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(t);
+    };
   }, [duration]);
 
   if (gone) return null;
 
   return (
     <div
-      className={`splash${closing ? ' splash--hide' : ''}`}
+      className={`splash${closing ? ' hide splash--hide' : ''}`}
       aria-hidden={closing}
       onTransitionEnd={(e) => {
         if (closing && e.propertyName === 'opacity') setGone(true);
       }}
     >
-      <div className="splash-logo">
-        <Icon name="film" size={52} />
+      <div className="splash-logo sp-logo">
+        <img src="/muhai-icon.svg" alt="幕海" draggable={false} />
       </div>
-      <div className="splash-name">{appName}</div>
-      <div className="splash-bar">
-        <span className="splash-bar-fill" style={{ animationDuration: `${duration}ms` }} />
+      <div className="splash-name sp-name">{appName}</div>
+      <div className="splash-bar sp-progress">
+        <span className="splash-bar-fill" style={{ width: `${progress}%`, animationDuration: `${duration}ms` }} />
       </div>
-      <button className="splash-skip" onClick={() => setClosing(true)}>
+      <button className="splash-skip sp-skip" onClick={() => setClosing(true)}>
         跳过
       </button>
     </div>

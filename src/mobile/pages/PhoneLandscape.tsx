@@ -64,6 +64,10 @@ export function PhoneLandscape({
   const { items: danmuItems } = useDanmakuText(item?.title, danmu && mode === 'vod');
   const [markHead, setMarkHead] = useState<number | null>(null);
   const [markTail, setMarkTail] = useState<number | null>(null);
+  // 第3条(v1.0.9)：ref 持有最新标记，供只挂载一次的 timeupdate 监听器读取，实现真自动跳过
+  const markHeadRef = useRef<number | null>(null);
+  const markTailRef = useRef<number | null>(null);
+  const autoSkippedRef = useRef<{ head: boolean; tail: boolean }>({ head: false, tail: false });
   const [sheet, setSheet] = useState<{ title: string; body: 'eps' | 'set' | 'channel' | 'cast' } | null>(null);
   const [activeCat, setActiveCat] = useState('频道名称');
   const [epGroup, setEpGroup] = useState(0);
@@ -164,7 +168,25 @@ export function PhoneLandscape({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const onTime = () => setCur(v.currentTime || 0);
+    const onTime = () => {
+      const t = v.currentTime || 0;
+      setCur(t);
+      // 第3条(v1.0.9)：片头/片尾标记真正生效——播放到标记点自动 seek 跳过，每集只跳一次
+      if (mode === 'vod') {
+        const h = markHeadRef.current;
+        const tl = markTailRef.current;
+        if (h !== null && !autoSkippedRef.current.head && t >= h && t < h + 8 && Number.isFinite(v.duration)) {
+          autoSkippedRef.current.head = true;
+          v.currentTime = Math.min(h + 1, (v.duration || h + 1) - 1);
+          toast('已跳过片头');
+        }
+        if (tl !== null && !autoSkippedRef.current.tail && t >= tl && Number.isFinite(v.duration)) {
+          autoSkippedRef.current.tail = true;
+          v.currentTime = Math.max(0, (v.duration || tl) - 1);
+          toast('已跳到片尾');
+        }
+      }
+    };
     const onMeta = () => {
       setDur(Number.isFinite(v.duration) ? v.duration : 2779);
       // 第3条：显示影片实际清晰度（当前档优先，回退最高档，再回退原生高度）
@@ -277,6 +299,8 @@ export function PhoneLandscape({
     const bar = el.getBoundingClientRect();
     const pct = Math.max(0, Math.min(100, ((clientX - bar.left) / bar.width) * 100));
     if (v && Number.isFinite(v.duration)) v.currentTime = (pct / 100) * v.duration;
+    // 第11条(v1.0.9)：乐观 UI——进度条立即跳到点击位置，不等 video 的 timeupdate 慢速回传
+    setCur((pct / 100) * dur);
     markSeekBuffering(); // P76
   };
   const [dragging, setDragging] = useState(false);
@@ -365,16 +389,36 @@ export function PhoneLandscape({
 
   const setSkip = (kind: 'head' | 'tail') => {
     if (mode === 'live') return;
+    const v = videoRef.current;
+    const curMark = kind === 'head' ? markHead : markTail;
+    // 第3条(v1.0.9)：已设标记时点击 = 真正跳到该位置；未设时点击 = 把当前位置设为标记
+    if (curMark !== null && v && Number.isFinite(v.duration)) {
+      const target = kind === 'head' ? Math.min(curMark + 1, v.duration - 1) : Math.max(0, curMark - 1);
+      v.currentTime = target;
+      setCur(target);
+      markSeekBuffering();
+      toast(`已跳到${kind === 'head' ? '片头' : '片尾'} ${fmtClock(target)}`);
+      return;
+    }
     const val = Math.floor(cur);
-    if (kind === 'head') setMarkHead((m) => (m === null ? val : null));
-    else setMarkTail((m) => (m === null ? val : null));
-    toast(`${kind === 'head' ? '片头' : '片尾'}已${(kind === 'head' ? markHead : markTail) === null ? '设置' : '取消'} · ${fmtClock(val)}`);
+    if (kind === 'head') {
+      setMarkHead(val);
+      markHeadRef.current = val;
+      autoSkippedRef.current.head = false;
+    } else {
+      setMarkTail(val);
+      markTailRef.current = val;
+      autoSkippedRef.current.tail = false;
+    }
+    toast(`${kind === 'head' ? '片头' : '片尾'}已设 ${fmtClock(val)} · 播放到此处自动跳过`);
   };
 
   const changeEp = (next: number) => {
     if (mode === 'live') return;
     const n = Math.max(1, Math.min(totalEps, next));
     setEp(n);
+    // 第3条(v1.0.9)：换集重置片头片尾跳过标志，让新一集能重新自动跳过
+    autoSkippedRef.current = { head: false, tail: false };
     setBuffering(true);
     setPlay(true);
     onProgress?.({ epIdx: n - 1, time: 0, playing: true });
@@ -398,8 +442,9 @@ export function PhoneLandscape({
     const v = videoRef.current;
     const levels = getLevels(v);
     if (levels.length < 2) {
-      // 第3条：没有多个清晰度就显示当前清晰度（不报错）
+      // 第2条(v1.0.9)：没有多个清晰度就显示当前真实档位（不报错）
       const h = levels[0]?.height || v?.videoHeight || 0;
+      if (h > 0) setQualityLabel(`${h}P`);
       return toast(h ? `当前清晰度：${h}P` : '当前线路为单一清晰度');
     }
     const ordered = [...levels].sort((a, b) => b.height - a.height);
@@ -612,12 +657,17 @@ export function PhoneLandscape({
           {sheet && (
             <div className="fs-ov show" onClick={(e) => e.target === e.currentTarget && setSheet(null)}>
               <div className={`fs-sheet ${sheet.body === 'channel' ? 'leftside' : 'side'}`}>
-                <div className="fs-sh">
-                  <h4>{sheet.title}</h4>
-                  <button className="fs-sh-close" onClick={() => setSheet(null)}>
-                    <PhoneIcon name="i-x" />
-                  </button>
-                </div>
+                {sheet.body === 'channel' ? (
+                  // 第7条(v1.0.9)：选台弹窗不要 X——点遮罩空白处关闭即可
+                  <div className="fs-sh"><h4>{sheet.title}</h4></div>
+                ) : (
+                  <div className="fs-sh">
+                    <h4>{sheet.title}</h4>
+                    <button className="fs-sh-close" onClick={() => setSheet(null)}>
+                      <PhoneIcon name="i-x" />
+                    </button>
+                  </div>
+                )}
                 {sheet.body === 'eps' && (
                   <>
                     {groupCount > 1 && (
@@ -650,15 +700,16 @@ export function PhoneLandscape({
                   </>
                 )}
                 {sheet.body === 'channel' && (
-                  <>
-                    <div className="ch-cat">
+                  // 第7条(v1.0.9)：恢复「左分类 / 右频道」双栏，各自独立滚动
+                  <div className="ch-cols">
+                    <div className="ch-col" id="fsChCats">
                       {cats.map((c) => (
-                        <span key={c} className={activeCat === c ? 'on' : ''} onClick={() => setActiveCat(c)}>
+                        <div key={c} className={`ch-cat${activeCat === c ? ' on' : ''}`} onClick={() => setActiveCat(c)}>
                           {c}
-                        </span>
+                        </div>
                       ))}
                     </div>
-                    <div className="ch-col">
+                    <div className="ch-col" id="fsChList">
                       {chNames.map((n) => (
                         <div
                           key={n}
@@ -672,7 +723,7 @@ export function PhoneLandscape({
                         </div>
                       ))}
                     </div>
-                  </>
+                  </div>
                 )}
                 {sheet.body === 'cast' && <div className="home-loading">正在搜索可投屏设备…</div>}
               </div>

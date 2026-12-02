@@ -1291,7 +1291,9 @@
 }
 .phone .res-card {
   position: relative;
-  aspect-ratio: 3/4;
+  /* 第8条(v1.0.9)：独立滚动 grid 里 aspect-ratio 会塌陷（卡片只剩头部、往上叠）。
+     照老仓库片名卡改固定 px 盒高，高度稳定不塌。 */
+  height: 210px;
   border-radius: 11px;
   overflow: hidden;
   cursor: pointer;
@@ -3196,37 +3198,9 @@
 .phone .fs-video video {
   display: block;
 }
-.phone .fs-ov .ch-col {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px;
-}
-.phone .fs-ov .ch-item {
-  padding: 9px;
-  text-align: center;
-  background: var(--panel2);
-  border-radius: 8px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.phone .fs-ov .ch-cat {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  margin-bottom: 10px;
-}
-.phone .fs-ov .ch-cat span {
-  padding: 6px 12px;
-  background: var(--panel2);
-  border-radius: 8px;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.phone .fs-ov .ch-cat span.on {
-  color: var(--gold);
-  background: rgba(255, 207, 74, 0.12);
-}
+/* 第7条(v1.0.9)：删掉旧的 .fs-ov .ch-col/.ch-cat 覆盖段——它把选台弹窗
+   从「左分类右频道双栏」排成「横排分类+两列grid」，还带来过宽/露出X的问题。
+   现在统一走 315-379 行的 .ch-cols / #fsChCats / #fsChList 双栏独立滚动定义。 */
 /* 空态提示放在 grid 内时跨满整行，避免被三列网格挤成竖条 */
 .phone .grid > .home-loading {
   grid-column: 1 / -1;
