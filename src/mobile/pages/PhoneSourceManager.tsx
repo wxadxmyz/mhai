@@ -86,7 +86,12 @@ export function PhoneSourceManager({
       onUpdate(edit.id, { name, baseUrl: url });
       toast('已保存修改');
     } else {
-      onAdd({ name, type: kind === 'live' ? 'lives-direct' : 'tvbox', baseUrl: url });
+      // 第9条(v1.0.8)：直播类按内容判断——.json 配置存 tvbox，纯 .m3u 直链才存 lives-direct，
+      // 否则 all-live.json 这类 tvbox 直播配置被当单条 m3u 解析 → 直播页聚合不到频道。
+      const type = kind === 'live'
+        ? (/\.m3u8?(?:[?#]|$)/i.test(url) ? 'lives-direct' : 'tvbox')
+        : 'tvbox';
+      onAdd({ name, type, baseUrl: url });
       toast(kind === 'live' ? '已添加直播源' : '已添加影视源');
     }
     setEdit(null);

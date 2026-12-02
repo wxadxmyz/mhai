@@ -18,7 +18,7 @@ export function createAlistSource(cfg: SourceConfig): MediaSource {
         fetchJson(`${base}/api/fs/search`, {
           method: 'POST',
           headers,
-          body: { parent: mountPath, keywords: keyword },
+          body: { parent: mountPath, keywords: keyword, page: 1, per_page: 50 },
         }),
         8000,
       );
@@ -26,7 +26,8 @@ export function createAlistSource(cfg: SourceConfig): MediaSource {
       return items
         .filter((f: any) => f.type === 2 || isVideo(f.name)) // type 2 = 文件
         .map((f: any) => ({
-          id: encodeURIComponent(f.path),
+          // AList/OpenList 搜索返回 parent+name，无 path；拼路径并去掉 guest_dir 索引前缀
+          id: encodeURIComponent(((f.parent ?? mountPath) + '/' + f.name).replace(/^\/guest_dir/, '')),
           sourceId: cfg.id,
           sourceName: cfg.name,
           title: f.name,

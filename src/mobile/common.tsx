@@ -4,15 +4,30 @@ import { invoke } from '@tauri-apps/api/core';
 import { gradientFor } from '@/lib/cover';
 
 /** 加载远程封面为 dataURL；失败返回 null（调用方用渐变兜底）。 */
+// 第7条(v1.0.8)：模块级封面缓存。搜索结果分批追加时卡片会被 React 重建，
+// 没有缓存就会 setImg(null) 重新 fetch → 封面闪回彩色横条、视觉上"卡片往上跑"。
+// 同一 URL 只拉一次，结果（含失败）都缓存，重建后同步命中，不再闪。
+const remoteImgCache = new Map<string, string | null>();
+
 export function useRemoteImg(url?: string): string | null {
-  const [img, setImg] = useState<string | null>(null);
+  const [img, setImg] = useState<string | null>(() => (url ? remoteImgCache.get(url) ?? null : null));
   useEffect(() => {
+    if (!url) { setImg(null); return; }
+    if (remoteImgCache.has(url)) {
+      setImg(remoteImgCache.get(url) ?? null);
+      return;
+    }
     let alive = true;
     setImg(null);
-    if (!url) return;
     invoke<string>('fetchimage', { url })
-      .then((d) => alive && d && setImg(d))
-      .catch(() => {});
+      .then((d) => {
+        const val = d || null;
+        remoteImgCache.set(url, val);
+        if (alive) setImg(val);
+      })
+      .catch(() => {
+        remoteImgCache.set(url, null);
+      });
     return () => {
       alive = false;
     };

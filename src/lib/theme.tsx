@@ -250,14 +250,24 @@ const ThemeCtx = createContext<Ctx>({
  */
 function syncNavBar(skin: Skin) {
   if (typeof window === 'undefined') return;
-  const bg = skin.vars['--bg'];
-  if (!bg) return;
+  // 第5条(v1.0.8)：状态栏底色取手机界面 .phone 的实际背景色，保证「通知栏底色 = 软件背景色」，
+  // 不再用皮肤 vars 里可能与之不一致的 --bg（换皮肤后 .phone 背景是固定的，状态栏曾跟着皮肤跑偏）。
+  const readBg = (): string => {
+    try {
+      const phone = document.querySelector('.phone') as HTMLElement | null;
+      if (phone) {
+        const c = getComputedStyle(phone).getPropertyValue('--bg').trim();
+        if (/^#[0-9a-f]{3,8}$/i.test(c)) return c;
+      }
+    } catch { /* ignore */ }
+    return skin.vars['--bg'] || '#0C1020';
+  };
   const light = skin.mode === 'light';
   const push = () => {
     try {
       const bridge = (window as any).MuHaiAndroid;
       if (!bridge?.setNavBarColor) return false;
-      bridge.setNavBarColor(bg, light);
+      bridge.setNavBarColor(readBg(), light);
       return true;
     } catch {
       return false;
@@ -267,6 +277,14 @@ function syncNavBar(skin: Skin) {
   if (push()) return;
   window.setTimeout(push, 300);
   window.setTimeout(push, 1200);
+
+  // 第5条：所有界面都一致——从后台回到前台、或窗口重新聚焦时系统可能重置状态栏色，重刷一次。
+  if (!(window as any).__muhaiNavSyncBound) {
+    (window as any).__muhaiNavSyncBound = true;
+    const refresh = () => window.setTimeout(push, 80);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    window.addEventListener('focus', refresh);
+  }
 }
 
 function apply(skin: Skin) {

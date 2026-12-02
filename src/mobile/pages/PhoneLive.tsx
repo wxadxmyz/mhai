@@ -135,8 +135,8 @@ export function PhoneLive({
           <PhoneEmptyCompact
             icon="i-tv"
             title="暂无直播源"
-            desc="添加含直播的影视源或 m3u 订阅后，这里会显示频道列表"
-            action="添加影视源"
+            desc="添加 tvbox 直播配置(json)或 m3u 订阅后，这里会显示频道列表"
+            action="添加直播源"
             onAction={onAddSource}
           />
         ) : (

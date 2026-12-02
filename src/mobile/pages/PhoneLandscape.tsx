@@ -71,6 +71,8 @@ export function PhoneLandscape({
   // P76：快进/拖进度时画面上显示加载中（不黑屏）
   const [seekBuffering, setSeekBuffering] = useState(false);
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
+  // 第3条(v1.0.8)：当前清晰度档位（实际高度 P），state 驱动，切换后实时更新
+  const [qualityLabel, setQualityLabel] = useState('');
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
   const lockTimer = useRef<number | undefined>(undefined);
@@ -163,7 +165,16 @@ export function PhoneLandscape({
     const v = videoRef.current;
     if (!v) return;
     const onTime = () => setCur(v.currentTime || 0);
-    const onMeta = () => setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+    const onMeta = () => {
+      setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+      // 第3条：显示影片实际清晰度（当前档优先，回退最高档，再回退原生高度）
+      const levels = getLevels(v);
+      const curLvl = getCurrentLevel(v);
+      const cur = levels.find((l) => l.index === curLvl);
+      const h = cur?.height || (levels.length ? Math.max(...levels.map((l) => l.height)) : 0);
+      if (h > 0) setQualityLabel(`${h}P`);
+      else if (v.videoHeight > 0) setQualityLabel(`${v.videoHeight}P`);
+    };
     // 第4条：只有起播/上集/下集（effect 与 changeEp 里 setBuffering）才黑屏；中间卡顿只在画面显示"加载中"
     const onWaiting = () => setSeekBuffering(true);
     // 第5条：画面真的动了（playing/seeked）才清除"加载中"
@@ -386,12 +397,17 @@ export function PhoneLandscape({
   const cycleQual = () => {
     const v = videoRef.current;
     const levels = getLevels(v);
-    if (!levels.length) return toast('当前线路为单一清晰度');
+    if (levels.length < 2) {
+      // 第3条：没有多个清晰度就显示当前清晰度（不报错）
+      const h = levels[0]?.height || v?.videoHeight || 0;
+      return toast(h ? `当前清晰度：${h}P` : '当前线路为单一清晰度');
+    }
     const ordered = [...levels].sort((a, b) => b.height - a.height);
     const curLvl = getCurrentLevel(v);
     const idx = ordered.findIndex((l) => l.index === curLvl);
     const next = idx < 0 ? 0 : (idx + 1) % ordered.length;
     setLevel(v, ordered[next].index);
+    setQualityLabel(`${ordered[next].height}P`);
     toast(`清晰度：${ordered[next].height}P`);
   };
 
@@ -490,7 +506,7 @@ export function PhoneLandscape({
             <span className="ttl">
               {item?.title || '幕海'} · 第{String(ep).padStart(2, '0')}集
             </span>
-            <span className="chip" onClick={cycleQual}>{getLevels(videoRef.current)[0]?.height ? getLevels(videoRef.current)[0].height + 'P' : '高清'}</span>
+            <span className="chip" onClick={cycleQual}>{qualityLabel || '高清'}</span>
             <button className="act" onClick={() => openSheet('投屏', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}>
               <PhoneIcon name="i-cast" />
             </button>

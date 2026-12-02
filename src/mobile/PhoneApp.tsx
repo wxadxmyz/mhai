@@ -138,7 +138,16 @@ export function PhoneApp() {
     if (!url) return toast('请填写接口地址');
     if (!/^https?:\/\//i.test(url)) return toast('接口地址需以 http(s):// 开头');
     const name = srcName.trim() || nameFromUrl(url);
-    store.add({ name, type: addKind === 'live' ? 'lives-direct' : guessType(url), baseUrl: url });
+    // 第9条(v1.0.8)：直播 tab 加源按内容判断类型，不再一刀切 lives-direct。
+    // .json 配置（如 all-live.json，里面 lives[] 是一组 m3u 订阅）必须存 tvbox，
+    // 只有纯 .m3u 订阅直链才存 lives-direct，否则 tvbox 配置被当单条 m3u 解析 → 直播页空。
+    let type: 'tvbox' | 'lives-direct' | 'normal';
+    if (addKind === 'live') {
+      type = /\.m3u8?(?:[?#]|$)/i.test(url) ? 'lives-direct' : 'tvbox';
+    } else {
+      type = guessType(url);
+    }
+    store.add({ name, type, baseUrl: url });
     setAddOpen(false);
     setSrcUrl('');
     setSrcName('');

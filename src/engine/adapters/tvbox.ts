@@ -155,6 +155,21 @@ async function collectSpiders(cfg: SourceConfig): Promise<SourceConfig[]> {
 
   const out: SourceConfig[] = [];
   for (const s of data.sites) {
+    // 网盘子站：type=alist，无 spider/api，只有 baseUrl。直接保留为 alist 源，
+    // 交给 createAlistSource 搜索（否则会被下面的 spider/normal 分支跳过而丢失）。
+    if (s.type === 'alist' && s.baseUrl) {
+      const subId = s.key ? `${cfg.id}::${s.key}` : `${cfg.id}::${out.length}`;
+      out.push({
+        ...cfg,
+        id: subId,
+        parentId: cfg.id,
+        type: 'alist',
+        name: s.name || s.key || cfg.name,
+        baseUrl: resolveUrl(s.baseUrl, cfg.baseUrl),
+        extra: { ...(cfg.extra ?? {}), ...(s.extra ?? {}) },
+      } as SourceConfig);
+      continue;
+    }
     // drpy2 形态：站点 api 为远程 .js 蜘蛛脚本（如 ".../drpy2.min.js"），亦纳入
     const sf = s.spider
       ? spiderField(s.spider)

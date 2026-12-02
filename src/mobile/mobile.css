@@ -4020,26 +4020,35 @@
   padding: 11px 0;
   font-size: 13px;
 }
-/* 分集标签与集数框等宽：grid 与选集同列数 */
+/* 第2条(v1.0.8)：分集标签宽度按文字自适应、单行不换行，分段多了横向滑动。
+   原来是 5 列等宽 grid：分段>5 就换行成两行、每个框固定占 1/5 屏宽（过宽）。 */
 .phone .p-ep-groups {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 3px;
+  display: flex;
+  flex-wrap: nowrap;
+  flex-direction: row;
+  gap: 6px;
   padding-left: var(--pg, 14px);
   padding-right: var(--pg, 14px);
 }
 .phone .p-ep-groups span {
+  flex: 0 0 auto;
+  width: auto;
   text-align: center;
-  padding: 6px 2px;
+  padding: 6px 12px;
 }
-/* 长名模式（一行4个）时，分集标签也跟随 4 列 */
+/* 长名模式（集数一行4个）时，分段标签同样按文字自适应，不强制4列 */
 .phone .p-ep-groups.p-ep-groups-long {
-  grid-template-columns: repeat(4, 1fr);
+  flex-wrap: nowrap;
 }
-/* 第19条：集数最后一行到底部留空隙，不贴屏幕边 */
-.phone #p-player .p-eps,
+/* 第19条 + 第8条(v1.0.8)：集数最后一行到底部留空隙，不贴屏幕边。
+   第8条：原来 16px 太小，最后几排（36-50）被屏幕底的手势导航条挡住、滑不出来，
+   误以为"只显示到35"。加大到约一整行高度，保证能滚到底、露出全部集数并在底部留一行空白。 */
+.phone #p-player .p-eps {
+  margin-bottom: 0;
+  padding-bottom: 64px;
+}
 .phone #p-player .p-ep-groups {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 /* ===== 第15条：搜索结果页回退 1.0.5 视觉 + 搜索框固定 + 左右独立滚动 =====
@@ -4182,11 +4191,30 @@
   display: grid;
 }
 
-/* ===== 第21条：投屏浮层——居中弹窗大小 + 统一背景（消除中间深色块） ===== */
+/* ===== 第21条：投屏浮层——居中弹窗大小 + 统一背景（消除中间深色块） =====
+   第1条(v1.0.8)：原 max-width:92% 在横屏下几乎占满整个屏幕，过大。
+   收窄为固定小尺寸（竖/横屏、直播/点播统一走同一个 .cast-cbox），并限制高度可滚动。 */
 .phone .ov-center .cast-cbox {
   background: var(--panel);
   border: 1px solid var(--border);
-  max-width: 92%;
+  width: auto;
+  max-width: min(340px, 86vw);
+  min-width: 280px;
+  padding: 16px 16px 18px;
+  max-height: 80vh;
+  overflow-y: auto;
+}
+.phone .cast-cbox h4 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
+/* 横屏：高度紧张，进一步压缩标题与内边距 */
+@media (orientation: landscape) {
+  .phone .ov-center .cast-cbox {
+    max-width: min(320px, 60vw);
+    max-height: 86vh;
+    padding: 12px 14px 14px;
+  }
 }
 .phone .cast-cbox .cast-sheet {
   background: transparent;

@@ -277,9 +277,11 @@ export function PhonePlayer({
     };
     const onMeta = () => {
       setDur(Number.isFinite(v.duration) ? v.duration : 2779);
-      // P79：起播后取实际清晰度档位显示（取最高档，四舍五入到常见档位）
+      // 第3条(v1.0.8)：显示影片实际清晰度（当前档优先，回退最高档，再回退视频原生高度）
       const levels = getLevels(v);
-      const h = levels.length ? Math.max(...levels.map((l) => l.height)) : 0;
+      const curLvl = getCurrentLevel(v);
+      const cur = levels.find((l) => l.index === curLvl);
+      const h = cur?.height || (levels.length ? Math.max(...levels.map((l) => l.height)) : 0);
       if (h > 0) setQualityLabel(`${h}P`);
       else if (v.videoHeight > 0) setQualityLabel(`${v.videoHeight}P`);
     };
@@ -444,7 +446,11 @@ export function PhonePlayer({
   const switchQuality = () => {
     const v = videoRef.current;
     const levels = getLevels(v);
-    if (!levels.length) return toast('当前线路为单一清晰度');
+    if (levels.length < 2) {
+      // 第3条：没有多个清晰度就显示当前清晰度（不报错）
+      const h = levels[0]?.height || v?.videoHeight || 0;
+      return toast(h ? `当前清晰度：${h}P` : '当前线路为单一清晰度');
+    }
     const curLvl = getCurrentLevel(v);
     // 以当前档为最高，向低档循环，不越级点回高档
     const ordered = [...levels].sort((a, b) => b.height - a.height);
@@ -565,7 +571,7 @@ export function PhonePlayer({
             <div className="ttl" id="pTitle">
               {item.title} · 第{String(epIdx + 1).padStart(2, '0')}集
             </div>
-            <div className="res-tag" id="pRes">{getLevels(videoRef.current)[0]?.height ? getLevels(videoRef.current)[0].height + 'P' : '1080P'}</div>
+            <div className="res-tag" id="pRes">{qualityLabel}</div>
           </div>
           <button
             className="act"

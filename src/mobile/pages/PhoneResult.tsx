@@ -158,8 +158,9 @@ export function PhoneResult({
             ))}
         </div>
         <div className={`res-grid${resultStyle === 'list' ? ' res-list' : ''}`}>
-          {shown.map((it, i) => (
-            <ResCard key={`${it.sourceId}:${it.id}:${i}`} item={it} onClick={() => onOpenDetail(it)} />
+          {shown.map((it) => (
+            // 第7条：key 去掉易变索引 i——分批追加时索引变化会让已有卡片被卸载重建、封面闪回横条。
+            <ResCard key={`${it.sourceId}:${it.id}`} item={it} onClick={() => onOpenDetail(it)} />
           ))}
           {!loading && !shown.length && <div className="home-loading">没有找到相关资源</div>}
         </div>

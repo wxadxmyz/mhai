@@ -12,6 +12,7 @@ import { debugLog, type DebugEntry } from '@/lib/debug';
 import { getAllSpiderRaw } from '@/engine/adapters/js';
 import { buildMediaReport, clearMediaProbe, markMedia } from '@/lib/mediaProbe';
 import { downloadStore, useDownloads, setDownloadOptions } from '@/lib/downloads';
+import { applyLanguage } from '@/lib/i18n';
 
 type Row = [string, string, string?]; // [标签, 值, 交互类型/子页key]
 
@@ -403,6 +404,7 @@ export function PhoneSettings({
         const seq: AppSettings['uiLanguage'][] = ['zh-CN', 'zh-TW', 'en'];
         const i = (seq.indexOf(settings.uiLanguage ?? 'zh-CN') + 1) % seq.length;
         update({ uiLanguage: seq[i] });
+        applyLanguage(seq[i]); // 第4条：真正切换界面语言（繁体/英文全局生效，简体还原）
         toast('语言：' + LANG_LABELS[seq[i]]);
         return true;
       }
