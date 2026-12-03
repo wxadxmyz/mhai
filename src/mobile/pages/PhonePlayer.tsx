@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
-import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
+import { attachHlsWithBackend, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
 import { downloadStore } from '@/lib/downloads';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
 import { getSettings, updateSettingsGlobal, useSettings } from '@/lib/settings';
@@ -126,6 +126,8 @@ export function PhonePlayer({
   playback,
   onProgress,
   paused = false,
+  videoRef: sharedVideoRef,
+  hostRef,
 }: {
   item: MediaItem;
   sources: SourceConfig[];
@@ -137,7 +139,11 @@ export function PhonePlayer({
   openSheet: (title: string, body: React.ReactNode) => void;
   playback: PlaybackSnapshot;
   onProgress: (patch: Partial<PlaybackSnapshot>) => void;
-  paused?: boolean; // 第5条：横屏时暂停竖屏 video，杜绝双声音/画面不同步
+  paused?: boolean;
+  /** 第9条(v1.0.10)：横竖屏共用的 video 元素（来自 PhoneApp）。 */
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  /** 第9条(v1.0.10)：共享 video 在竖屏的宿主容器。 */
+  hostRef: React.RefObject<HTMLDivElement>;
 }) {
   // 播放器期间禁用边缘滑动返回，画面内左右滑专用于快进/快退
   useDisableSwipeBack();
@@ -170,9 +176,21 @@ export function PhonePlayer({
   const [seekBuffering, setSeekBuffering] = useState(false);
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
   const [epGroup, setEpGroup] = useState(0);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  // 第9条(v1.0.10)：videoRef 改为 props 传入的共享 video（不再本地创建），
+  // 所有 videoRef.current 引用自动指向 PhoneApp 持有的同一节点。
+  const videoRef = sharedVideoRef;
   const hideTimer = useRef<number | undefined>(undefined);
   const tipTimer = useRef<number | undefined>(undefined);
+  // 第9条(v1.0.10)：缩放模式写到共享 video（切到横屏后由横屏接管 objectFit）。
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v && !paused) {
+      v.style.width = '100%';
+      v.style.height = '100%';
+      v.style.objectFit = ZOOMS[zoomIdx];
+      v.style.background = '#000';
+    }
+  }, [videoRef, zoomIdx, paused]);
   const episodes = groups[lineIdx] ?? [];
   const ep = episodes[epIdx];
   const ZOOMS = ['contain', 'cover', 'fill', 'none'] as const;
@@ -181,40 +199,40 @@ export function PhonePlayer({
   // 当前播放 URL（供投屏用）
   const playUrlRef = useRef<string>('');
 
-  // 第5条：横屏时暂停竖屏 video（双实例并存时不能两个都发声），退出横屏解除静音。
-  // 横屏退出后进度由 onProgress 快照同步，这里不强行 play，避免与横屏 video 抢播。
+  // 第9条(v1.0.10)：横竖屏共用一个 video，不再"竖屏暂停 + 横屏另播"。
+  // 关键：paused=true（横屏期间）时竖屏绝不能碰共享 video——否则横屏每 2s 上报
+  // progress 都会触发本 effect、反复 pause 共享 video 打断横屏播放。
+  // 因此本 effect 只在 paused 变化的那一瞬做一次切换处理，playback 变化不再介入。
   const wasPausedRef = useRef(false);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     if (paused) {
+      // 进入横屏：仅标记，不再 pause/mute（共享 video 交横屏接管，避免打断）。
       wasPausedRef.current = true;
+      return;
+    }
+    // 回到竖屏：解除静音，并用横屏写回的 playback 快照对齐集数/进度/倍速/线路。
+    v.muted = false;
+    if (wasPausedRef.current) {
+      wasPausedRef.current = false;
+      setEpIdx(playback.epIdx);
+      setLineIdx(playback.lineIdx);
+      setCur(playback.time);
+      const si = SPEEDS.indexOf(playback.speed);
+      if (si >= 0) setSpeedIdx(si);
+      // 共享 video 里已是横屏播的内容：只在集数真变了时对进度做轻量校准，
+      // 不重新 attach（URL 去重会跳过），避免切换回竖屏又转圈。
       try {
-        v.pause();
-        v.muted = true;
+        if (Math.abs(v.currentTime - playback.time) > 1.5) v.currentTime = playback.time;
+        v.playbackRate = playback.speed;
       } catch {
         /* ignore */
       }
-    } else {
-      v.muted = false;
-      // 第10条(v1.0.9)：从横屏回到竖屏（paused true→false），用横屏写回的 playback
-      // 快照对齐集数/进度/倍速/线路，否则竖屏 useState 还是旧值、选集停在原集数。
-      if (wasPausedRef.current) {
-        wasPausedRef.current = false;
-        setEpIdx(playback.epIdx);
-        setLineIdx(playback.lineIdx);
-        setCur(playback.time);
-        const si = SPEEDS.indexOf(playback.speed);
-        if (si >= 0) setSpeedIdx(si);
-        try {
-          v.currentTime = playback.time;
-          v.playbackRate = playback.speed;
-        } catch {
-          /* ignore */
-        }
-      }
     }
-  }, [paused, playback.epIdx, playback.lineIdx, playback.time, playback.speed]);
+    // 只依赖 paused：playback 高频变化不得触发（否则横屏被打断）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused]);
 
   // 第7条：当前集播完自动切下一集。用 ref 持有最新值，避免 ended 监听闭包捕获旧 epIdx。
   const epIdxRef = useRef(epIdx);
@@ -279,9 +297,11 @@ export function PhonePlayer({
         setBuffering(false);
         toast(e?.message || '解析播放地址失败');
       });
+    // 第9条(v1.0.10)：共享 video 后 cleanup 不再 detach——切集/换线路时由
+    // attachHlsWithBackend 内部先 detach 再 attach；退出播放器由 PhoneApp 统一销毁。
+    // 若这里 detach，切回竖屏时会把横屏正在用的 hls 销毁。
     return () => {
       alive = false;
-      if (videoEl) detachHls(videoEl);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, lineIdx, epIdx, sources]);
@@ -556,18 +576,12 @@ export function PhonePlayer({
         onTouchStart={onStageTouchStart}
         onTouchEnd={onStageTouchEnd}
       >
-        <video
-          ref={videoRef}
+        {/* 第9条(v1.0.10)：共享 video 的竖屏宿主；video 元素由 PhoneApp 持有并 append 进来。
+            object-fit 由下方 effect 写到共享 video 上（缩放模式随竖屏 ZOOMS）。 */}
+        <div
+          ref={hostRef}
           className="p-video"
-          playsInline
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            objectFit: ZOOMS[zoomIdx],
-            background: '#000',
-          }}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#000' }}
         />
         {/* 加载全黑遮罩：起播 / 换集 / 缓冲时显示，出画面后消失 */}
         {buffering && (

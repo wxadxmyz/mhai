@@ -1,6 +1,7 @@
 // 幕海手机端主装配：1:1 定版原型 §7/§8 的全部界面与状态机，接真实数据源。
 // 页面切换用 screen 状态模拟原型的 showPage；数据源用 useSources / useLibrary / useSettings / engine。
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { detachHls } from '@/lib/hlsPlayer';
 import { getVersion } from '@tauri-apps/api/app';
 import { useSources } from '@/lib/store';
 import { useLibrary } from '@/lib/library';
@@ -50,12 +51,54 @@ export function PhoneApp() {
   const [landscape, setLandscape] = useState(false);
   const [landscapeMode, setLandscapeMode] = useState<'vod' | 'live'>('vod');
   const [liveChannel, setLiveChannel] = useState<LiveChannelSource | undefined>(undefined);
+  // 第6条(v1.0.10)：直播真实频道列表（由 PhoneLive 上抛），供横屏选台用真实分类，与竖屏一致。
+  const [liveChannels, setLiveChannels] = useState<LiveChannelSource[]>([]);
   const [episodeIndex, setEpisodeIndex] = useState(0);
   // 竖横屏共享播放快照（方案 A：切形态接着播）
   const [playback, setPlayback] = useState<PlaybackSnapshot>(DEFAULT_PLAYBACK);
   const patchPlayback = useCallback((patch: Partial<PlaybackSnapshot>) => {
     setPlayback((p) => ({ ...p, ...patch }));
   }, []);
+
+  // ===== 第9条(v1.0.10)：横竖屏共用一个 video 元素 =====
+  // 竖屏 PhonePlayer 常驻挂载，横屏 PhoneLandscape 是浮层；原来两者各自渲染 <video>，
+  // 切形态时互相 detach/attach → 重新加载。现改为 PhoneApp 持有唯一的 video DOM 节点，
+  // 用 appendChild 在竖屏/横屏宿主之间移动（节点身份不变 → hls 实例、缓冲、进度全部保留）。
+  // attach 层已有「同 URL 复用」判定（hlsPlayer.ts），切形态时 URL 相同即跳过重建。
+  const sharedVideoRef = useRef<HTMLVideoElement | null>(null);
+  const portraitHostRef = useRef<HTMLDivElement>(null);
+  const landscapeHostRef = useRef<HTMLDivElement>(null);
+  if (!sharedVideoRef.current && typeof document !== 'undefined') {
+    const v = document.createElement('video');
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    sharedVideoRef.current = v;
+  }
+  // 根据当前形态把共享 video 移到对应宿主。用 useLayoutEffect 在绘制前移动，避免闪一帧黑屏。
+  useLayoutEffect(() => {
+    const v = sharedVideoRef.current;
+    if (!v) return;
+    const host = landscape ? landscapeHostRef.current : portraitHostRef.current;
+    if (host && v.parentElement !== host) host.appendChild(v);
+  }, [landscape, screen]);
+  // 销毁共享 video 的 hls，避免内存泄漏 / 后台继续发声。
+  // - 点播横屏退出（screen='player', landscape=true→false）：不 detach，竖屏接着播。
+  // - 直播横屏退出（screen='live', landscape=false）：detach（直播竖屏 PhoneLive 用自己的 video）。
+  // - 彻底离开播放器（screen 离开 player/live）：detach。
+  useEffect(() => {
+    const inPlayer = screen === 'player' || (screen === 'live' && landscape);
+    if (!inPlayer) {
+      const v = sharedVideoRef.current;
+      if (v) {
+        try {
+          v.pause();
+        } catch {
+          /* ignore */
+        }
+        detachHls(v);
+      }
+    }
+  }, [screen, landscape]);
   // 观看进度节流落盘（续播）：播放器每 2s 上报 time/ep，这里每 5s 写一次库，避免频繁全量序列化
   const lastSaveRef = useRef(0);
   useEffect(() => {
@@ -390,9 +433,10 @@ export function PhoneApp() {
     <div className="app video-theme phone-mode">
       <div className={`phone${nativeShell ? ' native-app' : ''} wallpaper-${settings.homeWallpaper ?? 'default'}`}>
         <PhoneIconDefs />
-        {/* 第5条(v1.0.9)：手机端启动页（1.6s 进度条+跳过，中间链条三角图标）；
-            VideoApp 的 phone 分支不渲染 SplashScreen，必须在这里挂载。 */}
-        {!nativeShell && <SplashScreen appName="幕海" />}
+        {/* 第4条(v1.0.10)：手机端启动页（1.6s 进度条+跳过，中间链条三角图标）。
+            修复 v1.0.9 bug：原来写成 !nativeShell &&，真机 isTauri()=true 导致永远不渲染；
+            现改为始终挂载，浏览器原型与真机都能看到启动页。 */}
+        <SplashScreen appName="幕海" />
         {!nativeShell && (
           <>
             <div className="notch" />
@@ -442,6 +486,7 @@ export function PhoneApp() {
           {screen === 'live' && (
             <PhoneLive
               sources={store.sources}
+              onChannelsChange={setLiveChannels}
               onLandscape={(ch) => {
                 setLiveChannel(ch);
                 enterLandscape('live'); // 第8条：直播横屏按钮要真正请求旋转（原来漏了 requestOrientation）
@@ -522,6 +567,8 @@ export function PhoneApp() {
               playback={playback}
               onProgress={patchPlayback}
               paused={landscape}
+              videoRef={sharedVideoRef}
+              hostRef={portraitHostRef}
             />
           )}
 
@@ -554,12 +601,16 @@ export function PhoneApp() {
               item={landscapeMode === 'vod' ? (detail ?? undefined) : undefined}
               episodeIndex={episodeIndex}
               channel={liveChannel}
+              channels={liveChannels}
+              onSelectChannel={setLiveChannel}
               sources={store.sources}
               onClose={exitLandscape}
               toast={toast}
               playback={playback}
               onProgress={patchPlayback}
               openSheet={openSheet}
+              videoRef={sharedVideoRef}
+              hostRef={landscapeHostRef}
             />
           )}
 

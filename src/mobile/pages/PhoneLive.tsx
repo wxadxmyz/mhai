@@ -15,12 +15,15 @@ interface Group {
 export function PhoneLive({
   sources,
   onLandscape,
+  onChannelsChange,
   toast,
   onAddSource,
   openSheet,
 }: {
   sources: SourceConfig[];
   onLandscape: (ch: LiveChannelSource) => void;
+  /** 第6条(v1.0.10)：把真实频道列表上抛给 PhoneApp，供横屏选台用真实分类（原来横屏是硬编码假频道）。 */
+  onChannelsChange?: (channels: LiveChannelSource[]) => void;
   toast: (m: string) => void;
   onAddSource: () => void;
   openSheet: (title: string, body: React.ReactNode) => void;
@@ -55,6 +58,10 @@ export function PhoneLive({
 
   // 全部频道打平，按 m3u 的 group-title 分类（对齐老仓库）
   const allChannels = useMemo(() => groups.flatMap((g) => g.channels), [groups]);
+  // 第6条(v1.0.10)：真实频道上抛给 PhoneApp → 横屏选台复用同一份数据，与竖屏一致。
+  useEffect(() => {
+    onChannelsChange?.(allChannels);
+  }, [allChannels, onChannelsChange]);
   const cats = useMemo(() => {
     const set = new Set<string>();
     for (const c of allChannels) if (c.group) set.add(c.group);

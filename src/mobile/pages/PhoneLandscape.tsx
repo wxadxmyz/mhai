@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveChannelSource, MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
-import { attachHlsWithBackend, detachHls, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
+import { attachHlsWithBackend, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
 import type { PlaybackSnapshot } from '../playback';
 import { pushBackHandler } from '@/lib/backStack';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
@@ -11,6 +11,7 @@ import { PhoneIcon } from '../icons';
 import { PhoneCastSheet } from '../PhoneCastSheet';
 import { useDanmakuText } from '@/lib/useDanmaku';
 import { DanmakuLayer } from '@/shared/components/Danmaku';
+import { getSettings, updateSettingsGlobal } from '@/lib/settings';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 const SIZES = [
@@ -27,23 +28,35 @@ export function PhoneLandscape({
   item,
   episodeIndex,
   channel,
+  channels = [],
   sources,
   onClose,
   toast,
   playback,
   onProgress,
   openSheet,
+  onSelectChannel,
+  videoRef: sharedVideoRef,
+  hostRef,
 }: {
   mode: 'vod' | 'live';
   item?: MediaItem;
   episodeIndex?: number;
   channel?: LiveChannelSource;
+  /** 第6条(v1.0.10)：真实频道列表，横屏选台按 group 分类，与竖屏一致。 */
+  channels?: LiveChannelSource[];
   sources: SourceConfig[];
   onClose: () => void;
   toast: (m: string) => void;
   playback?: PlaybackSnapshot;
   onProgress?: (patch: Partial<PlaybackSnapshot>) => void;
   openSheet: (title: string, body: React.ReactNode) => void;
+  /** 第6条(v1.0.10)：点选频道后真正切台（回写 PhoneApp 的 liveChannel）。 */
+  onSelectChannel?: (ch: LiveChannelSource) => void;
+  /** 第9条(v1.0.10)：横竖屏共用的 video 元素（来自 PhoneApp）。 */
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  /** 第9条(v1.0.10)：共享 video 在横屏的宿主容器。 */
+  hostRef: React.RefObject<HTMLDivElement>;
 }) {
   // 横屏播放器期间禁用边缘滑动返回，画面内左右滑专用于快进/快退
   useDisableSwipeBack();
@@ -62,14 +75,20 @@ export function PhoneLandscape({
   const [size, setSize] = useState(0);
   const [danmu, setDanmu] = useState(false);
   const { items: danmuItems } = useDanmakuText(item?.title, danmu && mode === 'vod');
-  const [markHead, setMarkHead] = useState<number | null>(null);
-  const [markTail, setMarkTail] = useState<number | null>(null);
-  // 第3条(v1.0.9)：ref 持有最新标记，供只挂载一次的 timeupdate 监听器读取，实现真自动跳过
-  const markHeadRef = useRef<number | null>(null);
-  const markTailRef = useRef<number | null>(null);
+  // 第3条(v1.0.10)：片头片尾标记改为读写全局 settings，与竖屏设置页共享；
+  // 这样切集、退出横屏再进都保留，"对所有新集生效"。settings 里 0 = 未设置。
+  const initMark = (v: number): number | null => (v > 0 ? v : null);
+  const [markHead, setMarkHead] = useState<number | null>(() => initMark(getSettings().skipIntro || 0));
+  const [markTail, setMarkTail] = useState<number | null>(() => initMark(getSettings().skipOutro || 0));
+  // ref 持有最新标记，供只挂载一次的 timeupdate 监听器读取，实现真自动跳过
+  const markHeadRef = useRef<number | null>(markHead);
+  const markTailRef = useRef<number | null>(markTail);
   const autoSkippedRef = useRef<{ head: boolean; tail: boolean }>({ head: false, tail: false });
+  // 片尾 2 秒自动下一集的定时器 + ref（避免 timeupdate 闭包拿到旧 changeEp）
+  const tailTimerRef = useRef<number | undefined>(undefined);
+  const nextEpRef = useRef<() => void>(() => {});
   const [sheet, setSheet] = useState<{ title: string; body: 'eps' | 'set' | 'channel' | 'cast' } | null>(null);
-  const [activeCat, setActiveCat] = useState('频道名称');
+  const [activeCat, setActiveCat] = useState('全部');
   const [epGroup, setEpGroup] = useState(0);
   const [buffering, setBuffering] = useState(false);
   // P76：快进/拖进度时画面上显示加载中（不黑屏）
@@ -77,7 +96,18 @@ export function PhoneLandscape({
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
   // 第3条(v1.0.8)：当前清晰度档位（实际高度 P），state 驱动，切换后实时更新
   const [qualityLabel, setQualityLabel] = useState('');
-  const videoRef = useRef<HTMLVideoElement>(null);
+  // 第9条(v1.0.10)：videoRef 改为 props 传入的共享 video（不再本地创建）。
+  const videoRef = sharedVideoRef;
+  // 横屏接管共享 video 的 object-fit（画面尺寸 SIZES）。
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v) {
+      v.style.width = '100%';
+      v.style.height = '100%';
+      v.style.objectFit = SIZES[size].fit;
+      v.style.background = '#000';
+    }
+  }, [videoRef, size]);
   const hideTimer = useRef<number | undefined>(undefined);
   const lockTimer = useRef<number | undefined>(undefined);
   const tipTimer = useRef<number | undefined>(undefined);
@@ -157,10 +187,11 @@ export function PhoneLandscape({
         setBuffering(false);
       }
     })();
-    const videoEl = videoRef.current;
+    // 第9条(v1.0.10)：共享 video 后，横屏卸载（退出横屏）绝不能 detach——
+    // 否则切回竖屏时 hls 已被销毁、画面定格/黑屏。detach 交给 attachHlsWithBackend
+    // 在 URL 真正变化时内部处理，以及 PhoneApp 在彻底退出播放器时统一销毁。
     return () => {
       alive = false;
-      if (videoEl) detachHls(videoEl);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, ep, item?.id, channel?.url, sources]);
@@ -171,19 +202,22 @@ export function PhoneLandscape({
     const onTime = () => {
       const t = v.currentTime || 0;
       setCur(t);
-      // 第3条(v1.0.9)：片头/片尾标记真正生效——播放到标记点自动 seek 跳过，每集只跳一次
+      // 第3条(v1.0.10)：片头/片尾语义修正——
+      //   片头：每集播放到记录点自动 seek 到该点（跳过片头），每集只跳一次。
+      //   片尾：到达记录点后 2 秒自动切下一集（不 seek），以后每集到点都自动切。
       if (mode === 'vod') {
         const h = markHeadRef.current;
         const tl = markTailRef.current;
         if (h !== null && !autoSkippedRef.current.head && t >= h && t < h + 8 && Number.isFinite(v.duration)) {
           autoSkippedRef.current.head = true;
-          v.currentTime = Math.min(h + 1, (v.duration || h + 1) - 1);
+          v.currentTime = Math.min(h, (v.duration || h) - 1);
           toast('已跳过片头');
         }
         if (tl !== null && !autoSkippedRef.current.tail && t >= tl && Number.isFinite(v.duration)) {
           autoSkippedRef.current.tail = true;
-          v.currentTime = Math.max(0, (v.duration || tl) - 1);
-          toast('已跳到片尾');
+          toast('片尾已到 · 2 秒后下一集');
+          window.clearTimeout(tailTimerRef.current);
+          tailTimerRef.current = window.setTimeout(() => nextEpRef.current(), 2000);
         }
       }
     };
@@ -389,35 +423,47 @@ export function PhoneLandscape({
 
   const setSkip = (kind: 'head' | 'tail') => {
     if (mode === 'live') return;
-    const v = videoRef.current;
-    const curMark = kind === 'head' ? markHead : markTail;
-    // 第3条(v1.0.9)：已设标记时点击 = 真正跳到该位置；未设时点击 = 把当前位置设为标记
-    if (curMark !== null && v && Number.isFinite(v.duration)) {
-      const target = kind === 'head' ? Math.min(curMark + 1, v.duration - 1) : Math.max(0, curMark - 1);
-      v.currentTime = target;
-      setCur(target);
-      markSeekBuffering();
-      toast(`已跳到${kind === 'head' ? '片头' : '片尾'} ${fmtClock(target)}`);
+    const isHead = kind === 'head';
+    const curMark = isHead ? markHeadRef.current : markTailRef.current;
+    const label = isHead ? '片头' : '片尾';
+    // 第3条(v1.0.10)：点一下记录当前时间点，再点一下取消（原来"再点跳到该位置"语义做反了）。
+    if (curMark !== null) {
+      if (isHead) {
+        setMarkHead(null);
+        markHeadRef.current = null;
+        updateSettingsGlobal({ skipIntro: 0 });
+      } else {
+        setMarkTail(null);
+        markTailRef.current = null;
+        updateSettingsGlobal({ skipOutro: 0 });
+        window.clearTimeout(tailTimerRef.current);
+      }
+      toast(`${label}已取消`);
       return;
     }
-    const val = Math.floor(cur);
-    if (kind === 'head') {
+    const v = videoRef.current;
+    const val = Math.floor(v?.currentTime ?? cur);
+    if (isHead) {
       setMarkHead(val);
       markHeadRef.current = val;
       autoSkippedRef.current.head = false;
+      updateSettingsGlobal({ skipIntro: val });
+      toast(`${label}已设 ${fmtClock(val)} · 后续每集自动跳过`);
     } else {
       setMarkTail(val);
       markTailRef.current = val;
       autoSkippedRef.current.tail = false;
+      updateSettingsGlobal({ skipOutro: val });
+      toast(`${label}已设 ${fmtClock(val)} · 后续每集到点 2 秒后下一集`);
     }
-    toast(`${kind === 'head' ? '片头' : '片尾'}已设 ${fmtClock(val)} · 播放到此处自动跳过`);
   };
 
   const changeEp = (next: number) => {
     if (mode === 'live') return;
     const n = Math.max(1, Math.min(totalEps, next));
     setEp(n);
-    // 第3条(v1.0.9)：换集重置片头片尾跳过标志，让新一集能重新自动跳过
+    // 第3条(v1.0.10)：换集重置片头片尾跳过标志，并清掉上一集残留的片尾定时器（若手动切集）。
+    window.clearTimeout(tailTimerRef.current);
     autoSkippedRef.current = { head: false, tail: false };
     setBuffering(true);
     setPlay(true);
@@ -426,6 +472,9 @@ export function PhoneLandscape({
   };
   const nextEp = () => changeEp(ep + 1);
   const prevEp = () => changeEp(ep - 1);
+  // 第3条(v1.0.10)：片尾定时器通过 ref 调最新 nextEp，避免 timeupdate 监听器闭包捕获旧 ep。
+  nextEpRef.current = nextEp;
+  useEffect(() => () => window.clearTimeout(tailTimerRef.current), []);
   const replay = () => {
     const v = videoRef.current;
     if (v) {
@@ -456,8 +505,20 @@ export function PhoneLandscape({
     toast(`清晰度：${ordered[next].height}P`);
   };
 
-  const cats = ['频道名称', 'CCTV', '卫视', '地方'];
-  const chNames = ['CCTV1', 'CCTV2', 'CCTV5', '湖南卫视', '浙江卫视', '东方卫视', '北京卫视'];
+  // 第6条(v1.0.10)：横屏选台改用真实频道列表的 group 分类（与竖屏 PhoneLive 一致），
+  // 不再硬编码 CCTV/卫视/地方 假分类。activeCat 默认落在第一个真实分类。
+  const cats = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of channels) if (c.group) set.add(c.group);
+    return set.size ? ['全部', ...Array.from(set)] : ['全部'];
+  }, [channels]);
+  useEffect(() => {
+    if (!cats.includes(activeCat)) setActiveCat(cats[0] ?? '全部');
+  }, [cats, activeCat]);
+  const panelChannels = useMemo(
+    () => (activeCat === '全部' ? channels : channels.filter((c) => c.group === activeCat)),
+    [channels, activeCat],
+  );
   // 第26条：日期名/长名每组 40（一行 4 个），序列号每组 50（一行 5 个）
   const eps0 = groups[0] ?? [];
   const EP_GROUP = epGroupSize(eps0);
@@ -471,11 +532,8 @@ export function PhoneLandscape({
       <div className="fs-rot-wrap">
         <div className="fs-rot">
           <div className="fs-video" id="fsVideo" onTouchStart={onVideoTouchStart} onTouchEnd={onVideoTouchEnd}>
-            <video
-              ref={videoRef}
-              playsInline
-              style={{ width: '100%', height: '100%', objectFit: SIZES[size].fit as any }}
-            />
+            {/* 第9条(v1.0.10)：共享 video 的横屏宿主；video 由 PhoneApp 持有并 append 进来。 */}
+            <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
             {buffering && (
               <div className="fs-buffer">
                 <span className="spin" /> 加载中…
@@ -520,7 +578,9 @@ export function PhoneLandscape({
             </div>
             <span className="sp" />
           </div>
-          <button className="ls-play" onClick={toggleLock} style={{ opacity: showLock ? 1 : 0.25 }}>
+          {/* 第11条(v1.0.10)：原内联 opacity 用 0.25，覆盖了 .fs.hide-ui .ls-play{opacity:0}，
+              导致隐藏控件时小锁仍半透明可见；改为 0，与 .fs-lock-mini 一致，隐藏时彻底消失。 */}
+          <button className="ls-play" onClick={toggleLock} style={{ opacity: showLock ? 1 : 0 }}>
             <PhoneIcon name={locked ? 'i-lock' : 'i-lock-open'} />
           </button>
           <div className="ls-side">
@@ -637,7 +697,9 @@ export function PhoneLandscape({
                 >
                   {markTail !== null ? fmtClock(markTail) : '片尾'}
                 </button>
-                <button className="fs-txt" onClick={cycleQual}>清晰度</button>
+                {/* 第2条(v1.0.10)：底部清晰度按钮显示真实档位（如 1080P/4K），与顶部 chip 一致；
+                    多档时点击 cycleQual 循环切换，单档时点击提示当前真实清晰度。 */}
+                <button className="fs-txt" onClick={cycleQual}>{qualityLabel || '清晰度'}</button>
                 <button className="fs-txt" onClick={() => setSheet({ title: '选集', body: 'eps' })}>选集</button>
                 <button
                   className="fs-txt"
@@ -710,18 +772,21 @@ export function PhoneLandscape({
                       ))}
                     </div>
                     <div className="ch-col" id="fsChList">
-                      {chNames.map((n) => (
+                      {panelChannels.map((ch) => (
                         <div
-                          key={n}
-                          className="ch-item"
+                          key={ch.url}
+                          className={`ch-item${channel?.url === ch.url ? ' on' : ''}`}
                           onClick={() => {
                             setSheet(null);
-                            toast('切换到 ' + n);
+                            // 第6条(v1.0.10)：真正切台——回写频道，触发播放 effect 重新挂载该频道流。
+                            onSelectChannel?.(ch);
+                            toast('切换到 ' + ch.name);
                           }}
                         >
-                          {n}
+                          {ch.name}
                         </div>
                       ))}
+                      {!panelChannels.length && <div className="live-hint">该分类暂无频道</div>}
                     </div>
                   </div>
                 )}

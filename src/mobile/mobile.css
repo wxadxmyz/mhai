@@ -1292,8 +1292,10 @@
 .phone .res-card {
   position: relative;
   /* 第8条(v1.0.9)：独立滚动 grid 里 aspect-ratio 会塌陷（卡片只剩头部、往上叠）。
-     照老仓库片名卡改固定 px 盒高，高度稳定不塌。 */
-  height: 210px;
+     照老仓库片名卡改固定 px 盒高，高度稳定不塌。
+     第7条(v1.0.10)：原 210px 偏高，单屏只能看到 1.5 行、显得过长；收紧到 165px，
+     单屏多显示一行，仍固定盒高不塌陷。 */
+  height: 165px;
   border-radius: 11px;
   overflow: hidden;
   cursor: pointer;
@@ -2039,6 +2041,19 @@
   grid-template-columns: repeat(5, 1fr);
   gap: 8px;
   padding: 0 var(--pg);
+  /* 第8条(v1.0.10)：选集独立滚动——根治"只显示到35"。
+     根因：.p-stage 是 sticky top:0 z-index:6，页面滚动时钉在顶部，把滚上来的选集
+     第36-50行盖在画面背后，看起来"下面就没了"。之前加 padding-bottom 治标不治本。
+     改成选集框自身固定可视高度 + 内部滚动，50/40 个集数全部能滚到，不再被 sticky 遮挡。
+     底部留一整行空白，避免最后一排贴边。 */
+  max-height: 268px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding-bottom: 44px;
+}
+.phone .p-eps::-webkit-scrollbar {
+  display: none;
 }
 .phone .p-eps button {
   padding: 9px 0;
@@ -4019,7 +4034,9 @@
    误以为"只显示到35"。加大到约一整行高度，保证能滚到底、露出全部集数并在底部留一行空白。 */
 .phone #p-player .p-eps {
   margin-bottom: 0;
-  padding-bottom: 64px;
+  /* 第8条(v1.0.10)：选集已改为自身独立滚动（见 .p-eps 定义），这里不再需要靠
+     整页 padding-bottom 撑高度；保留 12px 让选集框与页面底部有一线呼吸空间。 */
+  padding-bottom: 12px;
 }
 .phone #p-player .p-ep-groups {
   margin-bottom: 12px;
@@ -4204,6 +4221,17 @@
 .phone .cast-cbox .cs-state.muted {
   background: transparent;
 }
+/* 第1条(v1.0.10)：消除投屏弹窗内的深色小框——图标底 .ib、重扫按钮 .cs-rescan
+   原用 var(--panel2)/var(--accent-soft) 填色，在统一面板上呈现突兀的深色小方块。
+   改为半透明/描边，保留图标可辨识度但不再有深色块。 */
+.phone .cast-cbox .cs-head .ib,
+.phone .cast-cbox .cs-dev .ib {
+  background: transparent;
+  border: 1px solid var(--border);
+}
+.phone .cast-cbox .cs-rescan {
+  background: transparent;
+}
 
 /* ===== 第6/9条：黑屏加载中也要能看到/点到所有控件标题 =====
    根因：黑屏遮罩 z-index:4 盖住了 p-top/p-ctrl/lr-topbar/lr-side（z-index 2~3），
@@ -4214,5 +4242,19 @@
 .phone .lr-stage .lr-topbar,
 .phone .lr-stage .lr-side,
 .phone .lr-stage .lr-big {
+  z-index: 6;
+}
+/* 第10条(v1.0.10)：横屏点播控件同样要提到 .fs-buffer(z-index:4) 黑屏之上。
+   v1.0.9 只修了竖屏 .p-stage 和直播 .lr-stage，漏了横屏点播的 .fs-* —— 
+   黑屏加载时点画面能切显隐状态，但控件在黑屏之下看不见=“黑屏点击不显控件”。
+   注意 .fs-buffer 只在 .fs-video 内，而 .fs-top/.fs-center/.fs-ctl 是 .fs-rot 的兄弟层，
+   提 z-index 即可盖住黑屏，且不影响 hide-ui 的 opacity:0 逻辑。 */
+.phone .fs-top,
+.phone .fs-ctl,
+.phone .fs-center,
+.phone .ls-top,
+.phone .ls-play,
+.phone .ls-side,
+.phone .fs-lock-mini {
   z-index: 6;
 }

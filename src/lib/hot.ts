@@ -35,12 +35,22 @@ export const FALLBACK_HOT_URL = 'https://gitee.com/xmyzjxn/muhai-vod/raw/master/
 const CACHE_KEY = 'muhai_hot_cache';
 const TTL = 12 * 60 * 60 * 1000; // 12h：本地缓存有效期，期间不重复联网；过期后启动静默刷新
 
+// 第5条(v1.0.10)：判断一份 hot 数据是否"板块残缺"——豆瓣挂掉时只有 movie 有数据，
+// tv/variety/anime 全空。识别出来后丢弃旧缓存、立即联网拉新的四板块（TMDB）。
+function isHotDataComplete(data: HotData | null | undefined): boolean {
+  if (!data?.categories) return false;
+  const filled = ['tv', 'movie', 'variety', 'anime'].filter(
+    (k) => (data.categories as Record<string, unknown[]>)[k]?.length,
+  );
+  return filled.length >= 3;
+}
+
 function cacheRead(): HotData | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const obj = JSON.parse(raw);
-    if (obj?.data && Date.now() - obj.ts < TTL) return obj.data as HotData;
+    if (obj?.data && Date.now() - obj.ts < TTL && isHotDataComplete(obj.data)) return obj.data as HotData;
   } catch {
     /* ignore */
   }
@@ -124,6 +134,9 @@ function fetchOne(url: string, timeoutMs = 4000): Promise<HotData> {
       })
       .then((data: HotData) => {
         if (!data?.categories) throw new Error('bad payload');
+        // 第5条(v1.0.10)：主备链竞速时，拒绝"只剩电影"的残缺数据（豆瓣/旧 gitee 快照），
+        // 保证竞速胜出的一定是完整的四板块（TMDB 主链），不再让残数据覆盖好数据。
+        if (!isHotDataComplete(data)) throw new Error('incomplete categories');
         resolve(data);
       })
       .catch(reject)

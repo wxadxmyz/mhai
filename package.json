@@ -1,7 +1,7 @@
 {
   "name": "muhai",
   "private": true,
-  "version": "1.0.9",
+  "version": "1.0.10",
   "type": "module",
   "description": "幕海 MuHai - 三端自适应的影视播放器（Tauri 2 / 手机·TV·Windows）",
   "scripts": {
