@@ -239,10 +239,15 @@ export function PhonePlayer({
   const epsRef = useRef(episodes);
   epIdxRef.current = epIdx;
   epsRef.current = episodes;
+  // 第9条(v1.0.10)：共享 video 后横屏播完也会触发本监听；用 ref 持有 paused，
+  // 横屏期间（paused=true）忽略，交给横屏自己的 ended 处理，避免双重切集。
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     const onEnded = () => {
+      if (pausedRef.current) return;
       const next = epIdxRef.current + 1;
       if (next < epsRef.current.length) {
         setEpIdx(next);
