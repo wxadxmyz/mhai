@@ -268,7 +268,23 @@ export function PhoneLandscape({
       setBuffering(false);
       setSeekBuffering(false);
     };
-    const onSeeked = () => setSeekBuffering(false);
+    const onSeeked = () => {
+      setSeekBuffering(false);
+      // 用户手动拖动/点击进度条规则（新增反馈）：
+      //  · 拖到「片头点之前」→ 本集不再自动跳片头（用户想看片头）
+      //  · 拖到「片尾点之后」→ 本集不再自动切下一集（用户想看片尾/彩蛋），并取消已排队的切集定时器
+      // 下一集由 changeEp 重置 autoSkippedRef，重新按记录点生效。
+      if (mode === 'vod') {
+        const h = markHeadRef.current;
+        const tl = markTailRef.current;
+        const t = v.currentTime || 0;
+        if (h !== null && t < h) autoSkippedRef.current.head = true;
+        if (tl !== null && t > tl) {
+          autoSkippedRef.current.tail = true;
+          window.clearTimeout(tailTimerRef.current);
+        }
+      }
+    };
     v.addEventListener('timeupdate', onTime);
     v.addEventListener('loadedmetadata', onMeta);
     v.addEventListener('waiting', onWaiting);
