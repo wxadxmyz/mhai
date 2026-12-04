@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { detachHls } from '@/lib/hlsPlayer';
 import { getVersion } from '@tauri-apps/api/app';
-import { useSources } from '@/lib/store';
+import { useSources, hydratePersistedSources } from '@/lib/store';
 import { useLibrary } from '@/lib/library';
 import { useSettings } from '@/lib/settings';
 import { isTauri } from '@/lib/tauriBridge';
@@ -68,6 +68,8 @@ export function PhoneApp() {
   const sharedVideoRef = useRef<HTMLVideoElement | null>(null);
   const portraitHostRef = useRef<HTMLDivElement>(null);
   const landscapeHostRef = useRef<HTMLDivElement>(null);
+  // v1.0.12 第1条：直播竖屏播放室的共享 video 宿主（直播竖屏与横屏共用一个 video）。
+  const liveHostRef = useRef<HTMLDivElement>(null);
   if (!sharedVideoRef.current && typeof document !== 'undefined') {
     const v = document.createElement('video');
     v.playsInline = true;
@@ -82,11 +84,10 @@ export function PhoneApp() {
     if (host && v.parentElement !== host) host.appendChild(v);
   }, [landscape, screen]);
   // 销毁共享 video 的 hls，避免内存泄漏 / 后台继续发声。
-  // - 点播横屏退出（screen='player', landscape=true→false）：不 detach，竖屏接着播。
-  // - 直播横屏退出（screen='live', landscape=false）：detach（直播竖屏 PhoneLive 用自己的 video）。
-  // - 彻底离开播放器（screen 离开 player/live）：detach。
+  // v1.0.12 第1条：直播竖屏也用共享 video，因此只要还在 player/live 两个 screen
+  // （含横屏退出回竖屏、直播室返回频道列表）都不 detach；只有彻底切走 tab 才 detach。
   useEffect(() => {
-    const inPlayer = screen === 'player' || (screen === 'live' && landscape);
+    const inPlayer = screen === 'player' || screen === 'live';
     if (!inPlayer) {
       const v = sharedVideoRef.current;
       if (v) {
@@ -222,6 +223,8 @@ export function PhoneApp() {
     getVersion()
       .then(setAppVersion)
       .catch(() => {});
+    // v1.0.12 第9条：从原生持久化恢复源（清后台/localStorage 丢失后仍能找回）
+    void hydratePersistedSources('video');
     // 主题色
     if (settings.themeColor) {
       document.documentElement.style.setProperty('--accent', settings.themeColor);
@@ -269,14 +272,23 @@ export function PhoneApp() {
     setSearchNonce((n) => n + 1); // 第10条：主动搜索，强制重搜
     setScreen('result');
   };
-  // 首页热榜卡片点击：直接带片名进搜索结果页（第7条 v1.0.11）。
-  // 旧版有 hasVod 分流——没识别到影视源就跳空搜索页，导致网盘/直播源用户点卡片
-  // 只看到空搜索框（用户反馈"以前是点卡片直接搜片名"）。现在无论有无源都直进结果页搜索；
-  // 若确实无源，结果页本身会显示空结果/无源引导，不会卡在空搜索页。
+  // v1.0.12 第4条：恢复按源分流——有影视源点卡片带片名进搜索结果页；
+  // 无影视源进搜索页并给出「添加源」引导（不再空跑结果页）。
   const onHomeCardClick = (q: string) => {
     const kw = (q || '').trim();
     if (!kw) return;
     library.addSearch(kw);
+    // 只有影视源（usage!=='live'）才算「有源」；直播源不算搜索源。
+    const hasVod = store.sources.some((s) => {
+      const isLive = s.usage === 'live' || (!s.usage && s.type === 'lives-direct');
+      return !isLive && s.enabled !== false;
+    });
+    if (!hasVod) {
+      // 无源：带片名进搜索页，空态里显示「添加影视源」按钮。
+      setQuery(kw);
+      setScreen('search');
+      return;
+    }
     setQuery(kw);
     setSearchNonce((n) => n + 1); // 每次点卡片都重新搜一遍
     setScreen('result');
@@ -488,6 +500,9 @@ export function PhoneApp() {
               toast={toast}
               onAddSource={() => openAdd('live')}
               openSheet={openSheet}
+              videoRef={sharedVideoRef}
+              hostRef={liveHostRef}
+              landscape={landscape}
             />
           )}
           {screen === 'history' && (

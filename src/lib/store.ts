@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { createSource, SourceConfig, SourceType, uuid } from '@/engine';
+import { createSource, invalidateEngineCache, SourceConfig, SourceType, uuid } from '@/engine';
+import { readSourcesPersisted, writeSourcesPersisted } from '@/lib/persistentStore';
 
 const PREFIX = 'mps_sources_';
 
@@ -56,18 +57,56 @@ function getStore(appKey: string) {
 }
 
 function persist(appKey: string, sources: SourceConfig[]) {
+  const json = JSON.stringify(sources);
   try {
-    localStorage.setItem(PREFIX + appKey, JSON.stringify(sources));
+    localStorage.setItem(PREFIX + appKey, json);
   } catch {
     /* ignore */
   }
+  // v1.0.12 第9条：同时写原生持久化（AppConfig 目录），清 WebView 缓存/localStorage 后仍能恢复。
+  // 所有 appKey 共用一份原生文件（当前实际只有 'video' 一把，安全）；异步写不阻塞 UI。
+  void writeSourcesPersisted(json);
 }
 
 function commit(appKey: string, next: SourceConfig[]) {
   const s = getStore(appKey);
   s.state = { sources: next };
   persist(appKey, next);
+  // v1.0.12 第13条：源变更后统一清所有聚合缓存，首页/点播/直播重新拉取
+  try {
+    invalidateEngineCache();
+  } catch {
+    /* ignore */
+  }
   s.listeners.forEach((l) => l());
+}
+
+/**
+ * v1.0.12 第9条：App 启动时从原生持久化恢复源。
+ * 原生文件是权威（不会被清 WebView 缓存/后台回收误清）；localStorage 只是同步 UI 镜像。
+ * 若原生文件有内容，覆盖内存态并回写 localStorage，保证「清后台再开」源不丢。
+ */
+export async function hydratePersistedSources(appKey: string): Promise<void> {
+  const raw = await readSourcesPersisted();
+  if (!raw) return;
+  try {
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return;
+    const filtered = list.filter(
+      (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
+    );
+    // 内存态若已和用户当前操作一致则不覆盖；这里以原生为准
+    const s = getStore(appKey);
+    s.state = { sources: filtered };
+    try {
+      localStorage.setItem(PREFIX + appKey, JSON.stringify(filtered));
+    } catch {
+      /* ignore */
+    }
+    s.listeners.forEach((l) => l());
+  } catch {
+    /* ignore：原生文件损坏则用 localStorage 的现有值 */
+  }
 }
 
 export function useSources(appKey: string) {
@@ -91,20 +130,39 @@ export function useSources(appKey: string) {
   const add = useCallback(
     (form: SourceForm) => {
       const cur = getStore(appKey).state.sources;
-      commit(appKey, [
-        ...cur,
-        {
-          id: uuid(),
-          name: form.name,
-          type: form.type,
-          baseUrl: form.baseUrl,
-          token: form.token,
-          usage: form.usage,
-          enabled: true,
-          priority: cur.length,
-          extra: form.mountPath ? { mountPath: form.mountPath } : undefined,
-        },
-      ]);
+      const id = uuid();
+      const cfg: SourceConfig = {
+        id,
+        name: form.name,
+        type: form.type,
+        baseUrl: form.baseUrl,
+        token: form.token,
+        usage: form.usage,
+        enabled: true,
+        priority: cur.length,
+        extra: form.mountPath ? { mountPath: form.mountPath } : undefined,
+      };
+      // 先以 checking 入库（列表显示"检测中"）
+      commit(appKey, [...cur, cfg]);
+      // v1.0.12 第11条：只在「添加源」时做一次真实连通性检测，进入源管理页不检测。
+      // 检测完把结果写回 extra.health，列表按结果显示 正常/异常。
+      void (async () => {
+        let health: 'ok' | 'fail' = 'fail';
+        try {
+          health = (await createSource(cfg).test()) ? 'ok' : 'fail';
+        } catch {
+          health = 'fail';
+        }
+        const now = getStore(appKey).state.sources;
+        if (now.some((x) => x.id === id)) {
+          commit(
+            appKey,
+            now.map((x) =>
+              x.id === id ? { ...x, extra: { ...(x.extra || {}), health } } : x,
+            ),
+          );
+        }
+      })();
     },
     [appKey],
   );

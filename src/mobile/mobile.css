@@ -3112,6 +3112,15 @@
   border-radius: 6px;
   flex: 0 0 auto;
 }
+/* v1.0.12 第11条：源连通性检测状态（添加时探测一次） */
+.phone .src-item .tag.tag-bad {
+  color: #e5484d;
+  background: rgba(229, 72, 77, 0.13);
+}
+.phone .src-item .tag.tag-wait {
+  color: var(--muted);
+  background: rgba(127, 127, 127, 0.13);
+}
 .phone .btn-add {
   margin: 10px var(--pg);
   padding: 12px;
@@ -3768,6 +3777,44 @@
   margin: 12px 0 0;
   line-height: 1.5;
 }
+/* 第7条(v1.0.12)：手动设备地址兜底（SSDP 搜不到时用） */
+.phone .cast-sheet .cs-manual {
+  margin-top: 10px;
+}
+.phone .cast-sheet .cs-manual-toggle {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.phone .cast-sheet .cs-manual-box {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.phone .cast-sheet .cs-manual-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  font-size: 12px;
+  outline: none;
+}
+.phone .cast-sheet .cs-manual-go {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 14px;
+  font-size: 12px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
 
 /* 直播：视频必须显示（原 display:none 导致点了不播放） */
 .phone .lr-stage video.lr-video {
@@ -4057,45 +4104,35 @@
    误以为"只显示到35"。加大到约一整行高度，保证能滚到底、露出全部集数并在底部留一行空白。 */
 .phone #p-player .p-eps {
   margin-bottom: 0;
-  /* 第9条(v1.0.11)：选集回归页面正常流，底部留白由 .p-eps 的 padding-bottom:44px 提供，
-     保证最后一排能滚出底部手势条、不被遮挡。 */
-  padding-bottom: 44px;
+  /* v1.0.12 第6条：真机反馈选集滑到 35 集就没了——底部留白 44px 不够，
+     最后几排（36-50）被系统手势导航条挡住、页面滚不到底。加大到 120px，
+     保证整组 50 集都能滚出、露出全部集数并在底部留足空白。 */
+  padding-bottom: 120px;
 }
 .phone #p-player .p-ep-groups {
   margin-bottom: 12px;
 }
 
-/* ===== 第15条：搜索结果页回退 1.0.5 视觉 + 搜索框固定 + 左右独立滚动 =====
-   - 搜索框行（res-top/res-count）固定不随上滑走。
-   - 左侧子站列、右侧卡片列各自独立上滑。
-   - 视觉回退 1.0.5：子站普通灰字、选中底色、无绿字/无高亮条/无整列底色。
-   - 卡片保持 1.0.5 的两列 grid + gap 9px + padding，不挤在一起。 */
+/* ===== 第15条 → v1.0.12 第5条：搜索结果页恢复 V1.0.0 整页滚动 =====
+   - 去掉 ede041e 引入的「左右各自独立滚动」（res-body/src-col/res-grid 的
+     height:100% + overflow:auto），它让 grid item 的 aspect-ratio 在该真机 WebView
+     上塌陷（卡片只剩头部、往上叠）。恢复整页滚动后卡片 aspect-ratio:3/4 稳定不塌，
+     且不写死 px 高度。视觉仍保持 1.0.5：子站普通灰字、选中底色、两列 grid + gap 9px。 */
 .phone .page#p-result {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  display: block;
+  overflow: visible;
   padding-bottom: 0;
 }
-.phone #p-result .res-top,
-.phone #p-result .res-count {
-  flex: 0 0 auto;
-}
 .phone #p-result .res-body {
-  flex: 1;
-  min-height: 0;
-  align-items: stretch;
-  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  overflow: visible;
 }
 .phone #p-result .src-col {
-  align-self: stretch;
-  height: 100%;
-  overflow-y: auto;
-  /* 回退 1.0.5：去掉整列底色与右边框 */
+  align-self: flex-start;
+  height: auto;
+  overflow: visible;
   padding: 6px 0 20px 8px;
-}
-.phone #p-result .src-col::-webkit-scrollbar,
-.phone #p-result .res-grid::-webkit-scrollbar {
-  width: 0;
 }
 /* 回退 1.0.5 子站样式：普通灰字、选中 panel2 底色，无绿字无高亮条 */
 .phone #p-result .src-col .src {
@@ -4110,9 +4147,8 @@
 }
 .phone #p-result .res-grid {
   align-self: stretch;
-  height: 100%;
-  overflow-y: auto;
-  /* 保持 1.0.5 卡片间距，不挤在一起 */
+  height: auto;
+  overflow: visible;
   grid-template-columns: repeat(2, 1fr);
   gap: 9px;
   padding: 6px var(--pg) 20px 6px;
@@ -4261,10 +4297,14 @@
 .phone .cast-cbox .cs-rescan {
   background: transparent;
 }
-/* 第3条(v1.0.11)：投屏浮窗整体统一为一块纯色（与缓存浮窗 .cbox 一致）。
-   真机仍出现「投屏设备」下方深色长方块——来自 .cs-state 的旧底色/边框，
-   这里强制整块透明、无边框，只保留文字，杜绝浮窗中间的颜色断层。 */
-.phone .cast-cbox,
+/* 第8条(v1.0.12)：投屏浮窗统一成一块纯色（与缓存弹窗 .cbox 一致）。
+   v1.0.11 的写法把 .cast-cbox 底板自己也设为 transparent !important，
+   透出遮罩黑底 → 中间出现深色长方块。正确做法：底板保持 var(--panel)，
+   只让内部子元素透明、无边框，内容直接平铺在统一底色上。 */
+.phone .ov-center .cast-cbox {
+  background: var(--panel) !important;
+  box-shadow: none !important;
+}
 .phone .cast-cbox .cast-sheet,
 .phone .cast-cbox .cast-sheet * {
   background: transparent !important;
@@ -4276,6 +4316,15 @@
 .phone .cast-cbox .cs-dev {
   border: 0 !important;
   outline: none !important;
+}
+/* 手动地址输入框/投屏按钮需保留自身底色（不受上面整块透明化影响） */
+.phone .cast-cbox .cs-manual-input {
+  background: var(--panel2) !important;
+  border: 1px solid var(--border) !important;
+}
+.phone .cast-cbox .cs-manual-go {
+  background: var(--accent) !important;
+  color: #fff !important;
 }
 
 /* ===== 第6/9条：黑屏加载中也要能看到/点到所有控件标题 =====

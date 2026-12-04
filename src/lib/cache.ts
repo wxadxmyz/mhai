@@ -33,14 +33,37 @@ export function fmtCache(b: number): string {
   return Math.round(m * 10) / 10 + 'M';
 }
 
-/** 真实清除缓存（不动影视源/历史等配置，那属于"重置 APP"范畴）。 */
-export function clearCacheData(): void {
+/**
+ * 真实清除缓存（不动影视源/历史等配置，那属于"重置 APP"范畴）。
+ * v1.0.12 第9条：原来用 localStorage.clear() 一锅端，会把源（mps_sources_*）和
+ * 播放/主题设置一起清掉——这正是"清缓存后源全没"的根因。改为白名单保留配置类键，
+ * 只清真正的临时缓存。源另有原生持久化兜底，双保险。
+ */
+const KEEP_PREFIXES = ['mps_sources_', 'rf_', 'mhai_'];
+const KEEP_KEYS = new Set(['mps_sources_video']);
+
+function clearLocalExceptKeep(): void {
   try {
-    localStorage.clear();
+    const doomed: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (KEEP_KEYS.has(k) || KEEP_PREFIXES.some((p) => k.startsWith(p))) continue;
+      doomed.push(k);
+    }
+    doomed.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* ignore */
+  }
+  try {
     sessionStorage.clear();
   } catch {
     /* ignore */
   }
+}
+
+export function clearCacheData(): void {
+  clearLocalExceptKeep();
   try {
     clearProxiedCache();
   } catch {

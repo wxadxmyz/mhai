@@ -128,7 +128,10 @@ export function PhoneSourceManager({
       >
         <div className="si"><PhoneIcon name={kind === 'live' ? 'i-live' : 'i-package'} /></div>
         <div className="sb"><b>{s.name}</b><small>{s.baseUrl}</small></div>
-        <span className="tag">正常</span>
+        {/* v1.0.12 第11条：显示添加时检测的真实结果；老数据无 health 时按"正常"兼容 */}
+        <span className={`tag${s.extra?.health === 'fail' ? ' tag-bad' : s.extra?.health === 'checking' ? ' tag-wait' : ''}`}>
+          {s.extra?.health === 'checking' ? '检测中' : s.extra?.health === 'fail' ? '异常' : '正常'}
+        </span>
       </div>
     </div>
   );

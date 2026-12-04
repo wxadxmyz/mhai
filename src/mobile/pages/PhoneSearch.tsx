@@ -116,8 +116,11 @@ export function PhoneSearch({
         </span>
       </div>
 
-      {/* P70：无源时整页空状态（对齐第 3 张图直播页样式），不再用顶部横条 */}
-      {!hasSources && !v ? (
+      {/* P70：无源时整页空状态（对齐第 3 张图直播页样式），不再用顶部横条。
+          v1.0.12 第10条：无源时空态优先显示，不再看搜索框是否有字（v）——
+          从首页卡片带片名进搜索时 v 非空，旧条件 !hasSources && !v 会跳过空态、
+          走进"建议"区，导致无源 + 框里有字时既搜不了又没有"添加源"按钮。 */}
+      {!hasSources ? (
         <PhoneEmptyCompact
           icon="i-search"
           title="还没有影视源"

@@ -15,7 +15,8 @@ import { getSettings, updateSettingsGlobal } from '@/lib/settings';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
 const SIZES = [
-  { label: '默认', fit: 'cover' },
+  // v1.0.12 第3条：默认档改 contain——画面完整显示、不裁字幕（原 cover 会放大裁掉底部字幕）。
+  { label: '默认', fit: 'contain' },
   { label: '16:9', fit: 'contain' },
   { label: '4:3', fit: 'contain' },
   { label: '填充', fit: 'fill' },
@@ -99,15 +100,16 @@ export function PhoneLandscape({
   // 第9条(v1.0.10)：videoRef 改为 props 传入的共享 video（不再本地创建）。
   const videoRef = sharedVideoRef;
   // 横屏接管共享 video 的 object-fit（画面尺寸 SIZES）。
+  // v1.0.12 第2条：直播模式强制 contain 完整显示、不裁字幕；第3条：点播默认档也为 contain。
   useEffect(() => {
     const v = videoRef.current;
     if (v) {
       v.style.width = '100%';
       v.style.height = '100%';
-      v.style.objectFit = SIZES[size].fit;
+      v.style.objectFit = mode === 'live' ? 'contain' : SIZES[size].fit;
       v.style.background = '#000';
     }
-  }, [videoRef, size]);
+  }, [videoRef, size, mode]);
   const hideTimer = useRef<number | undefined>(undefined);
   const lockTimer = useRef<number | undefined>(undefined);
   const tipTimer = useRef<number | undefined>(undefined);
@@ -755,16 +757,19 @@ export function PhoneLandscape({
                     多档时点击 cycleQual 循环切换，单档时点击提示当前真实清晰度。 */}
                 <button className="fs-txt" onClick={cycleQual}>{qualityLabel || '清晰度'}</button>
                 <button className="fs-txt" onClick={() => setSheet({ title: '选集', body: 'eps' })}>选集</button>
-                <button
-                  className="fs-txt"
-                  onClick={() => {
-                    const next = (size + 1) % SIZES.length;
-                    setSize(next);
-                    toast('画面尺寸：' + SIZES[next].label);
-                  }}
-                >
-                  {SIZES[size].label}
-                </button>
+                {/* v1.0.12 第2条：直播模式不做画面尺寸选项，画面固定 contain 完整显示。 */}
+                {mode !== 'live' && (
+                  <button
+                    className="fs-txt"
+                    onClick={() => {
+                      const next = (size + 1) % SIZES.length;
+                      setSize(next);
+                      toast('画面尺寸：' + SIZES[next].label);
+                    }}
+                  >
+                    {SIZES[size].label}
+                  </button>
+                )}
               </div>
             </div>
           </div>

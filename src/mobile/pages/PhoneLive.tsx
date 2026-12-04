@@ -1,5 +1,5 @@
 // 手机端直播：1:1 原型 §7 p-live + p-live-room。真实频道来自 aggregateLivesExpanded，播放用 HLS 后端。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { markMedia } from '@/lib/mediaProbe';
@@ -20,6 +20,9 @@ export function PhoneLive({
   toast,
   onAddSource,
   openSheet,
+  videoRef,
+  hostRef,
+  landscape,
 }: {
   sources: SourceConfig[];
   onLandscape: (ch: LiveChannelSource) => void;
@@ -28,6 +31,10 @@ export function PhoneLive({
   toast: (m: string) => void;
   onAddSource: () => void;
   openSheet: (title: string, body: React.ReactNode) => void;
+  /** v1.0.12 第1条：竖横屏共用一个 video（与点播同一套共享播放器）。 */
+  videoRef: React.RefObject<HTMLVideoElement>;
+  hostRef: React.RefObject<HTMLDivElement>;
+  landscape: boolean;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [inRoom, setInRoom] = useState(false);
@@ -36,7 +43,7 @@ export function PhoneLive({
   const [locked, setLocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [buffering, setBuffering] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  // v1.0.12 第1条：videoRef 改由 PhoneApp 传入的共享 video（不再本地创建）。
   const hideTimer = useRef<number | undefined>(undefined);
   const playUrlRef = useRef<string>('');
 
@@ -95,6 +102,16 @@ export function PhoneLive({
     }
   };
 
+  // v1.0.12 第1条：进入直播播放室（且非横屏）时把共享 video 移到本页宿主。
+  // 横屏时由 PhoneApp 的 useLayoutEffect 移到 landscapeHost，不在此抢占。
+  useLayoutEffect(() => {
+    const v = videoRef.current;
+    const host = hostRef.current;
+    if (inRoom && !landscape && v && host && v.parentElement !== host) {
+      host.appendChild(v);
+    }
+  }, [inRoom, landscape, videoRef, hostRef]);
+
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
@@ -105,9 +122,9 @@ export function PhoneLive({
     return () => {
       videoEl.removeEventListener('playing', onPlaying);
       videoEl.removeEventListener('waiting', onWaiting);
-      detachHls(videoEl);
+      // 共享 video 不再在此 detach（离开播放器的统一 detach 由 PhoneApp 负责）。
     };
-  }, []);
+  }, [videoRef]);
 
   // 第6条：控件显隐改 state 驱动（照老仓库 controlsVisible），避免 classList 被重渲染覆盖
   const [uiHidden, setUiHidden] = useState(false);
@@ -176,21 +193,21 @@ export function PhoneLive({
         className={`lr-stage${locked ? ' lock-mode' : ''}${uiHidden ? ' ui-hidden' : ''}`}
         onClick={toggleUi}
       >
-        <video
-          ref={videoRef}
+        {/* v1.0.12 第1条：共享 video 的宿主。video 节点由 PhoneApp 持有并 append 进来，
+            竖屏直播播放室与横屏选台共用同一个 video（切形态不重建）。 */}
+        <div
+          ref={hostRef}
           className="lr-video"
-          playsInline
-          onClick={(e) => {
-            e.stopPropagation();
-            toggleUi();
-          }}
           style={{
             position: 'absolute',
             inset: 0,
             width: '100%',
             height: '100%',
-            objectFit: 'contain',
             background: '#000',
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleUi();
           }}
         />
         {buffering && (

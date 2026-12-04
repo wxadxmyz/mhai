@@ -455,6 +455,23 @@ export async function aggregateLivesExpanded(
   return data;
 }
 
+/**
+ * v1.0.12 第13条：加源/删源/更新源后统一清所有聚合缓存。
+ * 虽然缓存 key 按源 id 拼接会自动失效，但 localStorage 的 muhai_home_cache 带 TTL，
+ * 删源后若源集合回到旧组合，仍可能命中过期缓存；直播展开缓存也可能残留旧频道。
+ * 源变更后主动清空，保证首页/点播/直播重新拉取。
+ */
+export function invalidateEngineCache(): void {
+  _homeCache = null;
+  _livesCache = null;
+  _expandedCache = null;
+  try {
+    localStorage.removeItem('muhai_home_cache');
+  } catch {
+    /* ignore */
+  }
+}
+
 // 源管理器：内存态，持久化由上层（localStorage / 文件）负责
 export class SourceManager {
   private list: SourceConfig[] = [];

@@ -848,6 +848,38 @@ jobs:
           print("Patched manifest: android:networkSecurityConfig=@xml/network_security_config")
           PYEOF
 
+      - name: Patch AndroidManifest for WiFi multicast (DLNA/SSDP 投屏设备发现)
+        run: |
+          # 投屏 DLNA/SSDP 用 UDP 组播 239.255.255.250:1900 发现设备。
+          # Android 默认丢弃入站组播包，必须声明 CHANGE_WIFI_MULTICAST_STATE 权限，
+          # 并在 Rust 侧申请 WifiManager.MulticastLock，否则一台设备都搜不到。
+          MANIFEST=$(find src-tauri/gen/android -name "AndroidManifest.xml" -path "*app/src/main*" 2>/dev/null | head -1)
+          if [ -z "$MANIFEST" ]; then echo "::error::AndroidManifest not found — 多播权限补丁无法应用"; exit 1; fi
+          python3 - "$MANIFEST" << 'PYEOF'
+          import sys
+          path = sys.argv[1]
+          src = open(path, encoding="utf-8").read()
+          need = [
+            '<uses-permission android:name="android.permission.INTERNET" />',
+            '<uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />',
+            '<uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />',
+          ]
+          insert_at = src.find('<application')
+          if insert_at < 0:
+              print("::error::<application> not found — 多播权限补丁无法应用")
+              sys.exit(1)
+          missing = [p for p in need if p not in src]
+          if missing:
+              src = src[:insert_at] + ''.join('    ' + p + '\n' for p in missing) + src[insert_at:]
+              open(path, "w", encoding="utf-8").write(src)
+          # 校验
+          for p in need:
+              if p not in src:
+                  print("::error::权限注入失败: " + p)
+                  sys.exit(1)
+          print("Patched manifest: INTERNET + ACCESS_WIFI_STATE + CHANGE_WIFI_MULTICAST_STATE")
+          PYEOF
+
       - name: Sync Android launcher icon
         run: |
           python3 -m pip install --quiet pillow

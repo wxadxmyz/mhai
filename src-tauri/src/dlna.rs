@@ -9,6 +9,10 @@
 // 智能电视、小米盒子、当贝等）。发现失败则前端 fallback 到系统分享。
 // ─────────────────────────────────────────────────────────────
 
+// get_webview_window / with_webview 是 tauri::Manager 的方法，子模块需自行引入
+#[cfg(target_os = "android")]
+use tauri::Manager;
+
 #[derive(serde::Serialize, Clone)]
 pub(crate) struct DlnaDevice {
     name: String,
@@ -24,13 +28,105 @@ MAN: \"ssdp:discover\"\r\n\
 MX: 3\r\n\
 ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
 
-/// 扫描局域网 DLNA 设备（AVTransport 服务）。timeout_ms 默认 4000。
+// ─────────────────────────────────────────────────────────────
+// v1.0.12 第7条：Android 多播锁（WifiManager.MulticastLock）
+// Android 默认丢弃入站组播包，SSDP 设备应答收不到 → 一台都搜不到。
+// 必须 acquire MulticastLock 才能在局域网收到 UDP 组播。用 RAII guard 保证
+// 扫描结束（含提前返回/报错）自动 release，避免一直持锁耗电。
+// ─────────────────────────────────────────────────────────────
+
+/// 多播锁守卫。非 Android 是零大小空类型，acquire/release 都是 no-op。
+#[cfg(not(target_os = "android"))]
+struct MulticastGuard;
+#[cfg(not(target_os = "android"))]
+fn acquire_multicast_lock(_app: &tauri::AppHandle) -> MulticastGuard {
+    MulticastGuard
+}
+
+#[cfg(target_os = "android")]
+struct MulticastGuard {
+    app: tauri::AppHandle,
+    /// acquire 时那把锁的全局引用——release 必须对同一个对象调用，
+    /// 新建同名 lock 去 release 是无效的（createMulticastLock 每次返回新实例）。
+    lock: Option<jni::objects::GlobalRef>,
+}
+#[cfg(target_os = "android")]
+impl Drop for MulticastGuard {
+    fn drop(&mut self) {
+        if let Some(lock) = self.lock.take() {
+            release_multicast_lock(&self.app, lock);
+        }
+    }
+}
+#[cfg(target_os = "android")]
+fn acquire_multicast_lock(app: &tauri::AppHandle) -> MulticastGuard {
+    use jni::objects::{GlobalRef, JObject, JValue};
+    let mut guard = MulticastGuard { app: app.clone(), lock: None };
+    let window = match app.get_webview_window("main") {
+        Some(w) => w,
+        None => return guard,
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<Option<GlobalRef>>();
+    let res = window.with_webview(move |wv| {
+        wv.jni_handle().exec(move |env, activity, _wv| {
+            let lock_ref = (|| -> Result<Option<GlobalRef>, jni::errors::Error> {
+                // Context.WIFI_SERVICE = "wifi"
+                let svc = env.new_string("wifi")?;
+                let wm = env.call_method(
+                    &activity, "getSystemService",
+                    "(Ljava/lang/String;)Ljava/lang/Object;",
+                    &[JValue::Object(&svc)],
+                )?.l()?;
+                // createMulticastLock("muhai-dlna")
+                let name = env.new_string("muhai-dlna")?;
+                let lock = env.call_method(
+                    &JObject::from(wm), "createMulticastLock",
+                    "(Ljava/lang/String;)Landroid/net/wifi/WifiManager$MulticastLock;",
+                    &[JValue::Object(&name)],
+                )?.l()?;
+                // acquire()
+                env.call_method(&lock, "acquire", "()V", &[])?;
+                // 转全局引用带回，供扫描结束后 release 同一把锁
+                env.new_global_ref(lock).map(Some)
+            })();
+            let _ = tx.send(lock_ref.unwrap_or(None));
+        });
+    });
+    if res.is_ok() {
+        guard.lock = rx.recv().ok().flatten();
+    }
+    guard
+}
+#[cfg(target_os = "android")]
+fn release_multicast_lock(app: &tauri::AppHandle, lock: jni::objects::GlobalRef) {
+    let window = match app.get_webview_window("main") {
+        Some(w) => w,
+        None => return,
+    };
+    let _ = window.with_webview(move |wv| {
+        wv.jni_handle().exec(move |env, _activity, _wv| {
+            // 对 acquire 时的同一把锁调用 release()
+            let _ = env.call_method(&lock, "release", "()V", &[]);
+        });
+    });
+}
+
+/// 扫描局域网 DLNA 设备（AVTransport 服务）。timeout_ms 默认 8000。
+/// v1.0.12 第7条：Android 上申请 WifiManager.MulticastLock——否则系统丢弃入站组播，
+/// SSDP 应答收不到，一台设备都搜不到。扫描期间持锁，结束（含错误）自动释放。
 #[tauri::command]
-pub(crate) async fn dlnascan(timeout_ms: Option<u64>) -> Result<Vec<DlnaDevice>, String> {
+pub(crate) async fn dlnascan(
+    app: tauri::AppHandle,
+    timeout_ms: Option<u64>,
+) -> Result<Vec<DlnaDevice>, String> {
     use tokio::net::UdpSocket;
     use tokio::time::Duration;
 
-    let to = Duration::from_millis(timeout_ms.unwrap_or(4000));
+    // 申请多播锁（RAII guard 离开作用域自动 release），非 Android 是空实现
+    let _mlock = acquire_multicast_lock(&app);
+
+    // v1.0.12：默认 8s（原来 4s 偏短，弱网下电视应答来不及回）
+    let to = Duration::from_millis(timeout_ms.unwrap_or(8000));
     let socket = UdpSocket::bind("0.0.0.0:0")
         .await
         .map_err(|e| e.to_string())?;
