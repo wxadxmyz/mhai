@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
+import { markMedia } from '@/lib/mediaProbe';
 import { PhoneIcon } from '../icons';
 import { PhoneEmptyCompact } from '../PhoneEmpty';
 import { PhoneCastSheet } from '../PhoneCastSheet';
@@ -77,6 +78,8 @@ export function PhoneLive({
     setActiveCh(ch);
     setPlaying(true);
     setBuffering(true);
+    // 第4/11条(v1.0.11)：把当前频道信息写进媒体链路日志，调试面板一眼看到在播哪个台
+    markMedia('info', '▶ 直播点台', `频道=${ch.name} · URL=${ch.url.slice(0, 160)}`);
     const v = videoRef.current;
     if (v && ch.url) {
       playUrlRef.current = ch.url;

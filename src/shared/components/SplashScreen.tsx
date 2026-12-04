@@ -43,7 +43,9 @@ export default function SplashScreen({ appName, duration = 1600 }: Props) {
       }}
     >
       <div className="splash-logo sp-logo">
-        <img src="/muhai-icon.svg" alt="幕海" draggable={false} />
+        {/* 第1条(v1.0.11)：改用与 launcher 同源的应用图标 /icon.png（链条+播放三角），
+            不再用旧的 muhai-icon.svg（深蓝方块斜弧，与软件图标不一致）。 */}
+        <img src="/icon.png" alt="幕海" draggable={false} />
       </div>
       <div className="splash-name sp-name">{appName}</div>
       <div className="splash-bar sp-progress">

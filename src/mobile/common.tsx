@@ -77,3 +77,28 @@ export function epGroupSize(eps: { name?: string }[]): number {
   return isLongEpName(eps) ? 40 : 50;
 }
 
+/**
+ * 第12条(v1.0.11)：从网盘源的长文件名里提取「短集号标签」，避免选集被撑成竖长条。
+ * 盘搜/玩偶/多多等 JS 源把整段文件名当集名（如 S01E01.2160p.WEB-DL.DDP2.0.mkv），
+ * 直接渲染会挤成竖条。这里优先抽 E 集号 / 第N集 / 纯数字，抽不到再截断成短标签。
+ * @param name 原始集名
+ * @param fallback 序号（1-based），用于实在抽不到时显示「第N集」
+ */
+export function epLabel(name: string | undefined, fallback: number): string {
+  const n = (name || '').trim();
+  if (!n) return String(fallback);
+  // S01E02 / E02 / EP02（跳过季号 S01，取 E 后面的集号）
+  let m = n.match(/(?:^|[^a-z])e(?:p)?\s*(\d{1,4})(?!\d)/i);
+  if (m) return String(parseInt(m[1], 10));
+  // 第3集 / 第03集
+  m = n.match(/第\s*(\d{1,4})\s*集/);
+  if (m) return String(parseInt(m[1], 10));
+  // 文件名很长的纯数字开头（如 "01.xxx"）
+  m = n.match(/^(\d{1,4})(?:\D|$)/);
+  if (m && n.length > 6) return String(parseInt(m[1], 10));
+  // 短名（≤4）直接用
+  if (n.length <= 4) return n;
+  // 实在抽不到：截断前 6 字符，至少不是竖长条
+  return n.slice(0, 6);
+}
+

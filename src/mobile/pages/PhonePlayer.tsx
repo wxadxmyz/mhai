@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
+import { markMedia } from '@/lib/mediaProbe';
 import { downloadStore } from '@/lib/downloads';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
 import { getSettings, updateSettingsGlobal, useSettings } from '@/lib/settings';
 import type { PlaybackSnapshot } from '../playback';
-import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName } from '../common';
+import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName, epLabel } from '../common';
 import { gradientFor } from '@/lib/cover';
 import { PhoneIcon } from '../icons';
 import { PhoneCastSheet } from '../PhoneCastSheet';
@@ -271,6 +272,8 @@ export function PhonePlayer({
       .then((r) => {
         if (!alive || !r.playUrl || !videoEl) return;
         playUrlRef.current = r.playUrl;
+        // 第4/11条(v1.0.11)：点播起播上下文写进媒体链路日志
+        markMedia('info', '▶ 点播起播', `${item.title} · 第${epIdx + 1}集 · 线路${lineIdx + 1} · URL=${r.playUrl.slice(0, 160)}`);
         attachHlsWithBackend(videoEl, r.playUrl, {
           headers: r.raw?.headers as Record<string, string> | undefined,
           onError: () => {
@@ -281,8 +284,22 @@ export function PhonePlayer({
         videoEl.playbackRate = SPEEDS[speedIdx];
         const startAt = () => {
           if (!alive) return;
-          // 续播：仅首次进入或切换回来的同一集，恢复进度；换集从头
-          if (isSwitch && playback.time > 0 && epIdx === playback.epIdx) {
+          // 片头跳过（用户新增反馈）：新集起播直接 seek 到设置里记录的片头位置，
+          // 切集/选集后从片头点开始播，而不是等自然播到该点。
+          const head = getSettings().skipIntro || 0;
+          if (head > 0 && Number.isFinite(videoEl.duration) && head > 0) {
+            const target = Math.min(head, videoEl.duration - 1);
+            if (target > 0) {
+              try {
+                videoEl.currentTime = target;
+                setCur(target);
+                onProgress({ time: target });
+              } catch {
+                /* ignore */
+              }
+            }
+          } else if (isSwitch && playback.time > 0 && epIdx === playback.epIdx) {
+            // 续播：仅首次进入或切换回来的同一集，恢复进度；换集从头
             try {
               videoEl.currentTime = Math.min(playback.time, (videoEl.duration || playback.time) - 1);
             } catch {
@@ -862,7 +879,7 @@ export function PhonePlayer({
           const realIdx = groupStart + i;
           return (
             <button key={realIdx} className={realIdx === epIdx ? 'on' : ''} onClick={() => pickEp(realIdx)}>
-              {longNames && epItem.name ? epItem.name : realIdx + 1}
+              {longNames && epItem.name ? epLabel(epItem.name, realIdx + 1) : realIdx + 1}
             </button>
           );
         })}

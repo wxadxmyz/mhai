@@ -6,7 +6,7 @@ import { attachHlsWithBackend, getLevels, getCurrentLevel, setLevel } from '@/li
 import type { PlaybackSnapshot } from '../playback';
 import { pushBackHandler } from '@/lib/backStack';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
-import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName } from '../common';
+import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName, epLabel } from '../common';
 import { PhoneIcon } from '../icons';
 import { PhoneCastSheet } from '../PhoneCastSheet';
 import { useDanmakuText } from '@/lib/useDanmaku';
@@ -169,7 +169,20 @@ export function PhoneLandscape({
         v.playbackRate = SPEEDS[speedIdx];
         const start = () => {
           if (!alive) return;
-          if (needResume.current && playback && playback.time > 0) {
+          // 片头跳过优先：新集起播直接 seek 到记录的片头位置（用户反馈切集/选集后没从片头点播）
+          const head = markHeadRef.current;
+          if (mode === 'vod' && head !== null && !autoSkippedRef.current.head && Number.isFinite(v.duration) && head > 0) {
+            const target = Math.min(head, v.duration - 1);
+            autoSkippedRef.current.head = true;
+            try {
+              v.currentTime = target;
+              setCur(target);
+              onProgress?.({ time: target });
+            } catch {
+              /* ignore */
+            }
+            needResume.current = false;
+          } else if (needResume.current && playback && playback.time > 0) {
             try {
               v.currentTime = Math.min(playback.time, (v.duration || playback.time) - 1);
             } catch {
@@ -230,6 +243,23 @@ export function PhoneLandscape({
       const h = cur?.height || (levels.length ? Math.max(...levels.map((l) => l.height)) : 0);
       if (h > 0) setQualityLabel(`${h}P`);
       else if (v.videoHeight > 0) setQualityLabel(`${v.videoHeight}P`);
+      // 片头跳过（用户新增反馈）：新集元数据就绪后立即 seek 到记录的片头位置，
+      // 而不是等自然播放到该点——切集/选集后要直接从片头点开始播。
+      const head = markHeadRef.current;
+      if (mode === 'vod' && head !== null && !autoSkippedRef.current.head && Number.isFinite(v.duration)) {
+        const target = Math.min(head, v.duration - 1);
+        if (target > 0) {
+          autoSkippedRef.current.head = true; // 防止 timeupdate 再重复跳、也防手动拖动被拉回
+          try {
+            v.currentTime = target;
+            setCur(target);
+            markSeekBuffering();
+            onProgress?.({ time: target });
+          } catch {
+            /* ignore */
+          }
+        }
+      }
     };
     // 第4条：只有起播/上集/下集（effect 与 changeEp 里 setBuffering）才黑屏；中间卡顿只在画面显示"加载中"
     const onWaiting = () => setSeekBuffering(true);
@@ -270,7 +300,8 @@ export function PhoneLandscape({
     if (!lockedRef.current) {
       if (forceShow) setHideUi(false);
       window.clearTimeout(hideTimer.current);
-      if (playRef.current) hideTimer.current = window.setTimeout(() => setHideUi(true), 3000);
+      // 第10条(v1.0.11)：3 秒自动隐藏时，控件与小锁一起隐藏（未锁定态）。
+      if (playRef.current) hideTimer.current = window.setTimeout(() => { setHideUi(true); setShowLock(false); }, 3000);
       else setHideUi(false);
     }
   }, []);
@@ -408,12 +439,19 @@ export function PhoneLandscape({
             });
             return;
           }
+          // 未锁定态：点屏幕把控件和小锁一起显隐（第10条 v1.0.11）
           setHideUi((curHidden) => {
             if (curHidden) {
+              // 当前隐藏 → 显示：小锁跟着一起显示，armHide 3 秒后一起隐藏
+              setShowLock(true);
+              window.clearTimeout(lockTimer.current);
               armHide();
               return false;
             }
+            // 当前显示 → 隐藏：连同小锁一起隐藏
             window.clearTimeout(hideTimer.current);
+            window.clearTimeout(lockTimer.current);
+            setShowLock(false);
             return true;
           });
         }, 300);
@@ -755,7 +793,7 @@ export function PhoneLandscape({
                             setSheet(null);
                           }}
                         >
-                          {longNames && eps0[i]?.name ? eps0[i].name : i + 1}
+                          {longNames && eps0[i]?.name ? epLabel(eps0[i].name, i + 1) : i + 1}
                         </button>
                       ))}
                     </div>

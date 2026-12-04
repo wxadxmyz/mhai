@@ -337,17 +337,43 @@ export async function attachHlsWithBackend(
   //   video playing（首帧真的出来了 = 完全成功）
   // 有了这两条就能区分「卡在清单」「卡在分片」「卡在解码」三种转圈原因。
   markMedia('info', 'attach开始', `直播/点播挂载 HLS: ${url.slice(0, 140)}`);
+  // 第4/11条(v1.0.11)：卡住探针——直播/点播转圈但既不成功也不报错时，
+  // 定时把「停在哪一步」记进媒体链路日志，打开调试面板即可看到。
+  const STALL_MS = 8000;
+  let manifestSeen = false;
+  let firstFrameLogged = false;
+  const stallManifest = window.setTimeout(() => {
+    if (!manifestSeen && !firstFrameLogged) {
+      markMedia('warn', '⚠ 卡在清单', `已 ${STALL_MS / 1000}s 未解析到 m3u8 清单 —— 链路/代理/上游无响应 · ${url.slice(0, 100)}`);
+    }
+  }, STALL_MS);
+  let stallFrameTimer: number | undefined;
   hls.on(Hls.Events.MANIFEST_PARSED, (_e, d: any) => {
+    manifestSeen = true;
+    window.clearTimeout(stallManifest);
     markMedia('ok', '清单解析', `levels=${d?.levels?.length ?? '?'} firstLevel=${d?.firstLevel ?? '?'} · ${url.slice(0, 100)}`);
     video.play().catch(() => {});
+    // 清单通了但首帧迟迟不出 → 卡在分片下载/解码
+    stallFrameTimer = window.setTimeout(() => {
+      if (!firstFrameLogged) {
+        markMedia('warn', '⚠ 卡在分片/解码', `清单已解析但已 ${STALL_MS / 1000}s 未出首帧 —— 分片下载或解码失败 · ${url.slice(0, 100)}`);
+      }
+    }, STALL_MS);
   });
-  let firstFrameLogged = false;
   const onFirstPlaying = () => {
     if (firstFrameLogged) return;
     firstFrameLogged = true;
+    window.clearTimeout(stallManifest);
+    if (stallFrameTimer) window.clearTimeout(stallFrameTimer);
     markMedia('ok', '首帧出画', `readyState=${video.readyState} t=${video.currentTime?.toFixed?.(2) ?? '?'} · ${url.slice(0, 100)}`);
   };
   video.addEventListener('playing', onFirstPlaying, { once: true });
+  // 卸载/重建时清理探针定时器，避免卸载后误报
+  const clearStallTimers = () => {
+    window.clearTimeout(stallManifest);
+    if (stallFrameTimer) window.clearTimeout(stallFrameTimer);
+  };
+  (hls as any).__clearStallTimers = clearStallTimers;
   // V3.6.8 埋点：hls.js 的成功路径也记一条，用来给「到底卡在哪一片」定位。
   hls.on(Hls.Events.FRAG_LOADED, (_e, d: any) => {
     const st = d?.frag?.stats ?? {};
@@ -510,8 +536,9 @@ export async function attachHls(video: HTMLVideoElement, url: string, opts: HlsO
 // 销毁挂在 video 上的 hls 实例，避免内存泄漏 / 多实例并存
 export function detachHls(video: HTMLVideoElement | null) {
   if (!video) return;
-  const hls = (video as any).__hls as { destroy(): void } | undefined;
+  const hls = (video as any).__hls as { destroy(): void; __clearStallTimers?: () => void } | undefined;
   if (hls) {
+    hls.__clearStallTimers?.();
     hls.destroy();
     (video as any).__hls = undefined;
   }

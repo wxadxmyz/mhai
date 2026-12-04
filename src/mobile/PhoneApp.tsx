@@ -269,23 +269,17 @@ export function PhoneApp() {
     setSearchNonce((n) => n + 1); // 第10条：主动搜索，强制重搜
     setScreen('result');
   };
-  // 首页热榜卡片点击分流：有源 → 搜索结果页；无源 → 搜索页（页内引导添加源）
+  // 首页热榜卡片点击：直接带片名进搜索结果页（第7条 v1.0.11）。
+  // 旧版有 hasVod 分流——没识别到影视源就跳空搜索页，导致网盘/直播源用户点卡片
+  // 只看到空搜索框（用户反馈"以前是点卡片直接搜片名"）。现在无论有无源都直进结果页搜索；
+  // 若确实无源，结果页本身会显示空结果/无源引导，不会卡在空搜索页。
   const onHomeCardClick = (q: string) => {
     const kw = (q || '').trim();
     if (!kw) return;
-    // 第12条(v1.0.9)：按 usage 判影视源（直播源不算）——直播 .json 即使 type=tvbox 也不算影视源。
-    // 兼容旧数据：无 usage 时靠 type==='lives-direct' 识别直播源。
-    const hasVod = store.sources.some((s) => (s.usage ?? (s.type === 'lives-direct' ? 'live' : 'vod')) === 'vod');
-    if (hasVod) {
-      library.addSearch(kw);
-      setQuery(kw);
-      setSearchNonce((n) => n + 1); // 第10条：每次点卡片都重新搜一遍
-      setScreen('result');
-    } else {
-      // 无影视源时进搜索页并清空输入词，露出「添加影视源」整页引导
-      setQuery('');
-      setScreen('search');
-    }
+    library.addSearch(kw);
+    setQuery(kw);
+    setSearchNonce((n) => n + 1); // 每次点卡片都重新搜一遍
+    setScreen('result');
   };
   const openDetail = (it: MediaItem) => {
     // 记录来源页：从结果页进播放器，返回时先回结果页；从历史进则回历史（P92）

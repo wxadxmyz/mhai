@@ -1291,11 +1291,10 @@
 }
 .phone .res-card {
   position: relative;
-  /* 第8条(v1.0.9)：独立滚动 grid 里 aspect-ratio 会塌陷（卡片只剩头部、往上叠）。
-     照老仓库片名卡改固定 px 盒高，高度稳定不塌。
-     第7条(v1.0.10)：原 210px 偏高，单屏只能看到 1.5 行、显得过长；收紧到 165px，
-     单屏多显示一行，仍固定盒高不塌陷。 */
-  height: 165px;
+  /* 第5条(v1.0.11)：去掉写死的 165px，改用与首页 poster / 历史分类卡同款
+     aspect-ratio:3/4 比例变量——卡片尺寸全 App 统一，不再靠调 px。
+     搜索页 res-grid 是页面正常滚动（非 v1.0.9 的独立滚动），比例不会塌陷。 */
+  aspect-ratio: 3/4;
   border-radius: 11px;
   overflow: hidden;
   cursor: pointer;
@@ -2041,19 +2040,9 @@
   grid-template-columns: repeat(5, 1fr);
   gap: 8px;
   padding: 0 var(--pg);
-  /* 第8条(v1.0.10)：选集独立滚动——根治"只显示到35"。
-     根因：.p-stage 是 sticky top:0 z-index:6，页面滚动时钉在顶部，把滚上来的选集
-     第36-50行盖在画面背后，看起来"下面就没了"。之前加 padding-bottom 治标不治本。
-     改成选集框自身固定可视高度 + 内部滚动，50/40 个集数全部能滚到，不再被 sticky 遮挡。
-     底部留一整行空白，避免最后一排贴边。 */
-  max-height: 268px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
+  /* 第9条(v1.0.11)：撤销 v1.0.10 的独立滚动——用户要选集跟着页面一起滚，
+     播放窗口(p-stage)固定即可。去掉 max-height/overflow，回归页面正常流。 */
   padding-bottom: 44px;
-}
-.phone .p-eps::-webkit-scrollbar {
-  display: none;
 }
 .phone .p-eps button {
   padding: 9px 0;
@@ -2071,18 +2060,20 @@
   font-weight: 700;
 }
 /* 第26条：日期名/长名选集一行 4 个（框内显示真实集名，字号缩小、省略） */
+/* 第12条(v1.0.11)：长名已由 epLabel() 压成短集号（如 E02→2），不再是整段文件名，
+   统一用 5 列与普通集一致，彻底消除竖长条。 */
 .phone .p-eps.p-eps-long {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 .phone .p-eps.p-eps-long button {
-  font-size: 10px;
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 10px 2px;
+  padding: 11px 0;
 }
 .phone .fs-epgrid.fs-epgrid-long {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 .phone .fs-epgrid.fs-epgrid-long button {
   font-size: 11px;
@@ -2244,10 +2235,12 @@
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
   animation: spIn 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3);
 }
-.phone .splash .sp-logo svg {
+.phone .splash .sp-logo svg,
+.phone .splash .sp-logo img {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: cover;
 }
 .phone .splash .sp-name {
   font-size: 30px;
@@ -2272,15 +2265,24 @@
   background: linear-gradient(90deg, #8b7bff, #5a8dff);
 }
 .phone .splash .sp-skip {
+  /* 第1条(v1.0.11)：跳过按钮固定为右下角小胶囊，杜绝被 flex/通用样式拉成竖长条 */
   position: absolute;
   right: 20px;
-  top: 56px;
-  color: #cfc9f5;
+  bottom: calc(24px + var(--sab, 0px));
+  top: auto;
+  width: auto;
+  height: auto;
+  min-width: 62px;
+  flex: none;
+  align-self: auto;
+  color: rgba(255, 255, 255, 0.85);
   font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
   border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 7px 16px;
   cursor: pointer;
   z-index: 2;
 }
@@ -3878,6 +3880,27 @@
 
 /* 开发者调试面板 */
 .phone .phone-debug { padding: 14px; color: var(--text); }
+/* 第4/11条(v1.0.11)：调试面板 tab（播放链路 / 引擎请求） */
+.phone .dbg-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.phone .dbg-tabs button {
+  flex: 1;
+  padding: 9px 6px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel2);
+  color: var(--muted);
+}
+.phone .dbg-tabs button.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
 .phone .dbg-tip {
   font-size: 12px;
   color: var(--muted);
@@ -4034,9 +4057,9 @@
    误以为"只显示到35"。加大到约一整行高度，保证能滚到底、露出全部集数并在底部留一行空白。 */
 .phone #p-player .p-eps {
   margin-bottom: 0;
-  /* 第8条(v1.0.10)：选集已改为自身独立滚动（见 .p-eps 定义），这里不再需要靠
-     整页 padding-bottom 撑高度；保留 12px 让选集框与页面底部有一线呼吸空间。 */
-  padding-bottom: 12px;
+  /* 第9条(v1.0.11)：选集回归页面正常流，底部留白由 .p-eps 的 padding-bottom:44px 提供，
+     保证最后一排能滚出底部手势条、不被遮挡。 */
+  padding-bottom: 44px;
 }
 .phone #p-player .p-ep-groups {
   margin-bottom: 12px;
@@ -4143,8 +4166,14 @@
   inset: 0;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.25), var(--bg) 78%);
 }
-/* 播放页正文需在封面层之上 */
-.phone #p-player > .p-stage,
+/* 播放页正文需在封面层之上。
+   第2/9条(v1.0.11)：.p-stage 必须保持 sticky（播放窗口固定不随上滑滚走），
+   v1.0.9 这里误写成 relative 导致粘性失效、画面跟着内容上滑。改回 sticky。 */
+.phone #p-player > .p-stage {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
 .phone #p-player > .p-info,
 .phone #p-player > .p-func {
   position: relative;
@@ -4231,6 +4260,22 @@
 }
 .phone .cast-cbox .cs-rescan {
   background: transparent;
+}
+/* 第3条(v1.0.11)：投屏浮窗整体统一为一块纯色（与缓存浮窗 .cbox 一致）。
+   真机仍出现「投屏设备」下方深色长方块——来自 .cs-state 的旧底色/边框，
+   这里强制整块透明、无边框，只保留文字，杜绝浮窗中间的颜色断层。 */
+.phone .cast-cbox,
+.phone .cast-cbox .cast-sheet,
+.phone .cast-cbox .cast-sheet * {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.phone .cast-cbox .cs-state,
+.phone .cast-cbox .cs-state.muted,
+.phone .cast-cbox .cs-list,
+.phone .cast-cbox .cs-dev {
+  border: 0 !important;
+  outline: none !important;
 }
 
 /* ===== 第6/9条：黑屏加载中也要能看到/点到所有控件标题 =====

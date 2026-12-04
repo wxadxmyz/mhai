@@ -10,7 +10,7 @@ import { providerOf, getAllNetdiskTokens, setNetdiskToken, clearNetdiskToken, ty
 import { PhoneSourceManager } from './PhoneSourceManager';
 import { debugLog, type DebugEntry } from '@/lib/debug';
 import { getAllSpiderRaw } from '@/engine/adapters/js';
-import { buildMediaReport, clearMediaProbe, markMedia } from '@/lib/mediaProbe';
+import { buildMediaReport, clearMediaProbe, markMedia, mediaLog, type MediaMark } from '@/lib/mediaProbe';
 import { downloadStore, useDownloads, setDownloadOptions } from '@/lib/downloads';
 import { applyLanguage } from '@/lib/i18n';
 
@@ -153,6 +153,10 @@ const LANG_LABELS: Record<string, string> = { 'zh-CN': '简体中文', 'zh-TW': 
 /** 开发者调试面板（真实数据：引擎请求日志 + spider 报错 + 媒体链路诊断报告）。 */
 function DebugBody({ toast }: { toast: (m: string) => void }) {
   const entries = useSyncExternalStore(debugLog.subscribe, debugLog.get);
+  // 第4/11条(v1.0.11)：媒体链路日志（直播/点播卡在哪一步）直接显示在面板里，
+  // 默认显示此 tab——用户打开调试面板就能看到播放链路，不用再点「复制诊断报告」导出。
+  const mediaEntries = useSyncExternalStore(mediaLog.subscribe, mediaLog.get);
+  const [tab, setTab] = useState<'media' | 'engine'>('media');
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -191,30 +195,57 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
 
   return (
     <div className="phone-debug">
-      <p className="dbg-tip">展示引擎每次请求/响应/耗时。搜索或首页空白时，点「复制报错日志」把内容发给开发者即可定位问题。</p>
-      <div className="dbg-tools">
-        <button className="btn sm" onClick={copySpiderLog}>{copied ? '已复制' : '复制报错日志'}</button>
-        <button className="btn sm" onClick={() => setShowPreview((v) => !v)}>{showPreview ? '隐藏响应' : '显示响应'}</button>
-        <button className="btn sm" onClick={() => debugLog.clear()}>清空</button>
+      {/* 第4/11条(v1.0.11)：tab 切换——默认「播放链路」，直播/点播卡住时能直接看到卡在哪一步 */}
+      <div className="dbg-tabs">
+        <button className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>播放链路（直播/点播）</button>
+        <button className={tab === 'engine' ? 'on' : ''} onClick={() => setTab('engine')}>引擎请求（搜索/详情）</button>
       </div>
+      <p className="dbg-tip">
+        {tab === 'media'
+          ? '播放卡住时看这里：从「开始加载→清单解析→首帧出画」哪一步停住，就在哪一步出问题。红色为失败、黄色为卡住警告。可点「复制诊断报告」导出完整内容。'
+          : '展示引擎每次请求/响应/耗时。搜索或首页空白时，点「复制报错日志」把内容发给开发者即可定位问题。'}
+      </p>
       <div className="dbg-tools">
         <button className="btn sm" onClick={copyMediaReport}>复制诊断报告</button>
         <button className="btn sm" onClick={async () => { await clearMediaProbe(); markMedia('info', '已清空', '媒体链路记录已清空'); toast('已清空链路记录'); }}>清空链路记录</button>
       </div>
-      <div className="dbg-list">
-        {entries.length === 0 && <div className="home-loading">暂无请求，去搜索或播放试试。</div>}
-        {entries.map((e: DebugEntry) => (
-          <div className="dbg-entry" key={e.id}>
-            <div className="dbg-row">
-              <span style={{ color: e.ok ? 'var(--ok)' : 'var(--danger)' }}>●</span>
-              <span className="dbg-url">{e.method} {e.url}</span>
-              <span className="dbg-meta">{e.status ? `HTTP ${e.status} · ` : ''}{e.durationMs}ms</span>
+      {tab === 'engine' && (
+        <div className="dbg-tools">
+          <button className="btn sm" onClick={copySpiderLog}>{copied ? '已复制' : '复制报错日志'}</button>
+          <button className="btn sm" onClick={() => setShowPreview((v) => !v)}>{showPreview ? '隐藏响应' : '显示响应'}</button>
+          <button className="btn sm" onClick={() => debugLog.clear()}>清空请求</button>
+        </div>
+      )}
+      {tab === 'media' ? (
+        <div className="dbg-list">
+          {mediaEntries.length === 0 && <div className="home-loading">暂无播放链路记录，去直播点一个频道或播放一部影片试试。</div>}
+          {mediaEntries.map((m: MediaMark) => (
+            <div className="dbg-entry" key={m.id}>
+              <div className="dbg-row">
+                <span style={{ color: m.kind === 'fail' ? 'var(--danger)' : m.kind === 'warn' ? '#f0a020' : 'var(--ok)' }}>●</span>
+                <span className="dbg-url">{m.tag}</span>
+                <span className="dbg-meta">{m.kind.toUpperCase()}</span>
+              </div>
+              <div className="dbg-ts">{fmtTime(m.ts)} · {m.text}</div>
             </div>
-            <div className="dbg-ts">{fmtTime(e.ts)}{e.error ? ' · ' + e.error : ''}</div>
-            {showPreview && e.preview && <pre className="dbg-preview">{e.preview}</pre>}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="dbg-list">
+          {entries.length === 0 && <div className="home-loading">暂无请求，去搜索或播放试试。</div>}
+          {entries.map((e: DebugEntry) => (
+            <div className="dbg-entry" key={e.id}>
+              <div className="dbg-row">
+                <span style={{ color: e.ok ? 'var(--ok)' : 'var(--danger)' }}>●</span>
+                <span className="dbg-url">{e.method} {e.url}</span>
+                <span className="dbg-meta">{e.status ? `HTTP ${e.status} · ` : ''}{e.durationMs}ms</span>
+              </div>
+              <div className="dbg-ts">{fmtTime(e.ts)}{e.error ? ' · ' + e.error : ''}</div>
+              {showPreview && e.preview && <pre className="dbg-preview">{e.preview}</pre>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

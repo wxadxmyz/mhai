@@ -34,7 +34,7 @@ export function createAlistSource(cfg: SourceConfig): MediaSource {
         headers,
         body: { path, page: 1, per_page: 100, refresh: false },
       }),
-      6000,
+      10000, // 第6条(v1.0.11)：网盘目录展开放宽到 10s，减少慢盘被误判失败
     );
     const content = data?.data?.content ?? [];
     for (const f of content) {
@@ -60,7 +60,7 @@ export function createAlistSource(cfg: SourceConfig): MediaSource {
           headers,
           body: { parent: mountPath, keywords: keyword, page: 1, per_page: 50 },
         }),
-        8000,
+        12000, // 第6条(v1.0.11)：网盘站常比采集站慢，8s 容易误判失败→站点"搜了却不显示"
       );
       const hits = data?.data?.content ?? [];
       const out: MediaItem[] = [];
@@ -70,10 +70,20 @@ export function createAlistSource(cfg: SourceConfig): MediaSource {
           out.push(toItem(f, f.parent ?? mountPath));
         } else if (f.is_dir || f.type === 1) {
           // 文件夹：递归展开取里面的视频
+          const before = out.length;
           try {
             await expandFolder(`${normPath(f.parent ?? mountPath)}/${f.name}`, 1, out);
           } catch {
             /* 单个文件夹展开失败不影响其它命中 */
+          }
+          // 第6条(v1.0.11)：展开失败/超时导致 0 视频时，至少把文件夹本身作为条目上屏，
+          // 并在标题标注「文件夹」——用户能看到站确实搜到了片，点进去还能浏览目录。
+          if (out.length === before) {
+            out.push({
+              ...toItem(f, f.parent ?? mountPath),
+              title: `${f.name}（文件夹 · 点开浏览）`,
+              raw: { ...f, isDirEntry: true },
+            });
           }
         }
       }
