@@ -37,6 +37,25 @@ async function fetchLiveText(url: string, headers?: Record<string, string>): Pro
   }
 }
 
+/**
+ * v1.0.13 第6条：直播订阅源健康探测。
+ * 抓取订阅地址文本并解析，能拿到至少一条频道视为正常。
+ * 用于源管理「添加时检测」——lives-direct 没有 createSource 工厂分支，
+ * 必须走这条专用通道，否则会被当未知类型误判为异常。
+ */
+export async function probeLiveSubscription(url: string): Promise<boolean> {
+  if (!url) return false;
+  try {
+    const text = await fetchLiveText(url);
+    if (!text || !text.trim()) return false;
+    // 纯 m3u8 单流或 m3u/txt 订阅列表：能解析出至少一条即算正常。
+    if (parseLiveText(text, url).length > 0) return true;
+    return isDirectPlayableUrl(url);
+  } catch {
+    return false;
+  }
+}
+
 /** 判断 url 是否为「可直接播放的媒体流」（而非需要展开的 m3u/txt 订阅列表）。 */
 export function isDirectPlayableUrl(url: string): boolean {
   const u = (url || '').split('?')[0].toLowerCase();

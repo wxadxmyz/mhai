@@ -183,15 +183,18 @@ export function PhonePlayer({
   const hideTimer = useRef<number | undefined>(undefined);
   const tipTimer = useRef<number | undefined>(undefined);
   // 第9条(v1.0.10)：缩放模式写到共享 video（切到横屏后由横屏接管 objectFit）。
+  // v1.0.13 第3条：加宿主隔离——只有竖屏宿主真正持有 video 时才写缩放。
+  // 进横屏后 video 被移到横屏宿主，竖屏 effect 即使因 paused/zoomIdx 变化重跑，
+  // 也不会把 cover 写回覆盖横屏的 contain（否则字幕被裁、画面放大）。
   useEffect(() => {
     const v = videoRef.current;
-    if (v && !paused) {
+    if (v && !paused && hostRef.current && v.parentElement === hostRef.current) {
       v.style.width = '100%';
       v.style.height = '100%';
       v.style.objectFit = ZOOMS[zoomIdx];
       v.style.background = '#000';
     }
-  }, [videoRef, zoomIdx, paused]);
+  }, [videoRef, zoomIdx, paused, hostRef]);
   const episodes = groups[lineIdx] ?? [];
   const ep = episodes[epIdx];
   const ZOOMS = ['contain', 'cover', 'fill', 'none'] as const;

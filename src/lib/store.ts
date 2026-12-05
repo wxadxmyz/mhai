@@ -27,6 +27,25 @@ interface StoreState {
 
 const stores = new Map<string, { state: StoreState; listeners: Set<Listener> }>();
 
+// v1.0.13 第1/2条：原生 hydrate 竞态防护。
+// - hydratedOnce：hydrate 只允许成功执行一次，避免主题色变化等触发重复覆盖。
+// - userTouched：一旦用户增删改源，内存态即为权威，hydrate 不得再用旧快照覆盖。
+// - hydratePromise：并发调用共享同一次读取。
+let hydratedOnce = false;
+let userTouched = false;
+let hydratePromise: Promise<void> | null = null;
+
+/** 安全通知：单个 listener 抛错不能中断整条通知链（否则 commit 抛出、调用方的关弹窗语句不执行）。 */
+function notify(store: { state: StoreState; listeners: Set<Listener> }) {
+  store.listeners.forEach((l) => {
+    try {
+      l();
+    } catch {
+      /* ignore：某个消费者渲染异常不影响其它订阅者 */
+    }
+  });
+}
+
 function readPersisted(appKey: string): SourceConfig[] {
   try {
     const raw = localStorage.getItem(PREFIX + appKey);
@@ -56,6 +75,11 @@ function getStore(appKey: string) {
   return s;
 }
 
+// v1.0.13 第1/2条：原生文件写入串行队列。
+// 连续快速 add/remove 会产生多次异步写，若不排队，先发起的写可能后落盘、
+// 用旧快照覆盖新数据（表现：删了又出现、数量对不上）。队列保证按调用顺序落盘。
+let persistChain: Promise<void> = Promise.resolve();
+
 function persist(appKey: string, sources: SourceConfig[]) {
   const json = JSON.stringify(sources);
   try {
@@ -65,10 +89,11 @@ function persist(appKey: string, sources: SourceConfig[]) {
   }
   // v1.0.12 第9条：同时写原生持久化（AppConfig 目录），清 WebView 缓存/localStorage 后仍能恢复。
   // 所有 appKey 共用一份原生文件（当前实际只有 'video' 一把，安全）；异步写不阻塞 UI。
-  void writeSourcesPersisted(json);
+  persistChain = persistChain.then(() => writeSourcesPersisted(json)).catch(() => undefined);
 }
 
 function commit(appKey: string, next: SourceConfig[]) {
+  userTouched = true;
   const s = getStore(appKey);
   s.state = { sources: next };
   persist(appKey, next);
@@ -78,7 +103,7 @@ function commit(appKey: string, next: SourceConfig[]) {
   } catch {
     /* ignore */
   }
-  s.listeners.forEach((l) => l());
+  notify(s);
 }
 
 /**
@@ -86,27 +111,35 @@ function commit(appKey: string, next: SourceConfig[]) {
  * 原生文件是权威（不会被清 WebView 缓存/后台回收误清）；localStorage 只是同步 UI 镜像。
  * 若原生文件有内容，覆盖内存态并回写 localStorage，保证「清后台再开」源不丢。
  */
-export async function hydratePersistedSources(appKey: string): Promise<void> {
-  const raw = await readSourcesPersisted();
-  if (!raw) return;
-  try {
-    const list = JSON.parse(raw);
-    if (!Array.isArray(list)) return;
-    const filtered = list.filter(
-      (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
-    );
-    // 内存态若已和用户当前操作一致则不覆盖；这里以原生为准
-    const s = getStore(appKey);
-    s.state = { sources: filtered };
+export function hydratePersistedSources(appKey: string): Promise<void> {
+  // 只跑一次；并发调用共享同一 Promise；用户已操作则直接跳过覆盖。
+  if (hydratedOnce || userTouched) return Promise.resolve();
+  if (hydratePromise) return hydratePromise;
+  hydratePromise = (async () => {
     try {
-      localStorage.setItem(PREFIX + appKey, JSON.stringify(filtered));
+      const raw = await readSourcesPersisted();
+      // 读取期间用户可能已经增删改 —— 此时内存态为权威，绝不再用旧快照覆盖。
+      if (!raw || userTouched) return;
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return;
+      const filtered = list.filter(
+        (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
+      );
+      const s = getStore(appKey);
+      s.state = { sources: filtered };
+      try {
+        localStorage.setItem(PREFIX + appKey, JSON.stringify(filtered));
+      } catch {
+        /* ignore */
+      }
+      notify(s);
     } catch {
-      /* ignore */
+      /* ignore：原生文件损坏则用 localStorage 的现有值 */
+    } finally {
+      hydratedOnce = true;
     }
-    s.listeners.forEach((l) => l());
-  } catch {
-    /* ignore：原生文件损坏则用 localStorage 的现有值 */
-  }
+  })();
+  return hydratePromise;
 }
 
 export function useSources(appKey: string) {

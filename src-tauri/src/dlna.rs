@@ -28,6 +28,14 @@ MAN: \"ssdp:discover\"\r\n\
 MX: 3\r\n\
 ST: urn:schemas-upnp-org:service:AVTransport:1\r\n\r\n";
 
+// v1.0.13 第9条：补一条 ssdp:all 探测。部分电视/盒子只在 ssdp:all 下应答，
+// 只搜 AVTransport 会一台都发现不到。两条一起发，去重后合并。
+const SSDP_MSG_ALL: &str = "M-SEARCH * HTTP/1.1\r\n\
+HOST: 239.255.255.250:1900\r\n\
+MAN: \"ssdp:discover\"\r\n\
+MX: 3\r\n\
+ST: ssdp:all\r\n\r\n";
+
 // ─────────────────────────────────────────────────────────────
 // v1.0.12 第7条：Android 多播锁（WifiManager.MulticastLock）
 // Android 默认丢弃入站组播包，SSDP 设备应答收不到 → 一台都搜不到。
@@ -131,10 +139,30 @@ pub(crate) async fn dlnascan(
         .await
         .map_err(|e| e.to_string())?;
     socket.set_broadcast(true).map_err(|e| e.to_string())?;
-    socket
-        .send_to(SSDP_MSG.as_bytes(), SSDP_ADDR)
-        .await
-        .map_err(|e| e.to_string())?;
+
+    // v1.0.13 第9条：加入 SSDP 组播组——这是"一台都搜不到"的关键根因。
+    // 只 bind + set_broadcast 只能发出 M-SEARCH，却没有订阅 239.255.255.250 组，
+    // 设备发往该组的应答会被内核丢弃。join_multicast_v4 后本地 socket 才真正接收组播。
+    // interface 用 0.0.0.0 交给系统按默认路由选网卡（多网卡/USB 网卡环境下更稳）。
+    {
+        use std::net::Ipv4Addr;
+        let group: Ipv4Addr = "239.255.255.250".parse().unwrap();
+        let any: Ipv4Addr = "0.0.0.0".parse().unwrap();
+        // 加入失败不致命：部分设备只回单播，仍可能发现到；记录但不中断扫描。
+        let _ = socket.join_multicast_v4(group, any);
+        // M-SEARCH 是组播包，TTL 至少 2 才能跨本地网段。
+        let _ = socket.set_multicast_ttl_v4(2);
+    }
+
+    // 两类探测都发，提升不同设备的发现率（对端按 ST 决定是否应答）。
+    for msg in [SSDP_MSG, SSDP_MSG_ALL] {
+        let _ = socket.send_to(msg.as_bytes(), SSDP_ADDR).await;
+    }
+    // 弱网下电视应答慢，间隔 300ms 再补发一轮，减少漏检。
+    let _ = tokio::time::sleep(Duration::from_millis(300)).await;
+    for msg in [SSDP_MSG, SSDP_MSG_ALL] {
+        let _ = socket.send_to(msg.as_bytes(), SSDP_ADDR).await;
+    }
 
     let mut buf = [0u8; 4096];
     let mut locations: Vec<String> = Vec::new();

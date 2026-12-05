@@ -1,5 +1,5 @@
 // 手机端横屏播放器：1:1 原型 §7 fsPlayer（画面在手机框内旋转90°）。点播+直播双模式。
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { LiveChannelSource, MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
@@ -101,12 +101,16 @@ export function PhoneLandscape({
   const videoRef = sharedVideoRef;
   // 横屏接管共享 video 的 object-fit（画面尺寸 SIZES）。
   // v1.0.12 第2条：直播模式强制 contain 完整显示、不裁字幕；第3条：点播默认档也为 contain。
-  useEffect(() => {
+  // v1.0.13 第3条：改用 useLayoutEffect 在绘制前写；点播默认档(size=0)与直播都强制
+  // contain 保字幕完整。注意不在这里判断宿主——子组件 layout effect 早于父组件 PhoneApp
+  // 的 appendChild，宿主尚未切换；真正的宿主切换与兜底写在 PhoneApp 的 layout effect 里。
+  useLayoutEffect(() => {
     const v = videoRef.current;
     if (v) {
       v.style.width = '100%';
       v.style.height = '100%';
-      v.style.objectFit = mode === 'live' ? 'contain' : SIZES[size].fit;
+      // 默认档(size=0)与直播强制 contain；用户主动选填充/剪裁时才按 SIZES。
+      v.style.objectFit = mode === 'live' || size === 0 ? 'contain' : SIZES[size].fit;
       v.style.background = '#000';
     }
   }, [videoRef, size, mode]);

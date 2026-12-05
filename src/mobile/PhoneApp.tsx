@@ -82,6 +82,10 @@ export function PhoneApp() {
     if (!v) return;
     const host = landscape ? landscapeHostRef.current : portraitHostRef.current;
     if (host && v.parentElement !== host) host.appendChild(v);
+    // v1.0.13 第3条：宿主切换后在绘制前用形态兜底写 objectFit——
+    // 横屏一律 contain（字幕完整、不放大裁切），彻底压掉竖屏残留的 cover。
+    // 竖屏不在这里写，交给 PhonePlayer 的缩放 effect（用户可选原始/适应/拉伸/裁剪）。
+    if (landscape) v.style.objectFit = 'contain';
   }, [landscape, screen]);
   // 销毁共享 video 的 hls，避免内存泄漏 / 后台继续发声。
   // v1.0.12 第1条：直播竖屏也用共享 video，因此只要还在 player/live 两个 screen
@@ -623,8 +627,11 @@ export function PhoneApp() {
             />
           )}
 
-          {/* 通用底部浮层 / 居中弹窗。第21条：投屏浮层改成"添加源"那种居中弹窗大小。 */}
-          {sheet && sheet.title === '投屏' ? (
+          {/* 通用底部浮层 / 居中弹窗。第21条：投屏浮层改成"添加源"那种居中弹窗大小。
+              v1.0.13 第7条：竖屏入口传的 title 是"投屏-底部"，之前落到底部 .sheet 分支，
+              容器没有 .cast-cbox → 所有投屏透明化 CSS 没命中 → cs-state 深色方块裸露。
+              统一让两个入口都走居中 .cast-cbox，深色方块消除。 */}
+          {sheet && (sheet.title === '投屏' || sheet.title === '投屏-底部') ? (
             <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && closeOv()}>
               <div className="cbox cast-cbox" id="ovSheet">
                 <h4>{sheet.title}</h4>

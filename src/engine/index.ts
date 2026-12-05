@@ -4,7 +4,7 @@ import { createMockSource } from '@/engine/adapters/mock';
 import { createTvboxSource, expandTvboxSpiders, findSubConfigById } from '@/engine/adapters/tvbox';
 import { createJsSource } from '@/engine/adapters/js';
 import { createNormalSource } from '@/engine/adapters/normal';
-import { expandLiveLine, type LiveGroup } from '@/engine/live';
+import { expandLiveLine, probeLiveSubscription, type LiveGroup } from '@/engine/live';
 import { withTimeout } from '@/engine/http';
 // V4.5.8 #16：弹幕自动注入包装层依赖
 import { fetchDanmaku, getDanmakuConfig } from '@/engine/danmaku';
@@ -12,7 +12,7 @@ import { LiveChannelSource, MediaItem, MediaSource, SourceConfig, MediaType } fr
 
 export * from '@/engine/types';
 // 直播解析：订阅 m3u/txt → 真实频道（三端播放器统一入口）。
-export { parseLiveText, expandLiveLine, isDirectPlayableUrl } from '@/engine/live';
+export { parseLiveText, expandLiveLine, isDirectPlayableUrl, probeLiveSubscription } from '@/engine/live';
 export type { LiveGroup } from '@/engine/live';
 // 弹幕（重写版）：导出抓取与配置，供播放器 useDanmaku hook 按片名主动拉取。
 export { fetchDanmaku, getDanmakuConfig, setDanmakuConfig, DEFAULT_DANMAKU_CONFIG } from '@/engine/danmaku';
@@ -74,6 +74,10 @@ function createSourceRaw(cfg: SourceConfig): MediaSource {
       return createNormalSource(cfg);
     case 'mock':
       return createMockSource(cfg);
+    case 'lives-direct':
+      // v1.0.13 第6条：直播源此前没有工厂分支 → 健康检测/搜索都走到 default throw，
+      // 直播源被标记"异常"。补上分支，走直播专用源（lives()/test()）。
+      return createLivesDirectSource(cfg);
     default:
       throw new Error(`未知源类型: ${(cfg as any).type}`);
   }
@@ -376,7 +380,9 @@ function createLivesDirectSource(cfg: SourceConfig): MediaSource {
       return { url: '' };
     },
     async test() {
-      return true;
+      // v1.0.13 第6条：真实探测订阅地址——能抓到文本且解析出频道才算正常，
+      // 让源管理「正常/异常」标签真实反映直播源可用性。
+      return probeLiveSubscription(cfg.baseUrl);
     },
     async lives() {
       return [{ name: cfg.name, url: cfg.baseUrl }];
