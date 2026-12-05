@@ -176,7 +176,11 @@ export async function expandLiveLine(line: LiveChannelSource): Promise<LiveChann
 
   const text = await fetchLiveText(line.url, Object.keys(inherited).length ? inherited : undefined);
   const channels = parseLiveText(text, line.url);
-  if (!channels.length) return [];
+  // v1.0.14 直播诊断：原来静默 return []，展开层看不到失败原因。抛错让
+  // aggregateLivesExpanded 的 catch 把「订阅地址 + 抓到多少字节 + 解析 0 频道」记进 errors。
+  if (!channels.length) {
+    throw new Error(`订阅展开后没有频道（抓到 ${text.length} 字节，地址 ${line.url.slice(0, 120)}）`);
+  }
   return channels.map((c) => ({
     ...c,
     group: c.group || line.name,

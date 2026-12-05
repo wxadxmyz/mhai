@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // 启动页 —— 1.6s 自动淡出 + 进度条 + 跳过按钮。
 // 第5条(v1.0.9)：中间图片改用本软件链条三角图标（public/muhai-icon.svg，随包打包）。
@@ -9,12 +9,26 @@ import { useEffect, useState } from 'react';
 type Props = {
   appName: string;
   duration?: number;
+  // v1.0.14 第1条：启动页淡出消失后回调，父级据此再挂载免责声明，保证「先启动页、后免责」顺序。
+  onFinish?: () => void;
 };
 
-export default function SplashScreen({ appName, duration = 1600 }: Props) {
+export default function SplashScreen({ appName, duration = 1600, onFinish }: Props) {
   const [closing, setClosing] = useState(false);
   const [gone, setGone] = useState(false);
   const [progress, setProgress] = useState(0);
+  const onFinishRef = useRef(onFinish);
+  onFinishRef.current = onFinish;
+
+  // v1.0.14 第1条：淡出完成只回调一次（transitionend 触发即回调；真机 transitionend 不触发时，
+  // 用 duration + 700ms 兜底），确保父级能据此挂载免责声明。
+  const finishedRef = useRef(false);
+  const finish = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    setGone(true);
+    onFinishRef.current?.();
+  };
 
   useEffect(() => {
     const start = Date.now();
@@ -26,10 +40,14 @@ export default function SplashScreen({ appName, duration = 1600 }: Props) {
     };
     rafId = requestAnimationFrame(raf);
     const t = window.setTimeout(() => setClosing(true), duration);
+    // 兜底：opacity 0.5s 淡出，若 transitionend 未触发，duration+700ms 后强制结束。
+    const t2 = window.setTimeout(finish, duration + 700);
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(t);
+      window.clearTimeout(t2);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duration]);
 
   if (gone) return null;
@@ -39,7 +57,7 @@ export default function SplashScreen({ appName, duration = 1600 }: Props) {
       className={`splash${closing ? ' hide splash--hide' : ''}`}
       aria-hidden={closing}
       onTransitionEnd={(e) => {
-        if (closing && e.propertyName === 'opacity') setGone(true);
+        if (closing && e.propertyName === 'opacity') finish();
       }}
     >
       <div className="splash-logo sp-logo">

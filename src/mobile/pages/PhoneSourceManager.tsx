@@ -85,26 +85,38 @@ export function PhoneSourceManager({
     if (!/^https?:\/\//i.test(url)) return toast('地址需以 http(s):// 开头');
     const kind = edit?.kind ?? 'vod';
     const name = editName.trim() || nameFromUrl(url, kind);
-    if (edit?.id) {
-      onUpdate(edit.id, { name, baseUrl: url });
-      toast('已保存修改');
-    } else {
-      // 第9条(v1.0.8)：直播类按内容判断——.json 配置存 tvbox，纯 .m3u 直链才存 lives-direct，
-      // 否则 all-live.json 这类 tvbox 直播配置被当单条 m3u 解析 → 直播页聚合不到频道。
-      const type = kind === 'live'
-        ? (/\.m3u8?(?:[?#]|$)/i.test(url) ? 'lives-direct' : 'tvbox')
-        : 'tvbox';
-      onAdd({ name, type, baseUrl: url, usage: kind });
-      toast(kind === 'live' ? '已添加直播源' : '已添加影视源');
-    }
+    // v1.0.14 第3/6条：先关弹窗再做数据操作 + try/finally 兜底，
+    // 避免 onAdd/onUpdate 触发的 useSyncExternalStore 同步重渲染穿插导致 setEdit(null) 丢失。
     setEdit(null);
+    try {
+      if (edit?.id) {
+        onUpdate(edit.id, { name, baseUrl: url });
+        toast('已保存修改');
+      } else {
+        // 第9条(v1.0.8)：直播类按内容判断——.json 配置存 tvbox，纯 .m3u 直链才存 lives-direct，
+        // 否则 all-live.json 这类 tvbox 直播配置被当单条 m3u 解析 → 直播页聚合不到频道。
+        const type = kind === 'live'
+          ? (/\.m3u8?(?:[?#]|$)/i.test(url) ? 'lives-direct' : 'tvbox')
+          : 'tvbox';
+        onAdd({ name, type, baseUrl: url, usage: kind });
+        toast(kind === 'live' ? '已添加直播源' : '已添加影视源');
+      }
+    } finally {
+      setEdit(null);
+    }
   };
   const confirmDel = () => {
     if (!delTarget) return;
-    onRemove(delTarget.id);
+    // v1.0.14 第3/6条：先关弹窗再做数据操作 + try/finally 兜底。
     setDelTarget(null);
     setDetail(null);
-    toast('已删除');
+    try {
+      onRemove(delTarget.id);
+      toast('已删除');
+    } finally {
+      setDelTarget(null);
+      setDetail(null);
+    }
   };
 
   const onTouchStart = (e: React.TouchEvent) => {

@@ -40,6 +40,8 @@ export function PhoneApp() {
   const { settings, update } = useSettings();
   // 真机（Tauri Android）用系统原生状态栏；浏览器原型仍画假状态栏以便对照原型。
   const nativeShell = isTauri();
+  // v1.0.14 第1条：启动页淡出完成后才挂载免责声明，保证「先启动页、后免责」顺序。
+  const [splashDone, setSplashDone] = useState(false);
   const [screen, setScreen] = useState<Screen>('home');
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
@@ -196,11 +198,18 @@ export function PhoneApp() {
     } else {
       type = guessType(url);
     }
-    store.add({ name, type, baseUrl: url, usage: addKind });
+    // v1.0.14 第2/5条：先关弹窗、清输入，再做数据操作，并用 try/finally 兜底。
+    // store.add 内部 commit→notify 会触发 useSyncExternalStore 同步重渲染，
+    // 之前把 setAddOpen(false) 放在 store.add 之后，真机上被同步渲染穿插导致关闭丢失。
     setAddOpen(false);
     setSrcUrl('');
     setSrcName('');
-    toast(`已添加「${name}」，正在聚合…`);
+    try {
+      store.add({ name, type, baseUrl: url, usage: addKind });
+      toast(`已添加「${name}」，正在聚合…`);
+    } finally {
+      setAddOpen(false);
+    }
   };
 
   const doImportFile = async (file?: File) => {
@@ -446,7 +455,7 @@ export function PhoneApp() {
         {/* 第4条(v1.0.10)：手机端启动页（1.6s 进度条+跳过，中间链条三角图标）。
             修复 v1.0.9 bug：原来写成 !nativeShell &&，真机 isTauri()=true 导致永远不渲染；
             现改为始终挂载，浏览器原型与真机都能看到启动页。 */}
-        <SplashScreen appName="幕海" />
+        <SplashScreen appName="幕海" onFinish={() => setSplashDone(true)} />
         {!nativeShell && (
           <>
             <div className="notch" />
@@ -627,11 +636,12 @@ export function PhoneApp() {
             />
           )}
 
-          {/* 通用底部浮层 / 居中弹窗。第21条：投屏浮层改成"添加源"那种居中弹窗大小。
-              v1.0.13 第7条：竖屏入口传的 title 是"投屏-底部"，之前落到底部 .sheet 分支，
-              容器没有 .cast-cbox → 所有投屏透明化 CSS 没命中 → cs-state 深色方块裸露。
-              统一让两个入口都走居中 .cast-cbox，深色方块消除。 */}
-          {sheet && (sheet.title === '投屏' || sheet.title === '投屏-底部') ? (
+          {/* 通用底部浮层 / 居中弹窗。
+              v1.0.14 第7条：撤销 v1.0.13「把竖屏投屏整块搬去居中」的改动——背景色虽好了，
+              但弹窗位置从底部跑到了中间，且居中分支直接显示内部代号「投屏-底部」。
+              现在：横屏(标题「投屏」)仍走居中 .cast-cbox；竖屏(标题「投屏-底部」)回到底部 .sheet，
+              只给容器加 .cast-cbox class 让透明化 CSS 命中消除深色方块，标题仍转换为「投屏」。 */}
+          {sheet && sheet.title === '投屏' ? (
             <div className="ov ov-center show" onClick={(e) => e.target === e.currentTarget && closeOv()}>
               <div className="cbox cast-cbox" id="ovSheet">
                 <h4>{sheet.title}</h4>
@@ -640,7 +650,7 @@ export function PhoneApp() {
             </div>
           ) : sheet ? (
             <div className="ov show" onClick={(e) => e.target === e.currentTarget && closeOv()}>
-              <div className="sheet" id="ovSheet">
+              <div className={`sheet${(sheet.title === '投屏' || sheet.title === '投屏-底部') ? ' cast-cbox' : ''}`} id="ovSheet">
                 <div className="handle" />
                 <div className="sh">
                   <h4>{sheet.title === '投屏-底部' ? '投屏' : sheet.title}</h4>
@@ -709,15 +719,17 @@ export function PhoneApp() {
           <div className={`toast${toastOn ? ' show' : ''}`}>{toastMsg}</div>
         </div>
       </div>
-      <Disclaimer
-        onAccept={() => {
-          try {
-            update({ disclaimerAccepted: true });
-          } catch {
-            /* ignore */
-          }
-        }}
-      />
+      {splashDone && (
+        <Disclaimer
+          onAccept={() => {
+            try {
+              update({ disclaimerAccepted: true });
+            } catch {
+              /* ignore */
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

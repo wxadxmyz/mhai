@@ -405,7 +405,14 @@ export async function aggregateLives(
         const src = s.type === 'lives-direct' ? createLivesDirectSource(s) : createSource(s);
         if (!src.lives) return;
         const channels = await src.lives();
-        if (channels.length) groups.push({ sourceId: s.id, sourceName: s.name, channels });
+        if (channels.length) {
+          groups.push({ sourceId: s.id, sourceName: s.name, channels });
+        } else if (s.usage === 'live' || s.type === 'lives-direct') {
+          // v1.0.14 直播诊断：声明为直播用途的源却没解析出任何订阅地址，记一条原因，
+          // 避免「空 groups + 空 errors」让用户永远看不到为什么直播页是空的。
+          // 影视 tvbox 源（无 lives[]）属正常，不记。
+          errors.push(`${s.name}：未从该源解析到任何订阅地址（检查地址是否为有效的 tvbox 配置或 m3u 订阅）`);
+        }
       } catch (e: any) {
         errors.push(`${s.name}：${e?.message ?? '直播源加载失败'}`);
       }

@@ -376,24 +376,36 @@ export function createTvboxSource(cfg: SourceConfig): MediaSource {
     // 直播源：返回配置中的 lives[]（订阅地址，由 engine/live 展开成真实频道）
     // 兼容带行注释的 TVBox 配置，并透传每条订阅自带的 ua（虎牙等源要求 okHttp UA）。
     async lives(): Promise<LiveChannelSource[]> {
+      // v1.0.14 直播诊断：原来 catch { return [] } 把抓取/解析失败静默吞掉，
+      // 导致直播页空、errors 也空，永远看不到原因。改为带原因抛出，
+      // 由 aggregateLives 的 catch 记录到错误信息里展示给用户。
+      // 注意：影视 tvbox 源也会被 isLiveSource 命中并调到这里；它们没有 lives[] 属正常，
+      // 因此「无 lives[]」仍返回空数组（不抛错），只有真正的抓取/解析失败才抛。
+      let text: string;
       try {
-        const data = JSON.parse(stripJsonComments(await fetchText(cfg.baseUrl)));
-        const arr = Array.isArray(data?.lives) ? data.lives : Array.isArray(data) ? data : [];
-        return arr
-          .filter((x: any) => x && typeof x.url === 'string' && x.url)
-          .map((x: any) => ({
-            name: String(x.name ?? '未命名'),
-            url: String(x.url),
-            type: x.type,
-            playerType: x.playerType,
-            epg: x.epg,
-            logo: x.logo,
-            ...(x.ua ? { ua: String(x.ua) } : {}),
-            ...(x.headers && typeof x.headers === 'object' ? { headers: x.headers } : {}),
-          })) as LiveChannelSource[];
-      } catch {
-        return [];
+        text = await fetchText(cfg.baseUrl);
+      } catch (e: any) {
+        throw new Error(`抓取配置失败：${e?.message ?? '网络错误'}`);
       }
+      let data: any;
+      try {
+        data = JSON.parse(stripJsonComments(text));
+      } catch (e: any) {
+        throw new Error(`配置解析失败：${e?.message ?? 'JSON 格式错误'}`);
+      }
+      const arr = Array.isArray(data?.lives) ? data.lives : Array.isArray(data) ? data : [];
+      return arr
+        .filter((x: any) => x && typeof x.url === 'string' && x.url)
+        .map((x: any) => ({
+          name: String(x.name ?? '未命名'),
+          url: String(x.url),
+          type: x.type,
+          playerType: x.playerType,
+          epg: x.epg,
+          logo: x.logo,
+          ...(x.ua ? { ua: String(x.ua) } : {}),
+          ...(x.headers && typeof x.headers === 'object' ? { headers: x.headers } : {}),
+        })) as LiveChannelSource[];
     },
   };
 }

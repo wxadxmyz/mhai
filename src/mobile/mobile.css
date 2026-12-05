@@ -1341,6 +1341,54 @@
   font-size: 12px;
   color: var(--muted);
 }
+/* v1.0.14 直播诊断：空态展开显示每条源的类型/用途/地址与失败原因 */
+.phone .live-diag {
+  margin: 8px var(--pg) 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel2);
+}
+.phone .live-diag .ld-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text2);
+  cursor: pointer;
+}
+.phone .live-diag .ld-toggle {
+  color: var(--accent);
+}
+.phone .live-diag .ld-body {
+  padding: 4px 12px 10px;
+}
+.phone .live-diag .ld-line {
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  word-break: break-all;
+}
+.phone .live-diag .ld-line b {
+  color: var(--text);
+  font-size: 12px;
+}
+.phone .live-diag .ld-meta {
+  color: var(--muted);
+}
+.phone .live-diag .ld-url {
+  color: var(--muted);
+  font-size: 10px;
+}
+.phone .live-diag .ld-err {
+  color: #e08b8b;
+}
 .phone .live-src {
   display: flex;
   align-items: center;
@@ -4128,25 +4176,26 @@
      height:100% + overflow:auto），它让 grid item 的 aspect-ratio 在该真机 WebView
      上塌陷（卡片只剩头部、往上叠）。恢复整页滚动后卡片 aspect-ratio:3/4 稳定不塌，
      且不写死 px 高度。视觉仍保持 1.0.5：子站普通灰字、选中底色、两列 grid + gap 9px。 */
-/* v1.0.13 第4条：结果页改回「左侧子菜单 + 右侧卡片各自独立滚动」，同时卡片不塌。
-   .page 由 position:absolute + inset 提供确定高度，这里不再整页滚。 */
+/* v1.0.14 第4条：撤销 v1.0.13 的「两栏各自独立滚动」——它在真机 WebView 上又让
+   grid item 的 aspect-ratio 塌陷（卡片只剩头部往上叠）。回退到 v1.0.12 已验证不塌的
+   整页滚动：右侧卡片随整页上下滑，左侧子菜单 sticky 常驻，卡片 aspect-ratio:3/4 不写死 px。 */
 .phone .page#p-result {
   display: block;
-  overflow: hidden;
+  overflow: visible;
   padding-bottom: 0;
 }
 .phone #p-result .res-body {
   display: flex;
-  align-items: stretch;
-  /* 顶部 res-top + res-count 约 78px，剩余高度给两栏各自滚动 */
-  height: calc(100% - 78px);
-  overflow: hidden;
+  align-items: flex-start;
+  overflow: visible;
 }
 .phone #p-result .src-col {
-  align-self: stretch;
-  height: 100%;
-  overflow-y: auto;
-  flex: 0 0 auto;
+  align-self: flex-start;
+  height: auto;
+  overflow: visible;
+  /* 左侧子菜单 sticky 常驻，右侧卡片整页滚动时仍可见 */
+  position: sticky;
+  top: 32px;
   padding: 6px 0 20px 8px;
 }
 /* 回退 1.0.5 子站样式：普通灰字、选中 panel2 底色，无绿字无高亮条 */
@@ -4162,21 +4211,12 @@
 }
 .phone #p-result .res-grid {
   align-self: stretch;
-  flex: 1 1 auto;
-  min-width: 0;
-  /* 独立滚动：容器有确定高度（来自 .res-body 的 stretch），overflow-y 生效。 */
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
+  height: auto;
+  overflow: visible;
   grid-template-columns: repeat(2, 1fr);
   gap: 9px;
   padding: 6px var(--pg) 20px 6px;
   align-content: start;
-}
-/* v1.0.13 第4条：grid item 默认 stretch 会覆盖 aspect-ratio 导致卡片塌陷（只剩头部往上叠）。
-   align-self:start 让卡片按宽度 × 3/4 自算高度，独立滚动下比例稳定不塌。 */
-.phone #p-result .res-grid .res-card {
-  align-self: start;
 }
 
 /* 第9条：全部站点抽屉只占屏幕底部 1/3（原内容撑满整屏） */
@@ -4290,7 +4330,8 @@
   max-height: 80vh;
   overflow-y: auto;
 }
-.phone .cast-cbox h4 {
+/* v1.0.14 第7条：h4 字号规则只认居中弹窗，避免误伤底部 .sheet 的标题样式。 */
+.phone .ov-center .cast-cbox h4 {
   font-size: 15px;
   margin: 0 0 10px;
 }
@@ -4347,9 +4388,27 @@
   border: 0 !important;
   outline: none !important;
 }
-/* v1.0.13 第7条：显式钉死 .cs-state（"正在搜索…"方块）——用户反复反馈的深色正方体
-   就是它在竖屏底部浮层里没命中透明化规则。现竖屏已统一走 cast-cbox，这里再兜底：
-   无底色、无内边距方块感，只保留转圈与文字。 */
+/* v1.0.14 第7条：竖屏投屏回到底部 .sheet（容器带 .cast-cbox）。显式钉死
+   .sheet.cast-cbox 的底板与 .cs-state（"正在搜索…"深色方块），确保后代透明化规则命中：
+   底板保持统一 var(--panel)，cs-state 无底色/无边框方块感，只保留转圈与文字。 */
+.phone .ov .sheet.cast-cbox {
+  background: var(--panel) !important;
+  box-shadow: none !important;
+}
+.phone .sheet.cast-cbox .cast-sheet,
+.phone .sheet.cast-cbox .cast-sheet * {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.phone .sheet.cast-cbox .cs-state,
+.phone .sheet.cast-cbox .cs-state.muted,
+.phone .sheet.cast-cbox .cs-list,
+.phone .sheet.cast-cbox .cs-dev {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  outline: none !important;
+}
 .phone .cast-cbox .cs-state,
 .phone .cast-cbox .cs-state.muted {
   background: transparent !important;
