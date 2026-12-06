@@ -110,11 +110,23 @@ export async function flushSourcesPersisted(): Promise<void> {
   }
 }
 
-function commit(appKey: string, next: SourceConfig[]) {
+function commit(appKey: string, next: SourceConfig[], opts: { persist?: boolean } = {}) {
   userTouched = true;
   const s = getStore(appKey);
   s.state = { sources: next };
-  persist(appKey, next);
+  // v1.0.16 第1条：health 等「运行时状态」写回时传 persist:false，只更新内存+localStorage，
+  // 不碰原生文件写队列与 lastSourcesJson。根因：加源后 health 异步 commit 会在
+  // flushSourcesPersisted() 之后再次触发原生写，搜索页加源→搜索→播放→清后台时这次写被
+  // 杀进程打断，原生文件停留在旧快照，重进丢源（直播 tab 加完停住故不丢）。
+  if (opts.persist !== false) {
+    persist(appKey, next);
+  } else {
+    try {
+      localStorage.setItem(PREFIX + appKey, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }
   // v1.0.12 第13条：源变更后统一清所有聚合缓存，首页/点播/直播重新拉取
   try {
     invalidateEngineCache();
@@ -224,6 +236,7 @@ export function useSources(appKey: string) {
             now.map((x) =>
               x.id === id ? { ...x, extra: { ...(x.extra || {}), health } } : x,
             ),
+            { persist: false }, // v1.0.16 第1条：健康状态不落原生文件，避免二次异步写覆盖
           );
         }
       })();

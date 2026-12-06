@@ -182,6 +182,9 @@ export function PhonePlayer({
   const [seekBuffering, setSeekBuffering] = useState(false);
   const [gestureTip, setGestureTip] = useState<{ text: string; id: number } | null>(null);
   const [epGroup, setEpGroup] = useState(0);
+  // v1.0.16 B3：本次起播的诊断结果（真机直接显示在选集底色框，截图即可看）。
+  // 记录 resolvePlay 的直链解析结果 / 失败原因，专治「能搜不能播」的定位。
+  const [playDiag, setPlayDiag] = useState<string>('');
   // 第9条(v1.0.10)：videoRef 改为 props 传入的共享 video（不再本地创建），
   // 所有 videoRef.current 引用自动指向 PhoneApp 持有的同一节点。
   const videoRef = sharedVideoRef;
@@ -278,7 +281,15 @@ export function PhonePlayer({
     const base: MediaItem = { ...item, playUrl: ep?.url ?? item.playUrl, id: ep?.url || item.id };
     resolvePlay(base, sources)
       .then((r) => {
-        if (!alive || !r.playUrl || !videoEl) return;
+        if (!alive) return;
+        // v1.0.16 B3：把直链解析结果写进选集框诊断（真机截图可见）。
+        if (!r.playUrl) {
+          setPlayDiag(`【${item.sourceName}】源未返回播放地址（play() 返回空）。桥/解析接口可能失败，详见开发者调试面板。`);
+          setBuffering(false);
+          return;
+        }
+        setPlayDiag(`【${item.sourceName}】已取到直链，host=${(() => { try { return new URL(r.playUrl).host; } catch { return '相对地址'; } })()}`);
+        if (!videoEl) return;
         playUrlRef.current = r.playUrl;
         // 第4/11条(v1.0.11)：点播起播上下文写进媒体链路日志
         markMedia('info', '▶ 点播起播', `${item.title} · 第${epIdx + 1}集 · 线路${lineIdx + 1} · URL=${r.playUrl.slice(0, 160)}`);
@@ -324,8 +335,11 @@ export function PhonePlayer({
         else videoEl.addEventListener('loadedmetadata', startAt, { once: true });
       })
       .catch((e: any) => {
+        if (!alive) return;
         setBuffering(false);
-        toast(e?.message || '解析播放地址失败');
+        const msg = e?.message || '解析播放地址失败';
+        setPlayDiag(`【${item.sourceName}】解析失败：${msg}`);
+        toast(msg);
       });
     // 第9条(v1.0.10)：共享 video 后 cleanup 不再 detach——切集/换线路时由
     // attachHlsWithBackend 内部先 detach 再 attach；退出播放器由 PhoneApp 统一销毁。
@@ -915,6 +929,11 @@ export function PhonePlayer({
           );
         })}
         {!episodes.length && <div className="home-loading">该源未提供选集</div>}
+        {/* v1.0.16 B3：真机实测——把本次直链解析结果直接显示在选集底色框，
+            用户点进竖屏播放页截图即可看到「源未返回播放地址/解析失败」及原因。 */}
+        {playDiag && (
+          <div className="p-play-diag" id="pPlayDiag">{playDiag}</div>
+        )}
       </div>
     </div>
   );

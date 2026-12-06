@@ -3292,6 +3292,22 @@
   word-break: break-all;
   box-sizing: border-box;
 }
+/* v1.0.16 B3：直链解析诊断——真机点进竖屏播放页即可在选集底色框看到失败原因。 */
+.phone .p-eps > .p-play-diag {
+  grid-column: 1 / -1;
+  width: auto;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 180, 0, 0.10);
+  border: 1px solid rgba(255, 180, 0, 0.35);
+  color: #ffd23f;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-all;
+  box-sizing: border-box;
+}
 
 /* ============================================================
    第8条原型：无源整页引导（照《8-幕海首页-无源与有源对比.html》.empty）
@@ -4211,6 +4227,16 @@
   -webkit-overflow-scrolling: touch;
   position: static;   /* 取消 v1.0.14 的 sticky，改为独立滚 */
   padding: 6px 0 20px 8px;
+}
+/* v1.0.16 第7条：隐藏结果页两列滚动条（保留滚动能力、不占位）。 */
+.phone #p-result .src-col,
+.phone #p-result .res-grid {
+  scrollbar-width: none;      /* Firefox */
+  -ms-overflow-style: none;   /* IE/Edge */
+}
+.phone #p-result .src-col::-webkit-scrollbar,
+.phone #p-result .res-grid::-webkit-scrollbar {
+  display: none;              /* Chrome/WebView */
 }
 /* 左侧子站样式：普通灰字、选中 panel2 底色 */
 .phone #p-result .src-col .src {

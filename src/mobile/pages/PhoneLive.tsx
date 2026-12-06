@@ -122,13 +122,27 @@ export function PhoneLive({
     if (inRoom && !landscape && v && host && v.parentElement !== host) {
       host.appendChild(v);
     }
+    // v1.0.16 第4条：直播竖屏首次挂载即写 contain，避免沿用上一次横屏/点播的
+    // objectFit 导致「初次画面放大占小块」（转一圈横屏再回竖屏才正常）。
+    if (inRoom && !landscape && v) {
+      v.style.width = '100%';
+      v.style.height = '100%';
+      v.style.objectFit = 'contain';
+      v.style.background = '#000';
+    }
   }, [inRoom, landscape, videoRef, hostRef]);
 
   useEffect(() => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
     const onPlaying = () => setBuffering(false);
-    const onWaiting = () => setBuffering(true);
+    // v1.0.16 新增：点一下画面后又变「加载中」但有声音——根因是等待事件误触发。
+    // 有声音说明分片已在缓冲（readyState>=HAVE_FUTURE_DATA=3），此时忽略 waiting，
+    // 不再用「加载中」遮罩盖住正常播放的画面。
+    const onWaiting = () => {
+      if (videoEl.readyState >= 3) return;
+      setBuffering(true);
+    };
     videoEl.addEventListener('playing', onPlaying);
     videoEl.addEventListener('waiting', onWaiting);
     return () => {
@@ -213,20 +227,29 @@ export function PhoneLive({
         ) : (
           <div className="live-hint">选择频道进入播放室</div>
         )}
-        {allChannels.length > 0 && (
-          <div className="live-quick" onClick={() => setInRoom(true)}>
+        {/* v1.0.16 第2条：一源一卡——每个直播源一个独立入口，点进去看该源频道。
+            原单一「进入直播」把多源频道合并，2 个源只显示 1 个入口。 */}
+        {groups.map((g) => (
+          <div
+            className="live-quick"
+            key={g.sourceId}
+            onClick={() => {
+              setInRoom(true);
+              if (g.channels[0]) playChannel(g.channels[0]);
+            }}
+          >
             <span className="ib">
               <PhoneIcon name="i-live" />
             </span>
             <span className="body">
-              <b>进入直播</b>
-              <small>{allChannels.length} 个频道 · {cats.length - 1 || 1} 个分类</small>
+              <b>{g.sourceName}</b>
+              <small>{g.channels.length} 个频道 · 点击进入</small>
             </span>
             <span className="chev">
               <PhoneIcon name="i-chev" />
             </span>
           </div>
-        )}
+        ))}
       </div>
     );
   }

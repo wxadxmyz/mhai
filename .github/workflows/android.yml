@@ -821,6 +821,14 @@ jobs:
           cat > "$RES_DIR/network_security_config.xml" << 'XMLEOF'
           <?xml version="1.0" encoding="utf-8"?>
           <network-security-config>
+              <!-- V1.0.16 第5条：全局允许明文 HTTP。CCTV/部分卫视直播源是 http:// 直链，
+                   Android 9+ 默认禁止明文导致一直转圈；base-config 优先级高于
+                   build.gradle 的 usesCleartextTraffic=false，确保 release 也能播。 -->
+              <base-config cleartextTrafficPermitted="true">
+                  <trust-anchors>
+                      <certificates src="system" />
+                  </trust-anchors>
+              </base-config>
               <domain-config cleartextTrafficPermitted="true">
                   <domain includeSubdomains="false">127.0.0.1</domain>
                   <domain includeSubdomains="false">localhost</domain>

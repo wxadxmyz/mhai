@@ -16,6 +16,7 @@
 // ============================================================================
 
 import { invoke } from '@tauri-apps/api/core';
+import { markMedia } from '@/lib/mediaProbe';
 
 /** 弹幕源配置（从 all-sources.json 的特殊条目解析而来） */
 export interface DanmakuConfig {
@@ -219,13 +220,22 @@ async function fetchText(url: string, headers: Record<string, string>, timeout =
  * @returns 弹幕文本数组；失败返回空数组（静默降级，不影响播放）
  */
 export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmakuConfig()): Promise<string[]> {
-  if (!cfg?.enabled || !title) return [];
+  // v1.0.16 A8：弹幕全链路诊断——开发者调试面板可见每一步卡点。
+  const diag = (tag: string, text: string) => markMedia('info', '弹幕·' + tag, text);
+  if (!cfg?.enabled || !title) {
+    diag('未启用', `enabled=${cfg?.enabled} title=${title || '(空)'}`);
+    return [];
+  }
   const maxCount = cfg.maxCount ?? 300;
   const minSim = cfg.minSimilarity ?? 0.2;
   const cacheHours = cfg.cacheHours ?? 24;
 
   const cached = cacheGet(title, cacheHours);
-  if (cached) return cached;
+  if (cached) {
+    diag('命中缓存', `「${title}」 ${cached.length} 条`);
+    return cached;
+  }
+  diag('开始拉取', `「${title}」 minSim=${minSim} maxCount=${maxCount}`);
 
   try {
     // 1) 搜索视频（B站风控：需 Referer + buvid3 cookie）
@@ -238,9 +248,21 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmak
       Cookie: `buvid3=${randomBuvid()}`,
     };
     const searchText = await fetchText(searchUrl, searchHeaders);
-    if (!searchText) return [];
-    const searchJson = JSON.parse(searchText);
+    if (!searchText) {
+      diag('搜索空', `fetchtext 返回空串（接口被拦/超时）· ${searchUrl}`);
+      return [];
+    }
+    diag('搜索响应', `收到 ${searchText.length} 字节 · 前80字=${searchText.slice(0, 80)}`);
+    let searchJson: any;
+    try {
+      searchJson = JSON.parse(searchText);
+    } catch (e) {
+      diag('解析失败', `搜索响应非 JSON：${String(e)} · 前120字=${searchText.slice(0, 120)}`);
+      return [];
+    }
+    const code = searchJson?.code;
     const results: any[] = searchJson?.data?.result ?? [];
+    diag('搜索结果', `code=${code} results=${results.length}（code=-412 即B站风控）`);
     if (!results.length) return [];
 
     // 2) 选标题最相似的视频（避免搜到解说/混剪）
@@ -253,11 +275,15 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmak
         best = r;
       }
     }
+    diag('相似度', `最高分=${bestScore.toFixed(3)} 阈值=${minSim} 命中=${best?.title ?? '(无)'}`.slice(0, 180));
     if (!best || bestScore < minSim) return [];
 
     // 3) 拿 cid（搜索结果里通常不直接给，用 bvid 换）
     const bvid = best.bvid;
-    if (!bvid) return [];
+    if (!bvid) {
+      diag('无bvid', `最佳结果缺 bvid`);
+      return [];
+    }
     const viewUrl = `https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`;
     const viewText = await fetchText(viewUrl, {
       'User-Agent': BILI_UA,
@@ -265,14 +291,28 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmak
       Cookie: `buvid3=${randomBuvid()}`,
     });
     if (!viewText) return [];
-    const viewJson = JSON.parse(viewText);
+    let viewJson: any;
+    try {
+      viewJson = JSON.parse(viewText);
+    } catch {
+      diag('cid解析失败', `view 响应非 JSON：${viewText.slice(0, 80)}`);
+      return [];
+    }
     const cid = viewJson?.data?.cid;
-    if (!cid) return [];
+    if (!cid) {
+      diag('无cid', `code=${viewJson?.code} bvid=${bvid}`);
+      return [];
+    }
+    diag('拿到cid', `bvid=${bvid} cid=${cid}`);
 
     // 4) 取弹幕 XML
     const xmlUrl = `https://comment.bilibili.com/${cid}.xml`;
     const xml = await fetchText(xmlUrl, { 'User-Agent': BILI_UA });
-    if (!xml) return [];
+    if (!xml) {
+      diag('弹幕XML空', `cid=${cid} 的弹幕接口返回空`);
+      return [];
+    }
+    diag('弹幕XML', `cid=${cid} 收到 ${xml.length} 字节`);
     // 解析 <d p="...">弹幕文本</d>，反转义 HTML 实体
     const matches = xml.match(/<d\s+p="[^"]*">([^<]*)<\/d>/g) ?? [];
     const items = matches
@@ -289,10 +329,12 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmak
       .filter(Boolean)
       .slice(0, maxCount);
 
+    diag('完成', `「${title}」 解析出 ${items.length} 条弹幕${items.length ? '（已缓存）' : '（0条，检查XML格式）'}`);
     if (items.length) cacheSet(title, items, cacheHours);
     return items;
-  } catch {
+  } catch (e) {
     // 网络失败 / 风控 / 解析失败：静默降级，绝不影响播放
+    diag('异常', `「${title}」 ${String(e)}`);
     return [];
   }
 }

@@ -36,6 +36,12 @@ export function PhoneApp() {
   // 杜绝"点横屏变电脑界面"以及随之而来的返回栈丢失（P71/P92）
   lockPhoneMode();
   const store = useSources('video');
+  // v1.0.16 第2条：搜索/结果页只认「影视源」口径，直播源（usage=live 或 lives-direct）
+  // 不参与。根因：此前结果页直接拿 store.sources（含直播源 gitee），左侧子站就冒出 gitee；
+  // 而搜索页 hasSources 也把直播源算进去，导致「加过直播源就不显示添加影视源引导」。
+  const vodSources = store.sources.filter(
+    (s) => s.usage !== 'live' && s.type !== 'lives-direct' && s.enabled !== false,
+  );
   const library = useLibrary('video');
   const { settings, update } = useSettings();
   // 真机（Tauri Android）用系统原生状态栏；浏览器原型仍画假状态栏以便对照原型。
@@ -82,7 +88,11 @@ export function PhoneApp() {
   useLayoutEffect(() => {
     const v = sharedVideoRef.current;
     if (!v) return;
-    const host = landscape ? landscapeHostRef.current : portraitHostRef.current;
+    // v1.0.16 新增：直播竖屏播放室用 liveHostRef（不是 portraitHostRef）。
+    // 原实现竖屏一律选 portraitHostRef，直播横屏退出后 video 被塞进点播宿主
+    // （screen=live 时该宿主未挂载 → video 脱离文档 → 画面放大/字幕丢失）。
+    const portraitTarget = screen === 'live' ? liveHostRef.current : portraitHostRef.current;
+    const host = landscape ? landscapeHostRef.current : portraitTarget;
     if (host && v.parentElement !== host) host.appendChild(v);
     // v1.0.15 第3条：这里只做宿主切换（appendChild），不再写 objectFit。
     // 原因：React layoutEffect 顺序是「子先父后」，本 effect 在 PhoneLandscape 的尺寸
@@ -294,11 +304,8 @@ export function PhoneApp() {
     const kw = (q || '').trim();
     if (!kw) return;
     library.addSearch(kw);
-    // 只有影视源（usage!=='live'）才算「有源」；直播源不算搜索源。
-    const hasVod = store.sources.some((s) => {
-      const isLive = s.usage === 'live' || (!s.usage && s.type === 'lives-direct');
-      return !isLive && s.enabled !== false;
-    });
+    // v1.0.16 第2条：统一用 vodSources 口径（影视源），直播源不算搜索源。
+    const hasVod = vodSources.length > 0;
     if (!hasVod) {
       // 无源：带片名进搜索页，空态里显示「添加影视源」按钮。
       setQuery(kw);
@@ -490,14 +497,14 @@ export function PhoneApp() {
               }}
               onClose={closeSearch}
               initialQuery={query}
-              hasSources={store.sources.length > 0}
+              hasSources={vodSources.length > 0}
               onAddSource={openAdd}
             />
           )}
           {screen === 'result' && (
             <PhoneResult
               keyword={query}
-              sources={store.sources}
+              sources={vodSources}
               onOpenDetail={openDetail}
               onBack={closeSearch}
               onSearch={openSearch}
