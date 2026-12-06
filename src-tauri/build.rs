@@ -13,6 +13,10 @@ fn main() {
                     "fetchsource",
                     "fetchimage",
                     "fetchmedia",
+                    // V1.0.15：弹幕/直播订阅抓取走后端 RAW_CLIENT 手动解压（B站 raw-deflate），
+                    // 前端 danmaku.ts/live.ts 已 invoke('fetchtext')，此前 build.rs 漏列 →
+                    // 权限文件未生成、default.json 加 allow-fetchtext 会构建期 panic。补上。
+                    "fetchtext",
                     "spiderrun",
                     "drpy3run",
                     "dlnascan",
