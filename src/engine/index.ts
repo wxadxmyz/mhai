@@ -4,7 +4,7 @@ import { createMockSource } from '@/engine/adapters/mock';
 import { createTvboxSource, expandTvboxSpiders, findSubConfigById } from '@/engine/adapters/tvbox';
 import { createJsSource } from '@/engine/adapters/js';
 import { createNormalSource } from '@/engine/adapters/normal';
-import { expandLiveLine, probeLiveSubscription, type LiveGroup } from '@/engine/live';
+import { expandLiveLine, probeLiveSubscription, errText, type LiveGroup } from '@/engine/live';
 import { withTimeout } from '@/engine/http';
 // V4.5.8 #16：弹幕自动注入包装层依赖
 import { fetchDanmaku, getDanmakuConfig } from '@/engine/danmaku';
@@ -414,7 +414,8 @@ export async function aggregateLives(
           errors.push(`${s.name}：未从该源解析到任何订阅地址（检查地址是否为有效的 tvbox 配置或 m3u 订阅）`);
         }
       } catch (e: any) {
-        errors.push(`${s.name}：${e?.message ?? '直播源加载失败'}`);
+        // v1.0.15 第2条：统一序列化，避免 Tauri 字符串 rejection 被吞成兜底文案。
+        errors.push(`${s.name}：${errText(e) || '直播源加载失败'}`);
       }
     }),
   );
@@ -454,7 +455,9 @@ export async function aggregateLivesExpanded(
       const results = await Promise.all(
         g.channels.map((line) =>
           expandLiveLine(line).catch((e: any) => {
-            errors.push(`${g.sourceName} / ${line.name}：${e?.message ?? '订阅加载失败'}`);
+            // v1.0.15 第2条：用 errText 序列化，字符串 rejection / Error / 对象都能读出真实原因，
+            // 不再一律显示兜底的「订阅加载失败」。
+            errors.push(`${g.sourceName} / ${line.name}：${errText(e) || '订阅加载失败'}`);
             return [] as LiveChannelSource[];
           }),
         ),

@@ -7,6 +7,8 @@ import { markMedia } from '@/lib/mediaProbe';
 import { downloadStore } from '@/lib/downloads';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
 import { getSettings, updateSettingsGlobal, useSettings } from '@/lib/settings';
+import { useDanmakuText } from '@/lib/useDanmaku';
+import { DanmakuLayer } from '@/shared/components/Danmaku';
 import type { PlaybackSnapshot } from '../playback';
 import { fmtClock, lineGroupsOf, epGroupSize, isLongEpName, epLabel } from '../common';
 import { gradientFor } from '@/lib/cover';
@@ -148,6 +150,9 @@ export function PhonePlayer({
 }) {
   // 播放器期间禁用边缘滑动返回，画面内左右滑专用于快进/快退
   useDisableSwipeBack();
+  // v1.0.15 第7条：弹幕开关（默认开，读全局设置），按片名拉取 B 站弹幕。
+  const [danmu, setDanmu] = useState<boolean>(() => !!getSettings().enableDanmaku);
+  const { items: danmuItems } = useDanmakuText(item?.title, danmu && !!item);
   const groups = useMemo(() => lineGroupsOf(item), [item]);
   const [lineIdx, setLineIdx] = useState(playback.lineIdx);
   const [epIdx, setEpIdx] = useState(playback.epIdx);
@@ -620,6 +625,15 @@ export function PhonePlayer({
           <div className="p-seek-buf"><span className="spin" />加载中</div>
         )}
         {gestureTip && <div className="p-gesture-tip" key={gestureTip.id}>{gestureTip.text}</div>}
+        {/* v1.0.15 第7条：竖屏弹幕层——开关开且有弹幕时飘屏，盖在画面上、不挡控制栏 */}
+        {danmu && danmuItems.length > 0 && (
+          <DanmakuLayer
+            active={playing}
+            seed={`${item?.id || ''}-${epIdx}`}
+            items={danmuItems}
+            style={getSettings().danmakuStyle}
+          />
+        )}
         <div className="p-top">
           <button className="back" onClick={onClose} aria-label="返回">
             <PhoneIcon name="i-back" />
@@ -630,6 +644,20 @@ export function PhonePlayer({
             </div>
             <div className="res-tag" id="pRes">{qualityLabel}</div>
           </div>
+          {/* v1.0.15 第7条：弹幕开关（投屏左侧），点一下开/关，默认开 */}
+          <button
+            className={`act${danmu ? ' on' : ''}`}
+            onClick={() => {
+              const next = !danmu;
+              setDanmu(next);
+              updateSettingsGlobal({ enableDanmaku: next });
+              toast(next ? '弹幕已开' : '弹幕已关');
+            }}
+            aria-label={danmu ? '关闭弹幕' : '开启弹幕'}
+            title={danmu ? '弹幕开' : '弹幕关'}
+          >
+            <PhoneIcon name="i-danmu" />
+          </button>
           <button
             className="act"
             onClick={() => openSheet('投屏-底部', <PhoneCastSheet videoUrl={playUrlRef.current} toast={toast} />)}

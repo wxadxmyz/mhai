@@ -15,6 +15,24 @@ import type { LiveChannelSource } from '@/engine/types';
 // 订阅文本抓取：优先后端代理（Gitee raw 302 → 签名 CDN，浏览器裸 fetch 会被 CORS 拦），
 // 非 Tauri 环境降级原生 fetch。带超时，避免单条坏源拖垮整个列表。
 // ─────────────────────────────────────────────────────────────
+/**
+ * v1.0.15 第2条：统一的错误序列化。
+ * Tauri 把 Rust 的 Err(String) 当 rejection 抛给前端时，e 本身是字符串（没有 .message）；
+ * 直接读 e?.message 会拿到 undefined → 诊断只剩兜底文案「订阅加载失败」。
+ * 这里把字符串 / Error / 任意对象都转成可读文案，保证真实失败原因能透到诊断区。
+ */
+export function errText(e: any): string {
+  if (e == null) return '';
+  if (typeof e === 'string') return e;
+  if (e instanceof Error) return e.message || String(e);
+  if (typeof e?.message === 'string' && e.message) return e.message;
+  try {
+    return JSON.stringify(e);
+  } catch {
+    return String(e);
+  }
+}
+
 async function fetchLiveText(url: string, headers?: Record<string, string>): Promise<string> {
   let lastErr: any;
   try {
@@ -25,6 +43,8 @@ async function fetchLiveText(url: string, headers?: Record<string, string>): Pro
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error('代理超时')), 15000)),
     ]);
     if (text) return text;
+    // v1.0.15 第2条：后端返回空串也视为失败，带上订阅地址，别静默走降级。
+    lastErr = new Error('后端抓取返回空内容');
   } catch (e) {
     lastErr = e;
   }
@@ -33,7 +53,9 @@ async function fetchLiveText(url: string, headers?: Record<string, string>): Pro
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.text();
   } catch (e) {
-    throw lastErr ?? e;
+    // v1.0.15 第2条：把订阅地址和两端错误都带出去，让诊断能区分「手机网络到不了」还是「App 代理失败」。
+    const detail = errText(lastErr ?? e);
+    throw new Error(`抓取订阅失败（${url.slice(0, 100)}）：${detail}`);
   }
 }
 

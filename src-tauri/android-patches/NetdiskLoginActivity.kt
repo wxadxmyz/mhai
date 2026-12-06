@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
@@ -73,20 +74,11 @@ class NetdiskLoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // V4.5.4：网盘授权浮窗化（影视仓式）——本 Activity 以 Dialog 主题（见 android.yml 注册的
-        // Theme.MuhaiNetdiskDialog）盖在详情页上方，直接显示官方登录页生成的真二维码，
-        // 用户用手机网盘 App 扫真码授权后，token 落盘、Activity 自动 finish，前端自动重试播放。
-        // 用代码精确控制浮窗尺寸（横屏竖长条居中），避免不同 ROM 下 Dialog 默认尺寸异常。
-        try {
-            val dm = resources.displayMetrics
-            val winW = (dm.widthPixels * 0.50).toInt().coerceAtLeast(720)
-            val winH = (dm.heightPixels * 0.86).toInt().coerceAtLeast(900)
-            window.setLayout(winW, winH)
-            window.setGravity(Gravity.CENTER)
-            window.setDimAmount(0.55f)
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setFinishOnTouchOutside(false)
-        } catch (e: Exception) { /* 某些 ROM 不支持时回退到主题默认尺寸 */ }
+        // v1.0.15 第4条：网盘登录恢复全屏（4.2.5 行为）。
+        // V4.5.4 曾把它改成 Dialog 浮窗（50%×86% 居中），真机上浮窗把 WebView 内容区挤没，
+        // 只剩白色顶栏 + 黑屏秒退。这里删除浮窗的 setLayout/Gravity/dim，
+        // 主题在 android.yml 里改回 @style/Theme.muhai 全屏标准主题。
+        // 按用户真机实测：全屏后标题会钻进通知栏被挡，因此下方显式加 statusBarHeight 安全区。
 
         url = intent.getStringExtra("url") ?: ""
         provider = intent.getStringExtra("provider") ?: ""
@@ -94,9 +86,14 @@ class NetdiskLoginActivity : AppCompatActivity() {
         resultPath = intent.getStringExtra("result_path") ?: ""
 
         val density = resources.displayMetrics.density
-        // V4.1.7：本 Activity **未**开 edge-to-edge（与 MainActivity 的 enableEdgeToEdge() 不同），
-        // 标准主题下内容区本就从状态栏下沿开始，顶栏无需再垫 statusBarHeight。
-        // 此前 sbh 既算进了 barH 又算进了 padding，顶栏上方凭空多出整整一条状态栏高度的空白。
+        // v1.0.15 第4条：真机实测全屏后标题钻进通知栏被挡 → 显式读取状态栏高度作为安全区。
+        // 之前 V4.1.7 注释说"标准主题内容区自动在状态栏下方"，但部分 ROM 全屏主题并不如此，
+        // 用户实测标题被通知栏遮住。这里主动取 status_bar_height，在白色顶栏上方垫同高占位。
+        var statusBarH = 0
+        try {
+            val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resId > 0) statusBarH = resources.getDimensionPixelSize(resId)
+        } catch (e: Exception) { /* 取不到则不垫，不影响功能 */ }
 
         // ── 根布局 ──
         val root = LinearLayout(this).apply {
@@ -104,6 +101,14 @@ class NetdiskLoginActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // v1.0.15 第4条：状态栏安全区占位（白色，与顶栏连成一体），把顶栏顶到通知栏下方。
+        val statusSpacer = View(this).apply {
+            setBackgroundColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, statusBarH
             )
         }
 
@@ -166,6 +171,7 @@ class NetdiskLoginActivity : AppCompatActivity() {
             }
         }
 
+        root.addView(statusSpacer)
         root.addView(bar)
         root.addView(webView)
         setContentView(root)

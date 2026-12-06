@@ -79,6 +79,8 @@ function getStore(appKey: string) {
 // 连续快速 add/remove 会产生多次异步写，若不排队，先发起的写可能后落盘、
 // 用旧快照覆盖新数据（表现：删了又出现、数量对不上）。队列保证按调用顺序落盘。
 let persistChain: Promise<void> = Promise.resolve();
+// v1.0.15 第1条：最近一次源快照，供强制落盘使用。
+let lastSourcesJson = '';
 
 function persist(appKey: string, sources: SourceConfig[]) {
   const json = JSON.stringify(sources);
@@ -88,8 +90,24 @@ function persist(appKey: string, sources: SourceConfig[]) {
     /* ignore */
   }
   // v1.0.12 第9条：同时写原生持久化（AppConfig 目录），清 WebView 缓存/localStorage 后仍能恢复。
-  // 所有 appKey 共用一份原生文件（当前实际只有 'video' 一把，安全）；异步写不阻塞 UI。
-  persistChain = persistChain.then(() => writeSourcesPersisted(json)).catch(() => undefined);
+  // v1.0.15 第1条：不再让写排在长串行链尾端——用「最新快照 + 立即发起」，
+  // 连续多次 commit 时后者会取消前者的落后写入效果（真正落盘以最后一次 json 为准）。
+  // persistChain 仍保证顺序，但我们额外记录 lastJson 供 flush 使用。
+  lastSourcesJson = json;
+  persistChain = persistChain.then(() => writeSourcesPersisted(lastSourcesJson)).catch(() => undefined);
+}
+
+/**
+ * v1.0.15 第1条：强制把最新源快照落到原生文件，并等待完成。
+ * UI 在「搜索页加源」等紧接着可能清后台的路径里 await 它，确保写入窗口关闭前已落盘。
+ */
+export async function flushSourcesPersisted(): Promise<void> {
+  try {
+    await persistChain;
+    if (lastSourcesJson) await writeSourcesPersisted(lastSourcesJson);
+  } catch {
+    /* ignore */
+  }
 }
 
 function commit(appKey: string, next: SourceConfig[]) {
@@ -108,8 +126,15 @@ function commit(appKey: string, next: SourceConfig[]) {
 
 /**
  * v1.0.12 第9条：App 启动时从原生持久化恢复源。
- * 原生文件是权威（不会被清 WebView 缓存/后台回收误清）；localStorage 只是同步 UI 镜像。
- * 若原生文件有内容，覆盖内存态并回写 localStorage，保证「清后台再开」源不丢。
+ *
+ * v1.0.15 第1条（实测锁定的竞态修复）：
+ *   症状——搜索页加源→搜索→播放→清后台→重进源丢失；源管理加源不丢。
+ *   根因——persist() 写原生文件是异步串行链，加源后若进程在写完前被清后台杀掉，
+ *          原生文件还是旧快照；而本函数无条件用原生文件覆盖 localStorage（同步写、几乎不丢），
+ *          于是重进时被旧快照冲掉。源管理入口停留久、原生写已完成，故不丢。
+ *   修法——不再让原生文件单方面权威：比较 localStorage 与原生文件，取「源更多」的一份；
+ *          同时读之前先记下内存态（可能已被用户 add 过），若 userTouched 则完全跳过。
+ *          这样原生文件滞后时，localStorage 的新源不会被覆盖。
  */
 export function hydratePersistedSources(appKey: string): Promise<void> {
   // 只跑一次；并发调用共享同一 Promise；用户已操作则直接跳过覆盖。
@@ -126,12 +151,18 @@ export function hydratePersistedSources(appKey: string): Promise<void> {
         (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
       );
       const s = getStore(appKey);
-      s.state = { sources: filtered };
+      // v1.0.15 第1条：localStorage（同步写、及时）与原生文件（异步写、可能滞后）取源更多的一份。
+      // 原生文件写入有异步窗口，清后台可能打断；localStorage 几乎总是对的，不能无条件被覆盖。
+      const localNow = readPersisted(appKey);
+      const winner = localNow.length >= filtered.length ? localNow : filtered;
+      s.state = { sources: winner };
       try {
-        localStorage.setItem(PREFIX + appKey, JSON.stringify(filtered));
+        localStorage.setItem(PREFIX + appKey, JSON.stringify(winner));
       } catch {
         /* ignore */
       }
+      // 若选用 localStorage 的较新数据，顺手补写原生文件，让两份尽快一致。
+      if (winner === localNow) writeSourcesPersisted(JSON.stringify(winner)).catch(() => undefined);
       notify(s);
     } catch {
       /* ignore：原生文件损坏则用 localStorage 的现有值 */

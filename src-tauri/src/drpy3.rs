@@ -75,6 +75,38 @@ const SAFE_SERIALIZE_HELPER: &str = r#"(function(){
   };
 })();"#;
 
+/// v1.0.15 第9条：全局 http/req/syncReq 适配桥。
+/// 部分 drpy 规则（闪电影视/4Kcz/4Kvm 等）在脚本里直接调 `http(url, options)`，
+/// 期望返回 `{content, headers, ...}`，但自己的脚本没定义 http，指望引擎提供全局。
+/// drpy3 bundle 只注入了 `__mhHttp(json)->json` 同步桥，没有全局 http → 这些源报
+/// `http is not defined` 搜不出。这里在 bundle 装载后补一个适配层，
+/// 用 `__mhHttp` 实现 http/req/syncReq；只在全局未定义时补，绝不覆盖 bundle 自带的。
+const HTTP_BRIDGE_HELPER: &str = r#"(function(){
+  function __mhHttpAdapter(u, o) {
+    var raw;
+    try { raw = globalThis.__mhHttp(JSON.stringify({ url: String(u || ''), options: o || {} })); }
+    catch (e) { return { content: '', headers: { error: String((e && e.message) || e) }, status: 0, error: String(e) }; }
+    var r;
+    try { r = JSON.parse(raw); }
+    catch (_) { return { content: String(raw || ''), headers: {}, status: 0 }; }
+    if (!r || typeof r !== 'object') return { content: String(r || ''), headers: {}, status: 0 };
+    var headers = r.headers || {};
+    var status = 0;
+    var via = headers.Via || headers.via;
+    if (via && /(?:HTTP\/[\d.]+\s+)(\d{3})/.test(String(via))) status = parseInt(String(via).match(/(?:HTTP\/[\d.]+\s+)(\d{3})/)[1], 10);
+    return {
+      content: r.content || '',
+      headers: headers,
+      b64: r.b64 || '',
+      status: status,
+      error: headers.error || ''
+    };
+  }
+  if (typeof globalThis.http === 'undefined') globalThis.http = __mhHttpAdapter;
+  if (typeof globalThis.req === 'undefined') globalThis.req = __mhHttpAdapter;
+  if (typeof globalThis.syncReq === 'undefined') globalThis.syncReq = __mhHttpAdapter;
+  globalThis.__mhHttpAdapter = __mhHttpAdapter;
+})();"#;
 
 
 #[derive(Deserialize)]
@@ -254,6 +286,11 @@ impl Drpy3Engine {
             // 供「返回值循环引用」降级重试使用。
             ctx.eval::<(), _>(SAFE_SERIALIZE_HELPER)
                 .map_err(|e| format!("drpy3 安全序列化器注入失败: {e}"))?;
+            // v1.0.15 第9条：补全局 http/req/syncReq → __mhHttp 适配桥，
+            // 让依赖全局 http() 的 drpy 规则（闪电影视/4Kcz/4Kvm）恢复调用能力。
+            // 必须在 bundle 装载后执行（否则 bundle 可能覆盖），且只补未定义的全局。
+            ctx.eval::<(), _>(HTTP_BRIDGE_HELPER)
+                .map_err(|e| format!("drpy3 HTTP 桥适配器注入失败: {e}"))?;
             Ok(())
         })?;
 

@@ -925,14 +925,23 @@ jobs:
           path = sys.argv[1]
           src = open(path, encoding="utf-8").read()
           if "NetdiskLoginActivity" in src:
-              print("NetdiskLoginActivity 已注册，跳过")
+              # v1.0.15 第4条：已注册时也强制纠正主题为全屏 Theme.muhai
+              # （旧 APK 可能注册的是浮窗 Theme.MuhaiNetdiskDialog）。
+              fixed = re.sub(
+                  r'(<activity[^>]*android:name="\.NetdiskLoginActivity"[^>]*?android:theme=")[^"]*(")',
+                  r'\g<1>@style/Theme.muhai\g<2>', src, count=1)
+              if fixed != src:
+                  open(path, "w", encoding="utf-8").write(fixed)
+                  print("NetdiskLoginActivity 已注册，主题已纠正为 Theme.muhai 全屏")
+              else:
+                  print("NetdiskLoginActivity 已注册，主题已是正确的全屏或由其它写法注册")
               sys.exit(0)
           activity = (
               '\n        <!-- V4.1.6 A：网盘登录专用原生 Activity（独立 WebView + 原生顶栏），仅内部启动 -->\n'
               '        <activity\n'
               '            android:name=".NetdiskLoginActivity"\n'
               '            android:exported="false"\n'
-              '            android:theme="@style/Theme.MuhaiNetdiskDialog"\n'
+              '            android:theme="@style/Theme.muhai"\n'
               '            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode" />\n'
           )
           idx = src.rfind("</application>")

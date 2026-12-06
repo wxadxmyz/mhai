@@ -9,6 +9,7 @@
 //
 // 抓取统一走 Rust 后端 fetchsource 代理，绕开 Android WebView 的 CORS 与明文 HTTP 限制。
 import { invoke } from '@tauri-apps/api/core';
+import { errText } from '@/engine/live';
 import { LiveChannelSource, MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
 import { createJsSource, getSpiderRaw } from '@/engine/adapters/js';
 import { createNormalSource } from '@/engine/adapters/normal';
@@ -385,13 +386,14 @@ export function createTvboxSource(cfg: SourceConfig): MediaSource {
       try {
         text = await fetchText(cfg.baseUrl);
       } catch (e: any) {
-        throw new Error(`抓取配置失败：${e?.message ?? '网络错误'}`);
+        // v1.0.15 第2条：errText 保留字符串 rejection 的真实原因。
+        throw new Error(`抓取配置失败：${errText(e) || '网络错误'}`);
       }
       let data: any;
       try {
         data = JSON.parse(stripJsonComments(text));
       } catch (e: any) {
-        throw new Error(`配置解析失败：${e?.message ?? 'JSON 格式错误'}`);
+        throw new Error(`配置解析失败：${errText(e) || 'JSON 格式错误'}`);
       }
       const arr = Array.isArray(data?.lives) ? data.lives : Array.isArray(data) ? data : [];
       return arr

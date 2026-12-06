@@ -165,6 +165,11 @@ export function PhoneIconDefs() {
       <symbol id="i-check" viewBox="0 0 24 24">
         <path d="M4 12l5 5L20 6" />
       </symbol>
+      {/* v1.0.15 第7条：弹幕开关图标——对话框气泡 + 三条飘字线（Lucide 线性风格） */}
+      <symbol id="i-danmu" viewBox="0 0 24 24">
+        <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+        <path d="M7 10h7M7 13h10" />
+      </symbol>
     </svg>
   );
 }

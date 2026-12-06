@@ -14,14 +14,17 @@ import { DanmakuLayer } from '@/shared/components/Danmaku';
 import { getSettings, updateSettingsGlobal } from '@/lib/settings';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
-const SIZES = [
-  // v1.0.12 第3条：默认档改 contain——画面完整显示、不裁字幕（原 cover 会放大裁掉底部字幕）。
-  { label: '默认', fit: 'contain' },
-  { label: '16:9', fit: 'contain' },
-  { label: '4:3', fit: 'contain' },
-  { label: '填充', fit: 'fill' },
-  { label: '原始', fit: 'none' },
-  { label: '剪裁', fit: 'cover' },
+// v1.0.15 第3条：六档各自可辨——恢复老仓库「档位=容器比例+objectFit」组合。
+// 旧版前 3 档全是 contain，点了没反应；现在 16:9/4:3 锁容器比例 + cover，
+// 默认/填充/原始/剪裁各自用不同的 objectFit，点每一档画面都肉眼可见变化。
+// ratio=null 表示容器自适应铺满；ratio 数值表示锁定该宽高比（配合 cover 强制画幅）。
+const SIZES: { label: string; fit: 'contain' | 'cover' | 'fill' | 'none'; ratio: number | null }[] = [
+  { label: '默认', fit: 'contain', ratio: null },   // 完整显示、不裁字幕
+  { label: '16:9', fit: 'cover', ratio: 16 / 9 },   // 锁 16:9 铺满（裁上下）
+  { label: '4:3', fit: 'cover', ratio: 4 / 3 },     // 锁 4:3 铺满（裁左右）
+  { label: '填充', fit: 'fill', ratio: null },      // 拉伸铺满容器
+  { label: '原始', fit: 'none', ratio: null },      // 原始像素尺寸
+  { label: '剪裁', fit: 'cover', ratio: null },     // 等比裁切铺满容器
 ];
 
 export function PhoneLandscape({
@@ -74,7 +77,8 @@ export function PhoneLandscape({
     return i >= 0 ? i : 0;
   });
   const [size, setSize] = useState(0);
-  const [danmu, setDanmu] = useState(false);
+  // v1.0.15 第7条：横屏弹幕默认开——读全局设置（默认 true），与竖屏/设置页统一。
+  const [danmu, setDanmu] = useState<boolean>(() => !!getSettings().enableDanmaku);
   const { items: danmuItems } = useDanmakuText(item?.title, danmu && mode === 'vod');
   // 第3条(v1.0.10)：片头片尾标记改为读写全局 settings，与竖屏设置页共享；
   // 这样切集、退出横屏再进都保留，"对所有新集生效"。settings 里 0 = 未设置。
@@ -106,14 +110,34 @@ export function PhoneLandscape({
   // 的 appendChild，宿主尚未切换；真正的宿主切换与兜底写在 PhoneApp 的 layout effect 里。
   useLayoutEffect(() => {
     const v = videoRef.current;
+    const host = hostRef.current;
+    const spec = SIZES[size] ?? SIZES[0];
+    // v1.0.15 第3条：横屏是画面尺寸的唯一权威——video 的 objectFit 与宿主容器比例
+    // 都在这里一次写全。默认档(size=0)与直播强制 contain 保字幕。
+    if (host) {
+      // 锁定容器宽高比（16:9 / 4:3）：让档位肉眼可辨；null 时铺满。
+      if (spec.ratio && mode !== 'live') {
+        host.style.width = '100%';
+        host.style.height = 'auto';
+        host.style.aspectRatio = String(spec.ratio);
+        host.style.maxHeight = '100%';
+        host.style.margin = 'auto';
+      } else {
+        host.style.width = '100%';
+        host.style.height = '100%';
+        host.style.aspectRatio = '';
+        host.style.maxHeight = '';
+        host.style.margin = '';
+      }
+    }
     if (v) {
       v.style.width = '100%';
       v.style.height = '100%';
-      // 默认档(size=0)与直播强制 contain；用户主动选填充/剪裁时才按 SIZES。
-      v.style.objectFit = mode === 'live' || size === 0 ? 'contain' : SIZES[size].fit;
+      // 默认档(size=0)与直播强制 contain；其余按 SIZES 的 fit。
+      v.style.objectFit = mode === 'live' || size === 0 ? 'contain' : spec.fit;
       v.style.background = '#000';
     }
-  }, [videoRef, size, mode]);
+  }, [videoRef, hostRef, size, mode]);
   const hideTimer = useRef<number | undefined>(undefined);
   const lockTimer = useRef<number | undefined>(undefined);
   const tipTimer = useRef<number | undefined>(undefined);
@@ -726,8 +750,11 @@ export function PhoneLandscape({
                 <button
                   className={`fs-txt${danmu ? ' on' : ''}`}
                   onClick={() => {
-                    setDanmu(!danmu);
-                    toast(danmu ? '弹幕已关' : '弹幕已开');
+                    const next = !danmu;
+                    setDanmu(next);
+                    // v1.0.15 第7条：横屏切换弹幕同步写回设置，竖屏/设置页保持一致。
+                    updateSettingsGlobal({ enableDanmaku: next });
+                    toast(next ? '弹幕已开' : '弹幕已关');
                   }}
                 >
                   弹幕{danmu ? '开' : '关'}
@@ -768,7 +795,11 @@ export function PhoneLandscape({
                     onClick={() => {
                       const next = (size + 1) % SIZES.length;
                       setSize(next);
-                      toast('画面尺寸：' + SIZES[next].label);
+                      // v1.0.15 第3条：调试信息带上当前档位/fit/视频原始尺寸，
+                      // 下次真机反馈一帧即可确认到底哪一档生效（避免再猜 objectFit 被谁覆盖）。
+                      const v = videoRef.current;
+                      const wh = v ? `${v.videoWidth}×${v.videoHeight}` : '?';
+                      toast(`画面尺寸：${SIZES[next].label}（fit=${SIZES[next].fit} 源=${wh}）`);
                     }}
                   >
                     {SIZES[size].label}

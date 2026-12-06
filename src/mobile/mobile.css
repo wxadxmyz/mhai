@@ -4176,29 +4176,43 @@
      height:100% + overflow:auto），它让 grid item 的 aspect-ratio 在该真机 WebView
      上塌陷（卡片只剩头部、往上叠）。恢复整页滚动后卡片 aspect-ratio:3/4 稳定不塌，
      且不写死 px 高度。视觉仍保持 1.0.5：子站普通灰字、选中底色、两列 grid + gap 9px。 */
-/* v1.0.14 第4条：撤销 v1.0.13 的「两栏各自独立滚动」——它在真机 WebView 上又让
-   grid item 的 aspect-ratio 塌陷（卡片只剩头部往上叠）。回退到 v1.0.12 已验证不塌的
-   整页滚动：右侧卡片随整页上下滑，左侧子菜单 sticky 常驻，卡片 aspect-ratio:3/4 不写死 px。 */
+/* v1.0.15 第5条：搜索结果页左右独立滑动 + 卡片不塌。
+   根因回顾：v1.0.13 只给卡片加 align-self:start，挡不住 grid「行高被容器压扁」→ 塌陷；
+   v1.0.14 干脆关掉滚动（overflow:visible）→ 卡片不塌但滑不动。
+   本版用 flex 撑高 + 左右各自滚 + grid-auto-rows:max-content（行高由内容定，不被压），
+   卡片改用 padding-top 百分比撑比例（老 WebView 对 aspect-ratio 支持不稳，对 padding% 一定稳）。 */
 .phone .page#p-result {
-  display: block;
-  overflow: visible;
+  /* 保留 inset 撑高（不写 height:100%，否则从 top 起算会超出 bottom 被裁） */
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  overflow-y: hidden;   /* 覆盖 .page 基础 overflow-y:auto，滚动交给内部两列 */
   padding-bottom: 0;
+}
+.phone #p-result .res-top,
+.phone #p-result .res-count {
+  flex: 0 0 auto;
 }
 .phone #p-result .res-body {
   display: flex;
-  align-items: flex-start;
-  overflow: visible;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 0;   /* flex 子项允许收缩，否则内部 overflow 不生效 */
+  overflow: hidden;
 }
+/* 左侧子站：独立竖向滚动 */
 .phone #p-result .src-col {
-  align-self: flex-start;
-  height: auto;
-  overflow: visible;
-  /* 左侧子菜单 sticky 常驻，右侧卡片整页滚动时仍可见 */
-  position: sticky;
-  top: 32px;
+  flex: 0 0 118px;
+  width: 118px;
+  height: 100%;
+  align-self: stretch;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  position: static;   /* 取消 v1.0.14 的 sticky，改为独立滚 */
   padding: 6px 0 20px 8px;
 }
-/* 回退 1.0.5 子站样式：普通灰字、选中 panel2 底色，无绿字无高亮条 */
+/* 左侧子站样式：普通灰字、选中 panel2 底色 */
 .phone #p-result .src-col .src {
   margin-bottom: 0;
   color: var(--text2);
@@ -4209,14 +4223,69 @@
   color: var(--text);
   font-weight: 700;
 }
+/* 右侧卡片：独立竖向滚动；行高由内容决定，绝不被容器压扁 */
 .phone #p-result .res-grid {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
   align-self: stretch;
-  height: auto;
-  overflow: visible;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
   grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: max-content;   /* 关键：每行高度=内容高度，不再被均分压扁 */
+  align-content: start;
   gap: 9px;
   padding: 6px var(--pg) 20px 6px;
-  align-content: start;
+}
+/* 卡片用 padding 撑 3:4 比例（替代 aspect-ratio，兼容老 WebView）；
+   内部 art/srcbg/nm 已是绝对定位，不受影响。 */
+.phone #p-result .res-grid:not(.res-list) .res-card {
+  aspect-ratio: auto;
+  height: 0;
+  padding-top: 133.333%;   /* 宽度:高度 = 3:4 → padding-top = 4/3 = 133.33% */
+}
+/* 列表样式：固定 88px 高，不走 padding 比例 */
+.phone #p-result .res-grid.res-list .res-card {
+  height: 88px;
+  padding-top: 0;
+  aspect-ratio: auto;
+}
+/* v1.0.15 第6条：逐源诊断——失败子站红点+!标记，点击展开失败原因 */
+.phone #p-result .src-col .src {
+  gap: 5px;
+}
+.phone #p-result .src-col .src .src-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone #p-result .src-col .src.src-fail {
+  color: #e08a8a;
+}
+.phone #p-result .src-col .src .src-badge {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  line-height: 15px;
+  text-align: center;
+  border-radius: 50%;
+  background: #e05555;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.phone #p-result .src-col .src-diag {
+  margin: 2px 4px 6px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(224, 85, 85, 0.1);
+  color: #e0a0a0;
+  font-size: 11px;
+  line-height: 1.5;
+  word-break: break-all;
 }
 
 /* 第9条：全部站点抽屉只占屏幕底部 1/3（原内容撑满整屏） */

@@ -19,9 +19,11 @@ function ResCard({ item, onClick }: { item: MediaItem; onClick: () => void }) {
 
 // 第8/14条：搜索结果与子站选择缓存到模块级。从播放页返回时直接用缓存，
 // 不再重新搜索（否则"返回还要再搜一遍"），并保留用户上次选中的子站。
+// v1.0.15 第6条：doneSources 增加 error —— 逐源诊断，左侧子站显示每个源为何搜不出。
+type SourceResult = { id: string; name: string; count: number; error?: string };
 type ResultCache = {
   items: MediaItem[];
-  doneSources: { id: string; name: string; count: number }[];
+  doneSources: SourceResult[];
   loading: boolean;
   activeSrc: string;
 };
@@ -59,7 +61,7 @@ export function PhoneResult({
   }
   const cached = resultCache.get(ckey);
   const [items, setItems] = useState<MediaItem[]>(cached?.items ?? []);
-  const [doneSources, setDoneSources] = useState<{ id: string; name: string; count: number }[]>(cached?.doneSources ?? []);
+  const [doneSources, setDoneSources] = useState<SourceResult[]>(cached?.doneSources ?? []);
   const [loading, setLoading] = useState(isFreshSearch || !cached ? true : cached.loading);
   const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? 'all');
 
@@ -92,9 +94,10 @@ export function PhoneResult({
           timeout: 18000,
           onSourceDone: (info) => {
             if (!alive) return;
+            // v1.0.15 第6条：保留每个源的错误原因，供左侧逐源诊断展示。
             const next = [
               ...entry.doneSources.filter((s) => s.id !== info.sourceId),
-              { id: info.sourceId, name: info.sourceName, count: info.count },
+              { id: info.sourceId, name: info.sourceName, count: info.count, error: info.error },
             ];
             entry.doneSources = next;
             setDoneSources([...next]);
@@ -108,6 +111,21 @@ export function PhoneResult({
         if (alive) {
           entry.items = r.items;
           setItems(r.items);
+          // v1.0.15 第6条：把聚合层 errors（{sourceId, sourceName, message}[]）里
+          // 还没记录的源补进逐源诊断；已有 error 的不覆盖。
+          if (r.errors?.length) {
+            const merged = [...entry.doneSources];
+            for (const err of r.errors) {
+              const existing = merged.find((s) => s.id === err.sourceId || s.name === err.sourceName);
+              if (existing) {
+                if (!existing.error) existing.error = err.message;
+              } else {
+                merged.push({ id: err.sourceId || `err:${err.sourceName}`, name: err.sourceName, count: 0, error: err.message });
+              }
+            }
+            entry.doneSources = merged;
+            setDoneSources([...merged]);
+          }
         }
       } catch {
         /* 搜索失败保留空结果 */
@@ -148,14 +166,25 @@ export function PhoneResult({
             <span className="sd" style={{ background: 'var(--accent)' }} />
             全部
           </div>
-          {doneSources
-            .filter((s) => s.count > 0)
-            .map((s) => (
-              <div key={s.id} className={`src${activeSrc === s.id ? ' on' : ''}`} onClick={() => setActiveSrc(s.id)}>
-                <span className="sd" style={{ background: 'var(--accent2)' }} />
-                {s.name}
+          {/* v1.0.15 第6条：逐源诊断——所有源都显示（含失败的），失败源给出原因。
+              有结果的源点击可筛选；失败源点击展开诊断文字。 */}
+          {doneSources.map((s) => {
+            const failed = s.count === 0 && !!s.error;
+            const isDiag = activeSrc === `diag:${s.id}`;
+            return (
+              <div key={s.id}>
+                <div
+                  className={`src${activeSrc === s.id ? ' on' : ''}${failed ? ' src-fail' : ''}`}
+                  onClick={() => (failed ? setActiveSrc(isDiag ? 'all' : `diag:${s.id}`) : setActiveSrc(s.id))}
+                >
+                  <span className="sd" style={{ background: failed ? '#e05555' : s.count > 0 ? 'var(--accent2)' : 'var(--muted)' }} />
+                  <span className="src-name">{s.name}</span>
+                  {failed && <span className="src-badge">!</span>}
+                </div>
+                {failed && isDiag && <div className="src-diag">{s.error}</div>}
               </div>
-            ))}
+            );
+          })}
         </div>
         <div className={`res-grid${resultStyle === 'list' ? ' res-list' : ''}`}>
           {shown.map((it) => (

@@ -12,6 +12,7 @@
     "allow-fetchsource",
     "allow-fetchimage",
     "allow-fetchmedia",
+    "allow-fetchtext",
     "allow-spiderrun",
     "allow-drpy3run",
     "allow-dlnascan",

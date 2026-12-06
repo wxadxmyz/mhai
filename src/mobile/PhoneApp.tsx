@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { detachHls } from '@/lib/hlsPlayer';
 import { getVersion } from '@tauri-apps/api/app';
-import { useSources, hydratePersistedSources } from '@/lib/store';
+import { useSources, hydratePersistedSources, flushSourcesPersisted } from '@/lib/store';
 import { useLibrary } from '@/lib/library';
 import { useSettings } from '@/lib/settings';
 import { isTauri } from '@/lib/tauriBridge';
@@ -84,10 +84,10 @@ export function PhoneApp() {
     if (!v) return;
     const host = landscape ? landscapeHostRef.current : portraitHostRef.current;
     if (host && v.parentElement !== host) host.appendChild(v);
-    // v1.0.13 第3条：宿主切换后在绘制前用形态兜底写 objectFit——
-    // 横屏一律 contain（字幕完整、不放大裁切），彻底压掉竖屏残留的 cover。
-    // 竖屏不在这里写，交给 PhonePlayer 的缩放 effect（用户可选原始/适应/拉伸/裁剪）。
-    if (landscape) v.style.objectFit = 'contain';
+    // v1.0.15 第3条：这里只做宿主切换（appendChild），不再写 objectFit。
+    // 原因：React layoutEffect 顺序是「子先父后」，本 effect 在 PhoneLandscape 的尺寸
+    // effect 之后执行，若这里再写 contain 会覆盖用户选的档位（填充/剪裁/16:9 等），
+    // 正是「点了画面尺寸没反应」的根因之一。objectFit 统一由横屏/竖屏各自 effect 负责。
   }, [landscape, screen]);
   // 销毁共享 video 的 hls，避免内存泄漏 / 后台继续发声。
   // v1.0.12 第1条：直播竖屏也用共享 video，因此只要还在 player/live 两个 screen
@@ -184,7 +184,7 @@ export function PhoneApp() {
 
   // 第12条：添加源区分影视源/直播源——直播 tab 进来的存 lives-direct，归到直播源。
   const [addKind, setAddKind] = useState<'vod' | 'live'>('vod');
-  const doAddSource = () => {
+  const doAddSource = async () => {
     const url = srcUrl.trim();
     if (!url) return toast('请填写接口地址');
     if (!/^https?:\/\//i.test(url)) return toast('接口地址需以 http(s):// 开头');
@@ -206,6 +206,9 @@ export function PhoneApp() {
     setSrcName('');
     try {
       store.add({ name, type, baseUrl: url, usage: addKind });
+      // v1.0.15 第1条：搜索页加源后紧接着可能搜索→播放→清后台，
+      // 原生文件异步写若未完成会被杀进程打断。这里 await 强制等待落盘，关闭丢失窗口。
+      await flushSourcesPersisted();
       toast(`已添加「${name}」，正在聚合…`);
     } finally {
       setAddOpen(false);
