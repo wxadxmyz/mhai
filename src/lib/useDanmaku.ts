@@ -58,8 +58,10 @@ export function useBullets(active: boolean, seed: string, items: string[], style
     const timer = window.setInterval(() => {
       const text = items[Math.floor(Math.random() * items.length)];
       const id = Date.now() + n++;
-      const zoneTop = style.area === 'top' ? 4 : style.area === 'bottom' ? 50 : 4;
-      const zoneBot = style.area === 'top' ? 46 : style.area === 'bottom' ? 92 : 92;
+      // v1.0.17 C9-④：弹幕默认只在上部 6%~42% 滚动，避免铺满全屏、盖住底部字幕。
+      //   full 也收窄到上部（旧版 full=4%~92% 会铺满上中下，用户明确不要）。
+      const zoneTop = style.area === 'bottom' ? 55 : 6;
+      const zoneBot = style.area === 'bottom' ? 82 : style.area === 'top' ? 34 : 42;
       const top = zoneTop + Math.random() * (zoneBot - zoneTop);
       const sp = Math.max(1, Math.min(10, style.speed));
       const base = 6 + Math.random() * 4;

@@ -685,6 +685,42 @@ jobs:
           print(f"Patched {path} with Android back-button + MuHaiAndroid bridge")
           PYEOF
 
+      # V1.0.17 C5：主 WebView 允许混合内容 —— CCTV 直播是 http:// 明文 m3u8/分片
+      #（裸 IP + 非标端口 85），Tauri 主页面是 https://tauri.localhost，WebView 默认
+      #  MIXED_CONTENT_NEVER_ALLOW 会拦截这些 subresource 请求 → 央视一直转圈（卫视域名源可过）。
+      #  在 onWebViewCreate 回调里对主 WebView 设 ALWAYS_ALLOW，与网盘登录 WebView 一致。
+      - name: Patch main WebView mixed content mode (CCTV http streams)
+        run: |
+          MAIN="src-tauri/gen/android/app/src/main/java/com/muhai/app/MainActivity.kt"
+          if [ ! -f "$MAIN" ]; then MAIN=$(find src-tauri/gen/android -name "MainActivity.kt" 2>/dev/null | head -1); fi
+          if [ -z "$MAIN" ]; then echo "::warning::MainActivity not found — mixed content patch skipped"; exit 0; fi
+          python3 - "$MAIN" << 'PYEOF'
+          import sys, re
+          path = sys.argv[1]
+          src = open(path, encoding="utf-8").read()
+          if "_muhaiMixedContent" in src:
+              print("mixed content patch already applied, skip")
+              sys.exit(0)
+          marker = "override fun onWebViewCreate(webView: android.webkit.WebView) {"
+          if marker not in src:
+              print("::warning::onWebViewCreate not found — mixed content patch skipped")
+              sys.exit(0)
+          # 锚在 super 调用之后，缩进工整；
+          anchor = "super.onWebViewCreate(webView)"
+          inject = """            // _muhaiMixedContent V1.0.17 C5：主 WebView 允许 https 页面加载 http 明文直播流（CCTV 裸IP:85 端口）。
+            try {
+                webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            } catch (e: Exception) { /* ignore */ }"""
+          pos = src.find(anchor, src.find(marker))
+          if pos < 0:
+              print("::warning::super.onWebViewCreate not found — mixed content patch skipped")
+              sys.exit(0)
+          end = pos + len(anchor)
+          src = src[:end] + "\n" + inject + src[end:]
+          open(path, "w", encoding="utf-8").write(src)
+          print("patched onWebViewCreate with MIXED_CONTENT_ALWAYS_ALLOW")
+          PYEOF
+
       - name: Patch AndroidManifest for Picture-in-Picture
         run: |
           MANIFEST=$(find src-tauri/gen/android -name "AndroidManifest.xml" -path "*app/src/main*" 2>/dev/null | head -1)

@@ -85,16 +85,20 @@ let lastSourcesJson = '';
 function persist(appKey: string, sources: SourceConfig[]) {
   const json = JSON.stringify(sources);
   try {
+    // 第一写入点：localStorage 同步写，几乎不会因清后台丢失。
     localStorage.setItem(PREFIX + appKey, json);
   } catch {
     /* ignore */
   }
-  // v1.0.12 第9条：同时写原生持久化（AppConfig 目录），清 WebView 缓存/localStorage 后仍能恢复。
-  // v1.0.15 第1条：不再让写排在长串行链尾端——用「最新快照 + 立即发起」，
-  // 连续多次 commit 时后者会取消前者的落后写入效果（真正落盘以最后一次 json 为准）。
-  // persistChain 仍保证顺序，但我们额外记录 lastJson 供 flush 使用。
+  // 第二写入点：原生文件（AppConfig 目录），防 WebView 缓存/localStorage 被清。
+  // v1.0.17 C1 修复：不再用「全局 lastSourcesJson 延迟链」——该写法在连续 commit 时
+  //   lastSourcesJson 被后来者覆盖，且排在长链尾端，回桌面/清后台时可能尚未执行到，
+  //   导致原生文件停留在旧快照。改为：每次 commit 立即用本次 json 直接发起写（微型防抖合批），
+  //   并用 lastSourcesJson 记录最终快照给 flush 兜底。
   lastSourcesJson = json;
-  persistChain = persistChain.then(() => writeSourcesPersisted(lastSourcesJson)).catch(() => undefined);
+  // 立即用本次 json 排队写（不再读全局快照，避免被后来 commit 覆盖成错误内容）。
+  const snap = json;
+  persistChain = persistChain.then(() => writeSourcesPersisted(snap)).catch(() => undefined);
 }
 
 /**
@@ -163,10 +167,13 @@ export function hydratePersistedSources(appKey: string): Promise<void> {
         (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
       );
       const s = getStore(appKey);
-      // v1.0.15 第1条：localStorage（同步写、及时）与原生文件（异步写、可能滞后）取源更多的一份。
-      // 原生文件写入有异步窗口，清后台可能打断；localStorage 几乎总是对的，不能无条件被覆盖。
+      // v1.0.17 C1 根因修复：旧逻辑「按数量取 winner」在新加源数量少于原生旧快照时，
+      //   反而用原生旧快照覆盖 localStorage 的新源 → 搜索页加的影视源消失、直播源（在旧快照里）保留。
+      //   真机佐证：历史页(library 纯 localStorage 同步写)没丢，说明 localStorage 未清，是 hydrate 覆盖所致。
+      //   新逻辑：localStorage 非空即为权威（同步写、反映增删改的最新结果），原生文件只在
+      //   localStorage 完全为空时兜底恢复。不再用数量比较，避免旧快照复活已删/覆盖新加源。
       const localNow = readPersisted(appKey);
-      const winner = localNow.length >= filtered.length ? localNow : filtered;
+      const winner = localNow.length ? localNow : filtered;
       s.state = { sources: winner };
       try {
         localStorage.setItem(PREFIX + appKey, JSON.stringify(winner));

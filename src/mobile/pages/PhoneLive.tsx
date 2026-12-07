@@ -94,6 +94,17 @@ export function PhoneLive({
   );
 
   const playChannel = (ch: LiveChannelSource) => {
+    // v1.0.17 C6：再点一下「当前正在播的频道」不再重新加载（否则黑屏有声音）。
+    //   只切换播放/暂停：正在播就暂停，暂停中就恢复；同台不重建 HLS 源。
+    const v0 = videoRef.current;
+    const sameChannel = activeCh && activeCh.url === ch.url && playing;
+    if (sameChannel) {
+      if (v0) {
+        if (v0.paused) v0.play().catch(() => undefined);
+        else v0.pause();
+      }
+      return;
+    }
     setActiveCh(ch);
     setPlaying(true);
     setBuffering(true);

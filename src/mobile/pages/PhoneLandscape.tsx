@@ -115,7 +115,9 @@ export function PhoneLandscape({
     // v1.0.15 第3条：横屏是画面尺寸的唯一权威——video 的 objectFit 与宿主容器比例
     // 都在这里一次写全。默认档(size=0)与直播强制 contain 保字幕。
     if (host) {
-      // 锁定容器宽高比（16:9 / 4:3）：让档位肉眼可辨；null 时铺满。
+      // v1.0.17 C8：直播横屏也锁定容器为满屏 + contain，避免竖屏切横屏时
+      //   容器沿用 CSS 默认（宽高未显式写）导致画面被放大/剪裁。
+      //   直播不锁 16:9（各频道比例不同），只保证容器铺满横屏且 video contain 完整显示。
       if (spec.ratio && mode !== 'live') {
         host.style.width = '100%';
         host.style.height = 'auto';
@@ -136,6 +138,18 @@ export function PhoneLandscape({
       // 默认档(size=0)与直播强制 contain；其余按 SIZES 的 fit。
       v.style.objectFit = mode === 'live' || size === 0 ? 'contain' : spec.fit;
       v.style.background = '#000';
+    }
+    // v1.0.17 C8：host 尺寸/objectFit 可能在挂载延迟时写空，下一帧用 rAF 补写一次，
+    //   确保竖→横切换后容器与 video 都被正确设置（不靠 effect 时序赌运气）。
+    if (mode === 'live') {
+      requestAnimationFrame(() => {
+        if (host) {
+          host.style.width = '100%';
+          host.style.height = '100%';
+          host.style.aspectRatio = '';
+        }
+        if (v) v.style.objectFit = 'contain';
+      });
     }
   }, [videoRef, hostRef, size, mode]);
   const hideTimer = useRef<number | undefined>(undefined);

@@ -13,10 +13,25 @@ type Props = {
   onFinish?: () => void;
 };
 
+// v1.0.17 C3：本「渲染会话」是否已完成过启动页。用 sessionStorage 而非模块变量，
+// 这样 WebView 因回桌面被重建（但同一 session 未终止）时不重播启动页；
+// 只有系统真杀后台、sessionStorage 随进程清空后的冷启动才重新播放。
+const SPLASH_SEEN_KEY = 'mps_splash_seen';
+
+function splashAlreadySeen(): boolean {
+  try {
+    return sessionStorage.getItem(SPLASH_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export default function SplashScreen({ appName, duration = 1600, onFinish }: Props) {
-  const [closing, setClosing] = useState(false);
-  const [gone, setGone] = useState(false);
-  const [progress, setProgress] = useState(0);
+  // 已看过则直接完成挂载（gone=true），父级 onFinish 照常回调，免责/主界面正常显示。
+  const seenOnMount = useRef(splashAlreadySeen());
+  const [closing, setClosing] = useState(seenOnMount.current);
+  const [gone, setGone] = useState(seenOnMount.current);
+  const [progress, setProgress] = useState(seenOnMount.current ? 100 : 0);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
 
@@ -27,10 +42,20 @@ export default function SplashScreen({ appName, duration = 1600, onFinish }: Pro
     if (finishedRef.current) return;
     finishedRef.current = true;
     setGone(true);
+    try {
+      sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
+    } catch {
+      /* ignore */
+    }
     onFinishRef.current?.();
   };
 
   useEffect(() => {
+    // v1.0.17 C3：本会话已播过 → 直接回调 onFinish（父级挂载免责/主界面），不重播动画。
+    if (seenOnMount.current) {
+      onFinishRef.current?.();
+      return;
+    }
     const start = Date.now();
     let rafId = 0;
     const raf = () => {

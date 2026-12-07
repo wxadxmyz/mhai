@@ -419,7 +419,12 @@ fn blocking_client_noredirect() -> &'static reqwest::blocking::Client {
 }
 
 fn build_client(follow: bool) -> reqwest::blocking::Client {
+    // V1.0.17 C-B：强制 HTTP/1.1。
+    //   真机实测：4kcz 等站点在 HTTP/2 协商下返回 "stream CANCEL"（content 为空），
+    //   导致规则 search/play 拿到空 → 能搜不能播/搜索无结果；改用 HTTP/1.1 后正常。
+    //   curl --http1.1 验证同一 URL 返回 34468 字节、3 个搜索卡片。
     let mut b = reqwest::blocking::Client::builder()
+        .http1_only()
         .pool_idle_timeout(std::time::Duration::from_secs(90))
         .pool_max_idle_per_host(8)
         .connect_timeout(std::time::Duration::from_secs(10));

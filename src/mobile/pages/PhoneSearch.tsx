@@ -48,6 +48,8 @@ export function PhoneSearch({
 }) {
   const [value, setValue] = useState(initialQuery);
   const [words, setWords] = useState<string[]>([]);
+  // v1.0.17 C4：无影视源时搜索拦截提示。
+  const [noSourceHint, setNoSourceHint] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const t = window.setTimeout(() => inputRef.current?.focus(), 60);
@@ -85,6 +87,12 @@ export function PhoneSearch({
   const submit = (kw?: string) => {
     const q = (kw ?? value).trim();
     if (!q) return; // 空搜索不跳转（定版）
+    // v1.0.17 C4：无影视源时提示「未添加影视源」，不进搜索结果页。
+    if (!hasSources) {
+      setNoSourceHint(true);
+      window.setTimeout(() => setNoSourceHint(false), 2200);
+      return;
+    }
     onSearch(q);
   };
 
@@ -115,6 +123,9 @@ export function PhoneSearch({
           搜索
         </span>
       </div>
+      {noSourceHint && (
+        <div className="search-nosrc-hint">未添加影视源，请先添加影视源后再搜索</div>
+      )}
 
       {/* P70：无源时整页空状态（对齐第 3 张图直播页样式），不再用顶部横条。
           v1.0.12 第10条：无源时空态优先显示，不再看搜索框是否有字（v）——

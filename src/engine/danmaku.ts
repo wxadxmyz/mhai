@@ -94,14 +94,20 @@ function similarity(a: string, b: string): number {
   const x = cleanTitle(a);
   const y = cleanTitle(b);
   if (!x || !y) return 0;
+  // v1.0.17 C9-①：清洗后过短的标题（如 "on"、"1"）是噪声，不参与匹配。
+  //   旧逻辑逐字命中率会把 2 字英文噪声算成满分，导致搜「仙逆」命中无关视频 → 弹幕内容对不上。
+  if (x.length < 2 || y.length < 2) return 0;
   if (x === y) return 1;
   const shorter = x.length <= y.length ? x : y;
   const longer = x.length > y.length ? x : y;
   if (longer.includes(shorter)) return shorter.length / longer.length;
-  // 逐字命中率兜底
+  // v1.0.17 C9-①：逐字命中率要求短串至少有 60% 的字命中，且短串不能太短；
+  //   纯离散单字命中（如 "on" 命中含 o/n 的杂乱标题）不再算高分。
   let hit = 0;
   for (const ch of shorter) if (longer.includes(ch)) hit++;
-  return hit / Math.max(shorter.length, longer.length);
+  const ratio = hit / shorter.length;
+  if (ratio < 0.6) return 0;
+  return (hit / Math.max(shorter.length, longer.length)) * ratio;
 }
 
 // ---------- 内存缓存（避免同一片名反复请求触发 B站风控） ----------
@@ -312,9 +318,13 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmak
       diag('弹幕XML空', `cid=${cid} 的弹幕接口返回空`);
       return [];
     }
-    diag('弹幕XML', `cid=${cid} 收到 ${xml.length} 字节`);
+    diag('弹幕XML', `cid=${cid} 收到 ${xml.length} 字节 · 前160字=${xml.slice(0, 160).replace(/\s+/g, ' ')}`);
     // 解析 <d p="...">弹幕文本</d>，反转义 HTML 实体
-    const matches = xml.match(/<d\s+p="[^"]*">([^<]*)<\/d>/g) ?? [];
+    // v1.0.17 C9-③：B站新版弹幕接口可能返回空容器（仅 <i><chatserver>...</chatserver></i>）
+    //   或 gzip 未解压的乱码。正则兼容 p 属性单引号/无引号，且诊断实际内容便于定位。
+    const matches = xml.match(/<d\s+p=["'][^"']*["']\s*>\s*([^<]*?)\s*<\/d>/g)
+      ?? xml.match(/<d\s+p=[^>]*>\s*([^<]*?)\s*<\/d>/g)
+      ?? [];
     const items = matches
       .map((m) => {
         const inner = m.replace(/^<d\s+p="[^"]*">/, '').replace(/<\/d>$/, '');

@@ -1152,6 +1152,17 @@
   cursor: pointer;
   padding: 0 4px;
 }
+/* v1.0.17 C4：无影视源时点搜索的拦截提示 */
+.phone .search-nosrc-hint {
+  margin: 8px var(--pg) 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(255, 168, 0, 0.12);
+  border: 1px solid rgba(255, 168, 0, 0.35);
+  color: #ffbe4d;
+  font-size: 12px;
+  text-align: center;
+}
 .phone .sect-t {
   font-size: 12px;
   color: var(--muted);
