@@ -693,7 +693,7 @@ jobs:
         run: |
           MAIN="src-tauri/gen/android/app/src/main/java/com/muhai/app/MainActivity.kt"
           if [ ! -f "$MAIN" ]; then MAIN=$(find src-tauri/gen/android -name "MainActivity.kt" 2>/dev/null | head -1); fi
-          if [ -z "$MAIN" ]; then echo "::warning::MainActivity not found — mixed content patch skipped"; exit 0; fi
+          if [ -z "$MAIN" ]; then echo "::error::MainActivity not found — cannot apply mixed content patch"; exit 1; fi
           python3 - "$MAIN" << 'PYEOF'
           import sys, re
           path = sys.argv[1]
@@ -701,22 +701,41 @@ jobs:
           if "_muhaiMixedContent" in src:
               print("mixed content patch already applied, skip")
               sys.exit(0)
-          marker = "override fun onWebViewCreate(webView: android.webkit.WebView) {"
-          if marker not in src:
-              print("::warning::onWebViewCreate not found — mixed content patch skipped")
-              sys.exit(0)
-          # 锚在 super 调用之后，缩进工整；
-          anchor = "super.onWebViewCreate(webView)"
-          inject = """            // _muhaiMixedContent V1.0.17 C5：主 WebView 允许 https 页面加载 http 明文直播流（CCTV 裸IP:85 端口）。
+          inject = """            // _muhaiMixedContent V1.0.18 第3条：主 WebView 允许 https 页面加载 http 明文直播流（CCTV 裸IP:85 端口）。
             try {
                 webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             } catch (e: Exception) { /* ignore */ }"""
-          pos = src.find(anchor, src.find(marker))
-          if pos < 0:
-              print("::warning::super.onWebViewCreate not found — mixed content patch skipped")
-              sys.exit(0)
-          end = pos + len(anchor)
-          src = src[:end] + "\n" + inject + src[end:]
+          done = False
+          # v1.0.18 第3条：tauri android init 每次重新生成 MainActivity，旧版硬编码
+          #   `override fun onWebViewCreate(webView: android.webkit.WebView)` 全限定签名锚点
+          #   在新生成文件里可能不存在（参数写成 WebView 简写 / 方法未 override）→ 补丁静默 skip →
+          #   CCTV 明文流被拦、一直转圈。现在多锚点匹配，并支持新建 override。
+          marker_m = re.search(r'override\s+fun\s+onWebViewCreate\s*\([^)]*webView[^)]*\)\s*\{', src)
+          if marker_m:
+              # 已有 override：锚在方法体内第一个 super 调用之后（或方法开头）
+              body_start = marker_m.end()
+              super_m = re.search(r'super\.onWebViewCreate\s*\([^)]*\)', src[body_start:body_start+300])
+              pos = body_start + super_m.end() if super_m else body_start
+              src = src[:pos] + "\n" + inject + src[pos:]
+              done = True
+          else:
+              # 没有 override：在 class MainActivity 的 body 开头注入完整 override
+              class_m = re.search(r'(class\s+MainActivity[^{]*\{)', src)
+              if class_m:
+                  full = """
+          // _muhaiMixedContent V1.0.18 第3条：新建 onWebViewCreate override 允许 CCTV 明文流。
+          override fun onWebViewCreate(webView: android.webkit.WebView) {
+              super.onWebViewCreate(webView)
+              try {
+                  webView.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+              } catch (e: Exception) { /* ignore */ }
+          }"""
+                  pos = class_m.end()
+                  src = src[:pos] + full + src[pos:]
+                  done = True
+          if not done:
+              print("::error::无法定位 MainActivity 的 onWebViewCreate/class 锚点，混合内容补丁失败")
+              sys.exit(1)
           open(path, "w", encoding="utf-8").write(src)
           print("patched onWebViewCreate with MIXED_CONTENT_ALWAYS_ALLOW")
           PYEOF

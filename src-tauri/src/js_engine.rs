@@ -40,6 +40,9 @@ pub struct SpiderCall {
 fn http_get_text(url: &str, headers: Option<&str>) -> Result<String, rquickjs::Error> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
+        // v1.0.18 第4条：统一 HTTP/1.1 —— 4kcz 等站点在 HTTP/2 协商下返回空 content，
+        // 导致 JS/CatVod 规则 search/detail/play 拿到空 → 能搜不能播/连集数都出不来。
+        .http1_only()
         .build()
         .map_err(|e| rquickjs::Error::new_into_js_message("http", "client", e.to_string()))?;
     let mut ua = "okhttp/4.10.0".to_string();
@@ -70,6 +73,9 @@ fn http_get_text(url: &str, headers: Option<&str>) -> Result<String, rquickjs::E
 fn http_post_text(url: &str, data: &str, headers: Option<&str>) -> Result<String, rquickjs::Error> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
+        // v1.0.18 第4条：统一 HTTP/1.1 —— 4kcz 等站点在 HTTP/2 协商下返回空 content，
+        // 导致 JS/CatVod 规则 search/detail/play 拿到空 → 能搜不能播/连集数都出不来。
+        .http1_only()
         .build()
         .map_err(|e| rquickjs::Error::new_into_js_message("http", "client", e.to_string()))?;
     let mut ua = "okhttp/4.10.0".to_string();

@@ -46,24 +46,51 @@ function notify(store: { state: StoreState; listeners: Set<Listener> }) {
   });
 }
 
-function readPersisted(appKey: string): SourceConfig[] {
+// v1.0.18 第1条：快照信封——localStorage 与原生文件都写 { v, updatedAt, sources }。
+// 恢复时按 updatedAt 仲裁取新者，彻底替代 v1.0.15~v1.0.17 反复改的「按数量/按 localStorage 权威」
+// 猜测逻辑（那些逻辑在「原生快照源更多但更旧」时反而覆盖新源，正是反复丢源的根因）。
+// 兼容旧数据：解析到裸数组时视为 updatedAt=0。
+interface SourceEnvelope {
+  v: number;
+  updatedAt: number;
+  sources: SourceConfig[];
+}
+const ENV_VER = 2;
+
+function packEnvelope(sources: SourceConfig[], updatedAt: number): string {
+  return JSON.stringify({ v: ENV_VER, updatedAt, sources } as SourceEnvelope);
+}
+
+function unpackEnvelope(raw: string | null): { sources: SourceConfig[]; updatedAt: number } | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(PREFIX + appKey);
-    if (raw) {
-      const list = JSON.parse(raw);
-      // v2.4.2 起移除「内置」直连直播源（built-in://lives 或旧名"幕海·内置直播"）。
-      // 注意：不能按 type==='lives-direct' 全过滤——用户后来自己添加的 m3u 直播订阅
-      // 也是 lives-direct 类型，全过滤会导致「加进去的直播源刷新后消失」（P13）。
-      // 只过滤那条历史内置占位源，保留用户添加的直播源。
-      return (Array.isArray(list) ? list : []).filter(
-        (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
-      );
+    const j = JSON.parse(raw);
+    if (Array.isArray(j)) return { sources: j, updatedAt: 0 }; // 旧格式：裸数组
+    if (j && Array.isArray(j.sources)) {
+      return { sources: j.sources, updatedAt: Number(j.updatedAt) || 0 };
     }
   } catch {
     /* ignore */
   }
-  // 无已存源：按用户要求不内置默认源，返回空列表，由用户手动导入。
-  return [];
+  return null;
+}
+
+/** 只保留用户源；过滤历史内置占位源（不误伤用户自己加的 lives-direct 直播源）。 */
+function userSources(list: SourceConfig[]): SourceConfig[] {
+  return (Array.isArray(list) ? list : []).filter(
+    (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
+  );
+}
+
+function readPersisted(appKey: string): SourceConfig[] {
+  const env = unpackEnvelope(localStorage.getItem(PREFIX + appKey));
+  return env ? userSources(env.sources) : [];
+}
+
+/** v1.0.18 第1条：读取带时间戳的本地快照，供 hydrate 仲裁。 */
+function readPersistedWithTs(appKey: string): { sources: SourceConfig[]; updatedAt: number } {
+  const env = unpackEnvelope(localStorage.getItem(PREFIX + appKey));
+  return env ? { sources: userSources(env.sources), updatedAt: env.updatedAt } : { sources: [], updatedAt: 0 };
 }
 
 function getStore(appKey: string) {
@@ -79,24 +106,24 @@ function getStore(appKey: string) {
 // 连续快速 add/remove 会产生多次异步写，若不排队，先发起的写可能后落盘、
 // 用旧快照覆盖新数据（表现：删了又出现、数量对不上）。队列保证按调用顺序落盘。
 let persistChain: Promise<void> = Promise.resolve();
-// v1.0.15 第1条：最近一次源快照，供强制落盘使用。
+// v1.0.18 第1条：最近一次源快照信封 + 其时间戳，供强制落盘/仲裁使用。
 let lastSourcesJson = '';
+let lastUpdatedAt = 0;
 
 function persist(appKey: string, sources: SourceConfig[]) {
-  const json = JSON.stringify(sources);
+  // v1.0.18 第1条：每次写都盖时间戳。localStorage 与原生文件写「同一份带时间戳的信封」，
+  //   恢复时按 updatedAt 取新者——即使某一份在杀进程时停留在旧快照，也不会用旧的覆盖新的。
+  const ts = Date.now();
+  lastUpdatedAt = ts;
+  const json = packEnvelope(sources, ts);
+  lastSourcesJson = json;
   try {
-    // 第一写入点：localStorage 同步写，几乎不会因清后台丢失。
+    // 第一写入点：localStorage 同步写。
     localStorage.setItem(PREFIX + appKey, json);
   } catch {
     /* ignore */
   }
-  // 第二写入点：原生文件（AppConfig 目录），防 WebView 缓存/localStorage 被清。
-  // v1.0.17 C1 修复：不再用「全局 lastSourcesJson 延迟链」——该写法在连续 commit 时
-  //   lastSourcesJson 被后来者覆盖，且排在长链尾端，回桌面/清后台时可能尚未执行到，
-  //   导致原生文件停留在旧快照。改为：每次 commit 立即用本次 json 直接发起写（微型防抖合批），
-  //   并用 lastSourcesJson 记录最终快照给 flush 兜底。
-  lastSourcesJson = json;
-  // 立即用本次 json 排队写（不再读全局快照，避免被后来 commit 覆盖成错误内容）。
+  // 第二写入点：原生文件（AppConfig 目录），排队串行写，防 WebView 缓存/localStorage 被清。
   const snap = json;
   persistChain = persistChain.then(() => writeSourcesPersisted(snap)).catch(() => undefined);
 }
@@ -125,8 +152,15 @@ function commit(appKey: string, next: SourceConfig[], opts: { persist?: boolean 
   if (opts.persist !== false) {
     persist(appKey, next);
   } else {
+    // v1.0.18 第1条：health 回写也盖新时间戳写信封，但不碰原生文件写队列。
+    // 关键：health 属于「运行时状态」，它把本地快照时间推进，确保仲裁时本地这份是较新的；
+    // 但绝不让 health 的一堆异步写挤进原生文件队列、把加源快照冲掉。
+    const ts = Date.now();
+    lastUpdatedAt = ts;
+    const json = packEnvelope(next, ts);
+    lastSourcesJson = json;
     try {
-      localStorage.setItem(PREFIX + appKey, JSON.stringify(next));
+      localStorage.setItem(PREFIX + appKey, json);
     } catch {
       /* ignore */
     }
@@ -160,28 +194,45 @@ export function hydratePersistedSources(appKey: string): Promise<void> {
     try {
       const raw = await readSourcesPersisted();
       // 读取期间用户可能已经增删改 —— 此时内存态为权威，绝不再用旧快照覆盖。
-      if (!raw || userTouched) return;
-      const list = JSON.parse(raw);
-      if (!Array.isArray(list)) return;
-      const filtered = list.filter(
-        (s: SourceConfig) => s.baseUrl !== 'built-in://lives' && s.name !== '幕海·内置直播',
-      );
+      if (userTouched) return;
+      const native = raw ? unpackEnvelope(raw) : null;
+      const local = readPersistedWithTs(appKey);
+
+      // v1.0.18 第1条：按 updatedAt 仲裁（根治反复丢源）。
+      // - 两份都有：取时间戳较新的一份（不再按数量、不再盲信 localStorage）。
+      // - 只有一份：取有的那份。
+      // - 都为旧格式(ts=0)：优先 localStorage（它同步写、通常更贴近真实操作）。
+      // 这样：杀进程时原生滞后 → 本地新快照胜出；localStorage 被 ROM 清 → 原生快照兜底。
+      let winner: SourceConfig[];
+      let winnerTs: number;
+      if (native && local.sources.length) {
+        if (local.updatedAt >= native.updatedAt) {
+          winner = local.sources;
+          winnerTs = local.updatedAt;
+        } else {
+          winner = userSources(native.sources);
+          winnerTs = native.updatedAt;
+        }
+      } else if (native) {
+        winner = userSources(native.sources);
+        winnerTs = native.updatedAt;
+      } else {
+        winner = local.sources;
+        winnerTs = local.updatedAt;
+      }
+
       const s = getStore(appKey);
-      // v1.0.17 C1 根因修复：旧逻辑「按数量取 winner」在新加源数量少于原生旧快照时，
-      //   反而用原生旧快照覆盖 localStorage 的新源 → 搜索页加的影视源消失、直播源（在旧快照里）保留。
-      //   真机佐证：历史页(library 纯 localStorage 同步写)没丢，说明 localStorage 未清，是 hydrate 覆盖所致。
-      //   新逻辑：localStorage 非空即为权威（同步写、反映增删改的最新结果），原生文件只在
-      //   localStorage 完全为空时兜底恢复。不再用数量比较，避免旧快照复活已删/覆盖新加源。
-      const localNow = readPersisted(appKey);
-      const winner = localNow.length ? localNow : filtered;
       s.state = { sources: winner };
+      const json = packEnvelope(winner, winnerTs);
+      lastSourcesJson = json;
+      lastUpdatedAt = winnerTs;
       try {
-        localStorage.setItem(PREFIX + appKey, JSON.stringify(winner));
+        localStorage.setItem(PREFIX + appKey, json);
       } catch {
         /* ignore */
       }
-      // 若选用 localStorage 的较新数据，顺手补写原生文件，让两份尽快一致。
-      if (winner === localNow) writeSourcesPersisted(JSON.stringify(winner)).catch(() => undefined);
+      // 让两份尽快一致：把胜出的（较新）快照补写到落后的一份。
+      writeSourcesPersisted(json).catch(() => undefined);
       notify(s);
     } catch {
       /* ignore：原生文件损坏则用 localStorage 的现有值 */
@@ -243,8 +294,11 @@ export function useSources(appKey: string) {
             now.map((x) =>
               x.id === id ? { ...x, extra: { ...(x.extra || {}), health } } : x,
             ),
-            { persist: false }, // v1.0.16 第1条：健康状态不落原生文件，避免二次异步写覆盖
+            { persist: false }, // health 只更新内存+localStorage（带新时间戳），不进写队列
           );
+          // v1.0.18 第1条：health 回写后再强制落盘一次，让原生文件也拿到「带健康状态的最终快照」。
+          // 有时间戳仲裁后，这次写是「新盖旧」，不会再出现旧快照覆盖新源。
+          void flushSourcesPersisted();
         }
       })();
     },

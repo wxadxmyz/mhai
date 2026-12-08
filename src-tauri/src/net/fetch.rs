@@ -134,6 +134,8 @@ pub(crate) async fn fetchtext(
     static RAW_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     let client = RAW_CLIENT.get_or_init(|| {
         reqwest::Client::builder()
+            // v1.0.18 第4条：统一 HTTP/1.1（fetchtext 弹幕/文本链路）。
+            .http1_only()
             .no_gzip()
             .no_deflate()
             .no_brotli()

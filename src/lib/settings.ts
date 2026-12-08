@@ -95,7 +95,8 @@ const DEFAULTS: AppSettings = {
   skipByItem: {},
   subtitleStyle: { size: 24, color: '#ffffff', position: 'bottom', outline: true, bg: false },
   // size 弹幕字号 px；opacity 不透明度 %；speed 飘屏速度档(1~10，5=基准)；area 显示区域：全屏/顶部/底部
-  danmakuStyle: { size: 18, color: '#ffffff', opacity: 100, speed: 5, area: 'full', outline: true },
+  // v1.0.18 第6条：默认弹幕=顶部两行白色（对齐影视仓）——颜色白、area 固定 top。
+  danmakuStyle: { size: 18, color: '#ffffff', opacity: 100, speed: 5, area: 'top', outline: true },
   disclaimerAccepted: false,
   darkMode: true,
   themeColor: undefined,

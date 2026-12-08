@@ -148,6 +148,16 @@ export function PhoneApp() {
   const [toastMsg, setToastMsg] = useState('');
   const [toastOn, setToastOn] = useState(false);
 
+  // v1.0.18 第1条：切后台/锁屏兜底落盘——清后台的瞬间把最新源快照写进原生文件，
+  // 缩小「加源后立刻被杀进程、原生文件仍是旧快照」的窗口。页面隐藏是杀进程前最后一个可靠时机。
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void flushSourcesPersisted();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
   // 键盘高度监听：软键盘弹出时把带输入框的居中弹窗上移，避免输入框被遮挡（P88）
   useEffect(() => {
     const vv = (window as any).visualViewport as VisualViewport | undefined;

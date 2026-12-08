@@ -140,19 +140,32 @@ pub(crate) async fn dlnascan(
         .map_err(|e| e.to_string())?;
     socket.set_broadcast(true).map_err(|e| e.to_string())?;
 
-    // v1.0.13 第9条：加入 SSDP 组播组——这是"一台都搜不到"的关键根因。
-    // 只 bind + set_broadcast 只能发出 M-SEARCH，却没有订阅 239.255.255.250 组，
-    // 设备发往该组的应答会被内核丢弃。join_multicast_v4 后本地 socket 才真正接收组播。
-    // interface 用 0.0.0.0 交给系统按默认路由选网卡（多网卡/USB 网卡环境下更稳）。
-    {
-        use std::net::Ipv4Addr;
-        let group: Ipv4Addr = "239.255.255.250".parse().unwrap();
-        let any: Ipv4Addr = "0.0.0.0".parse().unwrap();
-        // 加入失败不致命：部分设备只回单播，仍可能发现到；记录但不中断扫描。
-        let _ = socket.join_multicast_v4(group, any);
-        // M-SEARCH 是组播包，TTL 至少 2 才能跨本地网段。
-        let _ = socket.set_multicast_ttl_v4(2);
-    }
+    // v1.0.18 第8条：多网卡（WiFi+蜂窝）下 group interface 用 0.0.0.0 会被内核
+    // 按默认路由选到蜂窝网卡 → SSDP 包发不进局域网 → 一台都搜不到（用户机型正是双卡+WiFi）。
+    // 修法：UDP connect 到公网地址（只让内核选路由、不实际发包）取本地出口 IP，
+    // 用该 IP 作为组播 interface，确保走 WiFi 网卡；取不到则退回 0.0.0.0（不比旧版差）。
+    use std::net::Ipv4Addr;
+    let group: Ipv4Addr = "239.255.255.250".parse().unwrap();
+    let iface: Ipv4Addr = {
+        // UDP connect 不改变 socket 的 bind，只设置默认目标，local_addr() 即出口 IP。
+        let probe = std::net::UdpSocket::bind("0.0.0.0:0").ok();
+        let ip = probe
+            .and_then(|s| {
+                s.connect("223.5.5.5:80").ok()?; // 公共 DNS，仅选路由用，不发包
+                s.local_addr().ok()
+            })
+            .map(|a| a.ip())
+            .and_then(|ip| match ip {
+                std::net::IpAddr::V4(v) if !v.is_unspecified() && !v.is_loopback() => Some(v),
+                _ => None,
+            })
+            .unwrap_or_else(|| Ipv4Addr::UNSPECIFIED);
+        ip
+    };
+    let _ = socket.join_multicast_v4(group, iface);
+    let _ = socket.set_multicast_ttl_v4(2);
+    // 允许本机自发自收组播，避免某些 ROM 收不到自己发出的探测。
+    let _ = socket.set_multicast_loop_v4(true);
 
     // 两类探测都发，提升不同设备的发现率（对端按 ST 决定是否应答）。
     for msg in [SSDP_MSG, SSDP_MSG_ALL] {

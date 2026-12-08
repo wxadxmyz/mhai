@@ -20,13 +20,28 @@ export type { DanmakuConfig } from '@/engine/danmaku';
 
 // ===== V3.6.5 源健康记忆（搜索体感 #149）=====
 // 用 localStorage 记每个源的「连续失败次数」，让反复验证不可达的死源在后续搜索里
-// 拿更短超时甚至直接跳过，重复搜索秒出、不再每个源都吃满超时。
+// 拿更短超时甚至直接跳过。
+// v1.0.18 第9条：失败计数加时间戳并 30 分钟衰减清零——旧版计数永不衰减，
+// 量子这类「临时故障/慢源」失败 3 次后被永久跳过（左侧子站再也不出现 = 用户所说"源没了"）。
+// 衰减让临时故障源过半小时自动恢复探活机会；死源仍在单次会话内被快速跳过，不影响秒出。
 const HEALTH_KEY = 'muhai_src_health';
-type HealthMap = Record<string, number>;
+const HEALTH_TTL_MS = 30 * 60 * 1000;
+type HealthEntry = { count: number; ts: number };
+type HealthMap = Record<string, HealthEntry>;
 
 function readHealth(): HealthMap {
   try {
-    return JSON.parse(localStorage.getItem(HEALTH_KEY) || '{}') as HealthMap;
+    const raw = JSON.parse(localStorage.getItem(HEALTH_KEY) || '{}') as Record<string, any>;
+    const now = Date.now();
+    const out: HealthMap = {};
+    for (const [id, v] of Object.entries(raw || {})) {
+      // 兼容旧格式（纯数字）：视为刚刚失败一次
+      const count = typeof v === 'number' ? v : Number(v?.count) || 0;
+      const ts = typeof v === 'number' ? now : Number(v?.ts) || 0;
+      if (count > 0 && ts && now - ts > HEALTH_TTL_MS) continue; // 过期 → 丢弃（自动恢复）
+      if (count > 0) out[id] = { count, ts };
+    }
+    return out;
   } catch {
     return {};
   }
@@ -40,20 +55,21 @@ function writeHealth(m: HealthMap) {
 }
 /** 取源连续失败次数（0 = 从未失败/已恢复） */
 export function getSourceFailCount(id: string): number {
-  return readHealth()[id] ?? 0;
+  return readHealth()[id]?.count ?? 0;
 }
 /** 源搜索成功 → 清零连续失败计数 */
 export function markSourceOk(id: string) {
   const m = readHealth();
   if (m[id]) {
-    m[id] = 0;
+    delete m[id];
     writeHealth(m);
   }
 }
-/** 源搜索失败 → 连续失败计数 +1 */
+/** 源搜索失败 → 连续失败计数 +1（盖时间戳用于 TTL 衰减） */
 export function markSourceFail(id: string) {
   const m = readHealth();
-  m[id] = (m[id] ?? 0) + 1;
+  const prev = m[id]?.count ?? 0;
+  m[id] = { count: prev + 1, ts: Date.now() };
   writeHealth(m);
 }
 
@@ -222,10 +238,14 @@ export async function aggregateSearch(
         // 让死源不再拖满整次搜索。首次/健康的源用默认 18s 超时。
         const fails = getSourceFailCount(s.id);
         let perTimeout = opts.timeout ?? 18000;
-        if (fails >= 3) {
+        if (fails >= 5) {
+          // v1.0.18 第9条：死源门槛 3→5，且计数 30 分钟自动清零（见 readHealth），
+          // 避免量子这类慢源/临时故障被永久跳过。
           return; // 跳过死源（settled 由下面的 finally 统一累加，避免重复计数）
         } else if (fails > 0) {
-          perTimeout = Math.min(perTimeout, 3000);
+          // v1.0.18 第9条：失败源超时 3s→10s。量子接口本就慢，3s 必 timeout 形成
+          // 「失败→更短超时→再失败」死循环；10s 给慢源合理窗口。
+          perTimeout = Math.min(perTimeout, 10000);
         }
         // V3.6.5 #2 搜索分页：把 page 透传给 search(keyword, page)（drpy/tvbox 等支持分页的源生效）
         const items = await withTimeout(createSource(s).search(keyword, opts.page ?? 1), perTimeout);

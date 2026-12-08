@@ -1,5 +1,5 @@
 // 手机端搜索结果页：1:1 原型 §7 p-result。真实 aggregateSearch 分片聚合，左侧源列可切换。
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { aggregateSearch, expandSources, type MediaItem, type SourceConfig } from '@/engine';
 import { coverStyle, useRemoteImg } from '../common';
 import { PhoneIcon } from '../icons';
@@ -30,8 +30,11 @@ type ResultCache = {
 const resultCache = new Map<string, ResultCache>();
 const cacheKey = (keyword: string, sources: SourceConfig[]) =>
   `${keyword}::${sources.map((s) => s.id).sort().join(',')}`;
-// 第10条：模块级记住"最近一次主动搜索"的 nonce。PhoneResult 挂载时若 refreshKey 比它新，
-// 说明是重新点卡片（要重搜）→ 删缓存；否则是从播放页返回（用缓存）。
+// v1.0.18 第10条：把「最近一次主动搜索 nonce」与缓存一起提升到模块级统一维护。
+// 旧版在【渲染期】执行 `lastAppliedNonce = refreshKey; resultCache.delete(ckey)`，
+// React 18 StrictMode 双渲染/并发渲染下副作用时机不稳，出现「返回仍重搜」。
+// 现在改成：只有 nonce 真的变大时（主动搜索）才清「该关键词的新 key」缓存，
+// 且这个判断放到挂载时的 useRef 里做一次，渲染期绝不改模块变量。
 let lastAppliedNonce = 0;
 
 export function PhoneResult({
@@ -52,17 +55,22 @@ export function PhoneResult({
   refreshKey?: number;
 }) {
   const ckey = cacheKey(keyword, sources);
-  // 第10条：refreshKey 比模块记录新 → 重新点卡片/重新搜索 → 删缓存强制重搜；
-  // 否则（从播放页返回，refreshKey 不变）→ 用缓存（第8/14条）。
-  const isFreshSearch = refreshKey > lastAppliedNonce;
-  if (isFreshSearch) {
-    lastAppliedNonce = refreshKey;
-    resultCache.delete(ckey);
+  // v1.0.18 第10条：挂载时一次性决定是否重搜——用 ref 标记「已处理本次挂载」，
+  // 渲染期（含 StrictMode 双渲染）绝不重复清缓存、不重复改模块变量。
+  // 语义：refreshKey 变大 = 用户主动重新搜索 → 清缓存重搜；从播放页返回 nonce 不变 → 用缓存。
+  const mountDoneRef = useRef(false);
+  if (!mountDoneRef.current) {
+    mountDoneRef.current = true;
+    if (refreshKey > lastAppliedNonce) {
+      lastAppliedNonce = refreshKey;
+      resultCache.delete(ckey);
+    }
   }
   const cached = resultCache.get(ckey);
+  const isFresh = !cached;
   const [items, setItems] = useState<MediaItem[]>(cached?.items ?? []);
   const [doneSources, setDoneSources] = useState<SourceResult[]>(cached?.doneSources ?? []);
-  const [loading, setLoading] = useState(isFreshSearch || !cached ? true : cached.loading);
+  const [loading, setLoading] = useState(isFresh || !!cached?.loading);
   const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? 'all');
 
   // 子站选择变化时更新缓存（第14条：返回后仍停留在选中的子站）

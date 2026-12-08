@@ -14,17 +14,18 @@ import { DanmakuLayer } from '@/shared/components/Danmaku';
 import { getSettings, updateSettingsGlobal } from '@/lib/settings';
 
 const SPEEDS = [1, 1.5, 2, 0.5];
-// v1.0.15 第3条：六档各自可辨——恢复老仓库「档位=容器比例+objectFit」组合。
-// 旧版前 3 档全是 contain，点了没反应；现在 16:9/4:3 锁容器比例 + cover，
-// 默认/填充/原始/剪裁各自用不同的 objectFit，点每一档画面都肉眼可见变化。
-// ratio=null 表示容器自适应铺满；ratio 数值表示锁定该宽高比（配合 cover 强制画幅）。
+// v1.0.18 第5条：横屏画幅统一「等比放大、绝不裁切」。
+// 用户明确要求：竖屏的 16:9 画面直接放大到横屏 16:9，不要裁掉上下/左右。
+// 因此所有常规档位一律 contain（等比缩放+必要时黑边），容器可锁比例实现 letterbox；
+// 只有「裁剪」「填充」两个档位保留特殊语义（用户主动选择才裁/拉伸）。
+// ratio=null 表示容器自适应铺满；ratio 数值表示锁定该宽高比。
 const SIZES: { label: string; fit: 'contain' | 'cover' | 'fill' | 'none'; ratio: number | null }[] = [
   { label: '默认', fit: 'contain', ratio: null },   // 完整显示、不裁字幕
-  { label: '16:9', fit: 'cover', ratio: 16 / 9 },   // 锁 16:9 铺满（裁上下）
-  { label: '4:3', fit: 'cover', ratio: 4 / 3 },     // 锁 4:3 铺满（裁左右）
-  { label: '填充', fit: 'fill', ratio: null },      // 拉伸铺满容器
+  { label: '16:9', fit: 'contain', ratio: 16 / 9 }, // 锁 16:9 容器 + 等比放大（不裁，黑边补齐）
+  { label: '4:3', fit: 'contain', ratio: 4 / 3 },   // 锁 4:3 容器 + 等比放大（不裁）
+  { label: '填充', fit: 'fill', ratio: null },      // 拉伸铺满容器（用户主动选）
   { label: '原始', fit: 'none', ratio: null },      // 原始像素尺寸
-  { label: '剪裁', fit: 'cover', ratio: null },     // 等比裁切铺满容器
+  { label: '剪裁', fit: 'cover', ratio: null },     // 等比裁切铺满容器（用户主动选）
 ];
 
 export function PhoneLandscape({
@@ -135,21 +136,11 @@ export function PhoneLandscape({
     if (v) {
       v.style.width = '100%';
       v.style.height = '100%';
-      // 默认档(size=0)与直播强制 contain；其余按 SIZES 的 fit。
-      v.style.objectFit = mode === 'live' || size === 0 ? 'contain' : spec.fit;
+      // v1.0.18 第2条：直播横屏唯一权威写 contain——删掉 rAF 补写（旧版 rAF 与 PhoneApp
+      // 宿主切换 useLayoutEffect 抢写 objectFit，谁最后跑谁生效，导致直播横屏偶发裁切/放大）。
+      // 直播固定 contain 完整显示；点播按档位（第5条会把 contain 档统一为等比放大不裁）。
+      v.style.objectFit = mode === 'live' ? 'contain' : size === 0 ? 'contain' : spec.fit;
       v.style.background = '#000';
-    }
-    // v1.0.17 C8：host 尺寸/objectFit 可能在挂载延迟时写空，下一帧用 rAF 补写一次，
-    //   确保竖→横切换后容器与 video 都被正确设置（不靠 effect 时序赌运气）。
-    if (mode === 'live') {
-      requestAnimationFrame(() => {
-        if (host) {
-          host.style.width = '100%';
-          host.style.height = '100%';
-          host.style.aspectRatio = '';
-        }
-        if (v) v.style.objectFit = 'contain';
-      });
     }
   }, [videoRef, hostRef, size, mode]);
   const hideTimer = useRef<number | undefined>(undefined);
@@ -646,7 +637,9 @@ export function PhoneLandscape({
                 active={play}
                 seed={`${item?.id || ''}-${ep}`}
                 items={danmuItems}
-                style={{ size: 18, color: '#ffd23f', opacity: 100, speed: 5, area: 'full', outline: true }}
+                // v1.0.18 第6条：横竖屏统一用全局弹幕样式（默认白色）——旧版横屏写死黄色 #ffd23f，
+                // 与竖屏/影视仓的白色弹幕不一致，用户明确要求白色。
+                style={getSettings().danmakuStyle}
               />
             )}
           </div>

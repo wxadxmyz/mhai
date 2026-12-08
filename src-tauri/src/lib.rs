@@ -60,6 +60,9 @@ pub(crate) fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
+            // v1.0.18 第4条：统一 HTTP/1.1 —— 媒体代理(media_proxy)/fetchtext/fetchmedia 都走这个
+            // 客户端；CCTV 等站点在 HTTP/2 下返回 stream CANCEL/空 content，强制 1.1 修复。
+            .http1_only()
             // 空闲连接保留 90s，单 host 最多 8 条，够首页一屏封面并发复用
             .pool_idle_timeout(std::time::Duration::from_secs(90))
             .pool_max_idle_per_host(8)

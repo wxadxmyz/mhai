@@ -98,11 +98,19 @@ function similarity(a: string, b: string): number {
   //   旧逻辑逐字命中率会把 2 字英文噪声算成满分，导致搜「仙逆」命中无关视频 → 弹幕内容对不上。
   if (x.length < 2 || y.length < 2) return 0;
   if (x === y) return 1;
+  // v1.0.18 第7条：包含匹配优先，且【短片名被完整包含】视为高相似。
+  //   旧版 `shorter.length/longer.length` 对「仙逆」vs「仙逆171集王林…」只给 0.09，
+  //   低于阈值 0.2 → 所有合法结果被过滤 → 弹幕为空/极少，这是弹幕不对的真正根因。
   const shorter = x.length <= y.length ? x : y;
   const longer = x.length > y.length ? x : y;
-  if (longer.includes(shorter)) return shorter.length / longer.length;
-  // v1.0.17 C9-①：逐字命中率要求短串至少有 60% 的字命中，且短串不能太短；
-  //   纯离散单字命中（如 "on" 命中含 o/n 的杂乱标题）不再算高分。
+  if (longer.includes(shorter)) {
+    // 短片名被完整包含：≤4字的【中文】短串（如"仙逆""庆余年"）给高分，避免长标题稀释。
+    // 纯英文短串（如"on"）不给高分——防止命中含 o/n 的杂乱标题（V1.0.17 的噪声问题）。
+    const hasCJK = /[\u4e00-\u9fa5]/.test(shorter);
+    if (hasCJK && shorter.length <= 4) return 0.9;
+    return shorter.length / longer.length;
+  }
+  // 逐字命中率要求短串至少有 60% 的字命中（防 "on" 之类噪声误命中）。
   let hit = 0;
   for (const ch of shorter) if (longer.includes(ch)) hit++;
   const ratio = hit / shorter.length;
@@ -271,77 +279,79 @@ export async function fetchDanmaku(title: string, cfg: DanmakuConfig = getDanmak
     diag('搜索结果', `code=${code} results=${results.length}（code=-412 即B站风控）`);
     if (!results.length) return [];
 
-    // 2) 选标题最相似的视频（避免搜到解说/混剪）
-    let best: any = null;
-    let bestScore = 0;
-    for (const r of results) {
-      const score = similarity(title, r.title ?? '');
-      if (score > bestScore) {
-        bestScore = score;
-        best = r;
+    // v1.0.18 第7条：多视频聚合弹幕（根治「只有二十几条且不对」）。
+    //   旧版只取相似度最高的 1 个视频——该视频弹幕库常常是空的（实测仙逆首个结果 cid 只有空容器），
+    //   于是只剩二十几条。现在取相似度达标的前 N 个视频，逐个取弹幕并合并去重，凑够 maxCount。
+    // 2) 按相似度排序，收集达标的候选（最多 5 个）
+    const scored = results
+      .map((r) => ({ r, score: similarity(title, r.title ?? '') }))
+      .filter((x) => x.score >= minSim && x.r?.bvid)
+      .sort((a, b) => b.score - a.score);
+    const MAX_VIDEOS = 5;
+    const picked = scored.slice(0, MAX_VIDEOS);
+    diag('相似度', `达标视频=${picked.length} 最高分=${picked[0]?.score.toFixed(3) ?? 0} 首条=${picked[0]?.r?.title ?? '(无)'}`.slice(0, 180));
+    if (!picked.length) return [];
+
+    // 解析单个 <d> 节点的工具
+    const parseXml = (xml: string): string[] => {
+      const matches = xml.match(/<d\s+p=["'][^"']*["']\s*>\s*([^<]*?)\s*<\/d>/g)
+        ?? xml.match(/<d\s+p=[^>]*>\s*([^<]*?)\s*<\/d>/g)
+        ?? [];
+      return matches
+        .map((m) => {
+          const inner = m.replace(/^<d\s+p=["'][^"']*["']\s*>/, '').replace(/<\/d>$/, '');
+          return inner
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#39;/g, "'")
+            .trim();
+        })
+        .filter(Boolean);
+    };
+
+    // 3) 逐个视频：bvid → cid → 弹幕 XML → 解析，合并去重
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    let usedVideos = 0;
+    for (const { r } of picked) {
+      if (merged.length >= maxCount) break;
+      const bvid = r.bvid;
+      try {
+        const viewText = await fetchText(
+          `https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`,
+          {
+            'User-Agent': BILI_UA,
+            Referer: 'https://www.bilibili.com/',
+            Cookie: `buvid3=${randomBuvid()}`,
+          },
+        );
+        if (!viewText) continue;
+        const cid = JSON.parse(viewText)?.data?.cid;
+        if (!cid) continue;
+        const xml = await fetchText(`https://comment.bilibili.com/${cid}.xml`, {
+          'User-Agent': BILI_UA,
+          Referer: 'https://www.bilibili.com/',
+        });
+        if (!xml) continue;
+        const got = parseXml(xml);
+        if (!got.length) continue;
+        usedVideos++;
+        for (const t of got) {
+          if (seen.has(t)) continue;
+          seen.add(t);
+          merged.push(t);
+          if (merged.length >= maxCount) break;
+        }
+        diag('聚合', `视频${usedVideos} cid=${cid} +${got.length} 条，累计 ${merged.length}`);
+      } catch {
+        /* 单个视频失败不影响其他视频 */
       }
     }
-    diag('相似度', `最高分=${bestScore.toFixed(3)} 阈值=${minSim} 命中=${best?.title ?? '(无)'}`.slice(0, 180));
-    if (!best || bestScore < minSim) return [];
-
-    // 3) 拿 cid（搜索结果里通常不直接给，用 bvid 换）
-    const bvid = best.bvid;
-    if (!bvid) {
-      diag('无bvid', `最佳结果缺 bvid`);
-      return [];
-    }
-    const viewUrl = `https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`;
-    const viewText = await fetchText(viewUrl, {
-      'User-Agent': BILI_UA,
-      Referer: 'https://www.bilibili.com/',
-      Cookie: `buvid3=${randomBuvid()}`,
-    });
-    if (!viewText) return [];
-    let viewJson: any;
-    try {
-      viewJson = JSON.parse(viewText);
-    } catch {
-      diag('cid解析失败', `view 响应非 JSON：${viewText.slice(0, 80)}`);
-      return [];
-    }
-    const cid = viewJson?.data?.cid;
-    if (!cid) {
-      diag('无cid', `code=${viewJson?.code} bvid=${bvid}`);
-      return [];
-    }
-    diag('拿到cid', `bvid=${bvid} cid=${cid}`);
-
-    // 4) 取弹幕 XML
-    const xmlUrl = `https://comment.bilibili.com/${cid}.xml`;
-    const xml = await fetchText(xmlUrl, { 'User-Agent': BILI_UA });
-    if (!xml) {
-      diag('弹幕XML空', `cid=${cid} 的弹幕接口返回空`);
-      return [];
-    }
-    diag('弹幕XML', `cid=${cid} 收到 ${xml.length} 字节 · 前160字=${xml.slice(0, 160).replace(/\s+/g, ' ')}`);
-    // 解析 <d p="...">弹幕文本</d>，反转义 HTML 实体
-    // v1.0.17 C9-③：B站新版弹幕接口可能返回空容器（仅 <i><chatserver>...</chatserver></i>）
-    //   或 gzip 未解压的乱码。正则兼容 p 属性单引号/无引号，且诊断实际内容便于定位。
-    const matches = xml.match(/<d\s+p=["'][^"']*["']\s*>\s*([^<]*?)\s*<\/d>/g)
-      ?? xml.match(/<d\s+p=[^>]*>\s*([^<]*?)\s*<\/d>/g)
-      ?? [];
-    const items = matches
-      .map((m) => {
-        const inner = m.replace(/^<d\s+p="[^"]*">/, '').replace(/<\/d>$/, '');
-        return inner
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/&#39;/g, "'")
-          .trim();
-      })
-      .filter(Boolean)
-      .slice(0, maxCount);
-
-    diag('完成', `「${title}」 解析出 ${items.length} 条弹幕${items.length ? '（已缓存）' : '（0条，检查XML格式）'}`);
-    if (items.length) cacheSet(title, items, cacheHours);
-    return items;
+    diag('完成', `「${title}」 聚合 ${usedVideos} 个视频 → ${merged.length} 条弹幕${merged.length ? '（已缓存）' : '（0条）'}`);
+    if (merged.length) cacheSet(title, merged, cacheHours);
+    return merged;
   } catch (e) {
     // 网络失败 / 风控 / 解析失败：静默降级，绝不影响播放
     diag('异常', `「${title}」 ${String(e)}`);

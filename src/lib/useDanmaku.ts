@@ -58,11 +58,16 @@ export function useBullets(active: boolean, seed: string, items: string[], style
     const timer = window.setInterval(() => {
       const text = items[Math.floor(Math.random() * items.length)];
       const id = Date.now() + n++;
-      // v1.0.17 C9-④：弹幕默认只在上部 6%~42% 滚动，避免铺满全屏、盖住底部字幕。
-      //   full 也收窄到上部（旧版 full=4%~92% 会铺满上中下，用户明确不要）。
-      const zoneTop = style.area === 'bottom' ? 55 : 6;
-      const zoneBot = style.area === 'bottom' ? 82 : style.area === 'top' ? 34 : 42;
-      const top = zoneTop + Math.random() * (zoneBot - zoneTop);
+      // v1.0.18 第6条：弹幕固定「顶部两行」——对齐影视仓横竖屏都是顶部两行白字。
+      //   旧版在 6%~42% 区间随机 top，会散成很多行；现在 top 区只有两条固定轨道。
+      //   仅 bottom 区保留底部两行；full 也归到顶部两行（用户明确不要满屏）。
+      let top: number;
+      if (style.area === 'bottom') {
+        top = Math.random() < 0.5 ? 62 : 72;
+      } else {
+        // top / full 一律顶部两行（8% 与 18%）
+        top = Math.random() < 0.5 ? 8 : 18;
+      }
       const sp = Math.max(1, Math.min(10, style.speed));
       const base = 6 + Math.random() * 4;
       const dur = Math.max(2, base * (5 / sp));
