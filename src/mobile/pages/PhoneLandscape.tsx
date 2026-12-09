@@ -116,13 +116,14 @@ export function PhoneLandscape({
     // v1.0.15 第3条：横屏是画面尺寸的唯一权威——video 的 objectFit 与宿主容器比例
     // 都在这里一次写全。默认档(size=0)与直播强制 contain 保字幕。
     if (host) {
-      // v1.0.17 C8：直播横屏也锁定容器为满屏 + contain，避免竖屏切横屏时
-      //   容器沿用 CSS 默认（宽高未显式写）导致画面被放大/剪裁。
-      //   直播不锁 16:9（各频道比例不同），只保证容器铺满横屏且 video contain 完整显示。
-      if (spec.ratio && mode !== 'live') {
+      // V1.0.19 第3条：直播横屏也锁 16:9 容器——用户要的是「竖屏 16:9 小窗口
+      //   等比放大到横屏 16:9」，不是铺满宽屏后 contain 留黑边/被裁。
+      //   直播固定 ratio=16/9，video contain 完整显示；点播仍按用户选的档位。
+      const ratio = mode === 'live' ? 16 / 9 : spec.ratio;
+      if (ratio) {
         host.style.width = '100%';
         host.style.height = 'auto';
-        host.style.aspectRatio = String(spec.ratio);
+        host.style.aspectRatio = String(ratio);
         host.style.maxHeight = '100%';
         host.style.margin = 'auto';
       } else {

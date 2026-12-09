@@ -171,10 +171,18 @@ pub(crate) async fn dlnascan(
     for msg in [SSDP_MSG, SSDP_MSG_ALL] {
         let _ = socket.send_to(msg.as_bytes(), SSDP_ADDR).await;
     }
-    // 弱网下电视应答慢，间隔 300ms 再补发一轮，减少漏检。
+    // V1.0.19 第7条：不少电视/盒子只在「广播」通道应答，不回组播。
+    // 组播之外再向 255.255.255.255:1900 广播发一轮（M-SEARCH 的 HOST 头按规范仍是组播地址），
+    // 双通道并行，显著提升搜到设备的概率。
+    const SSDP_BCAST: &str = "255.255.255.255:1900";
+    for msg in [SSDP_MSG, SSDP_MSG_ALL] {
+        let _ = socket.send_to(msg.as_bytes(), SSDP_BCAST).await;
+    }
+    // 弱网下电视应答慢，间隔 300ms 再补发一轮，减少漏检（组播+广播都补）。
     let _ = tokio::time::sleep(Duration::from_millis(300)).await;
     for msg in [SSDP_MSG, SSDP_MSG_ALL] {
         let _ = socket.send_to(msg.as_bytes(), SSDP_ADDR).await;
+        let _ = socket.send_to(msg.as_bytes(), SSDP_BCAST).await;
     }
 
     let mut buf = [0u8; 4096];

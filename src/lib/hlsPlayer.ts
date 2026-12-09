@@ -353,10 +353,12 @@ export async function attachHlsWithBackend(
     window.clearTimeout(stallManifest);
     markMedia('ok', '清单解析', `levels=${d?.levels?.length ?? '?'} firstLevel=${d?.firstLevel ?? '?'} · ${url.slice(0, 100)}`);
     video.play().catch(() => {});
-    // 清单通了但首帧迟迟不出 → 卡在分片下载/解码
+    // 清单通了但首帧迟迟不出 → 可能是分片慢/临时 WARN，不等于「分片失败」
+    // V1.0.19 第5条：诊断图里分片是 WARN 但最终成功出画，旧文案「分片下载或解码失败」
+    //   会误导成硬故障。改为「分片偏慢或解码迟迟未就绪」，并在最终出画时补一条澄清。
     stallFrameTimer = window.setTimeout(() => {
       if (!firstFrameLogged) {
-        markMedia('warn', '⚠ 卡在分片/解码', `清单已解析但已 ${STALL_MS / 1000}s 未出首帧 —— 分片下载或解码失败 · ${url.slice(0, 100)}`);
+        markMedia('warn', '⚠ 首帧偏慢（分片加载中）', `清单已解析但 ${STALL_MS / 1000}s 未出首帧 —— 分片偏慢或解码未就绪（不代表失败，请再等片刻） · ${url.slice(0, 100)}`);
       }
     }, STALL_MS);
   });
@@ -364,7 +366,11 @@ export async function attachHlsWithBackend(
     if (firstFrameLogged) return;
     firstFrameLogged = true;
     window.clearTimeout(stallManifest);
-    if (stallFrameTimer) window.clearTimeout(stallFrameTimer);
+    if (stallFrameTimer) {
+      // V1.0.19 第5条：曾报「首帧偏慢」但最终出画 → 补澄清，避免用户误读成分片失败
+      markMedia('info', '分片最终正常', `此前首帧偏慢属临时 WARN，现已正常出画，链路无故障。`);
+      window.clearTimeout(stallFrameTimer);
+    }
     markMedia('ok', '首帧出画', `readyState=${video.readyState} t=${video.currentTime?.toFixed?.(2) ?? '?'} · ${url.slice(0, 100)}`);
   };
   video.addEventListener('playing', onFirstPlaying, { once: true });

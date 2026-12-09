@@ -8,6 +8,8 @@
     "core:default",
     "dialog:default",
     "fs:default",
+    "fs:allow-write-text-file",
+    "fs:scope-appconfig-recursive",
     "notification:default",
     "allow-fetchsource",
     "allow-fetchimage",

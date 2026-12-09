@@ -6,6 +6,7 @@ import { isTauri } from '@/lib/tauriBridge';
 import { getAllNetdiskTokens, injectAliRefreshToken } from '@/lib/netdisk';
 import { isNetdiskShare, resolveNetdiskShare } from '@/lib/netdiskShare';
 import { withTimeout } from '@/engine/http';
+import { recordSourceError } from '@/lib/sourceErrorLog';
 
 // V4.5.4：接回网盘分享解析。玩偶/多多等 csp 源的 play() 返回的是网盘分享短链
 // （aliyundrive.com/s/、pan.quark.cn/s/），不是可播直链；用已登录 token 解析成直链再交给播放器。
@@ -381,7 +382,11 @@ export function createDrpy3Source(cfg: SourceConfig, loadCode: () => Promise<str
         }
         throw e;
       }
-      if (r && r.__drpy3_error) throw new Error(String(r.__drpy3_error.error ?? '搜索失败'));
+      if (r && r.__drpy3_error) {
+        const em = String(r.__drpy3_error.error ?? '搜索失败');
+        recordSourceError('rule', em, jsCfg.name, '搜索');
+        throw new Error(em);
+      }
       return toItems(r?.list ?? [], cfg);
     },
 
@@ -433,7 +438,11 @@ export function createDrpy3Source(cfg: SourceConfig, loadCode: () => Promise<str
       }
       // #4 错误显化：引擎返回的结构化错误必须抛出来，与 search/getPlayUrl 行为一致，
       // 否则前端拿到空详情还以为是源没数据，定位极难。
-      if (r && r.__drpy3_error) throw new Error(String(r.__drpy3_error.error ?? '获取详情失败'));
+      if (r && r.__drpy3_error) {
+        const em = String(r.__drpy3_error.error ?? '获取详情失败');
+        recordSourceError('rule', em, jsCfg.name, '详情');
+        throw new Error(em);
+      }
       // #3 裸 VOD 兜底：部分 drpy2 源 detail 直接返回裸 VOD 对象（不带 {list:[...]} 包裹），
       // 此时 r.list 缺失，需把 r 本身当作单条结果处理。
       let list: any[] = Array.isArray(r?.list) ? r.list : [];
@@ -526,6 +535,17 @@ export function createDrpy3Source(cfg: SourceConfig, loadCode: () => Promise<str
               playId = eps[0].url;
             }
           }
+          // V1.0.19 第10条：多多等网盘源「播放标识缺失」——它们 detail 不给 vod_play_url，
+          // 地址在 play 阶段现算；且 App 从搜索直接进播放时 itemId 是详情页 URL
+          // （vod/detail/id/90.html），规则 play() 不认它。这里用 detail 返回的真实 vod_id
+          // 作为 playId 重试，才是规则期望的播放标识。
+          if (!flag && first?.vod_id) {
+            const realId = String(first.vod_id);
+            if (realId && realId !== playId && !/^https?:\/\//i.test(realId)) {
+              devLog(`[drpy3] 播放标识修正：详情页 URL → 真实 vod_id ${realId}`);
+              playId = realId;
+            }
+          }
         } catch {
           /* 直传 itemId 再试 */
         }
@@ -537,11 +557,17 @@ export function createDrpy3Source(cfg: SourceConfig, loadCode: () => Promise<str
       } catch (e: any) {
         const m = String(e?.message || e || '');
         if (m === 'timeout') {
-          throw new Error('解析播放地址超时（超过 15 秒）。当前网络较慢或网盘接口限流，请换个网络或稍后重试。');
+          const em = '解析播放地址超时（超过 15 秒）。当前网络较慢或网盘接口限流，请换个网络或稍后重试。';
+          recordSourceError('play', em, jsCfg.name, '播放');
+          throw new Error(em);
         }
         throw e;
       }
-      if (r && r.__drpy3_error) throw new Error(String(r.__drpy3_error.error ?? '解析播放地址失败'));
+      if (r && r.__drpy3_error) {
+        const em = String(r.__drpy3_error.error ?? '解析播放地址失败');
+        recordSourceError('play', em, jsCfg.name, '播放');
+        throw new Error(em);
+      }
       let url = '';
       let headers: Record<string, string> | undefined;
       if (typeof r === 'string') url = r;
@@ -588,14 +614,21 @@ export function createDrpy3Source(cfg: SourceConfig, loadCode: () => Promise<str
             headers = undefined; // 网盘直链自带鉴权，不能带源站的 Referer/Cookie
           }
         } catch (e: any) {
-          devLog(`[drpy3] 网盘分享解析失败，回退原地址:`, e?.message ?? e);
+          const em = String(e?.message || e || '网盘分享解析失败');
+          devLog(`[drpy3] 网盘分享解析失败，回退原地址:`, em);
+          // V1.0.19 第10条：网盘（夸克/阿里）解析失败直接写错误日志，面板下方可见。
+          // 规则层返回的 23018 download file size limit 等错误原文会随 em 带出来。
+          recordSourceError('netdisk', em, jsCfg.name, '网盘解析');
         }
       }
       // V3.7.0 B1：最终地址可播性校验（见 guardPlayable）——网页/非媒体一律明确报错，
       // 不再把 HTML 喂给 hls.js 导致永久转圈。
       if (url && /^https?:\/\//i.test(url)) {
         const guardErr = await guardPlayable(url, headers);
-        if (guardErr) throw new Error(guardErr);
+        if (guardErr) {
+          recordSourceError('play', guardErr, jsCfg.name, '播放地址校验');
+          throw new Error(guardErr);
+        }
       }
       return { url, headers };
     },

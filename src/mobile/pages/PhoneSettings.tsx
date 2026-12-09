@@ -13,6 +13,7 @@ import { getAllSpiderRaw } from '@/engine/adapters/js';
 import { buildMediaReport, clearMediaProbe, markMedia, mediaLog, type MediaMark } from '@/lib/mediaProbe';
 import { downloadStore, useDownloads, setDownloadOptions } from '@/lib/downloads';
 import { applyLanguage } from '@/lib/i18n';
+import { sourceErrorLog, SOURCE_ERROR_LABELS, type SourceErrorEntry } from '@/lib/sourceErrorLog';
 
 type Row = [string, string, string?]; // [标签, 值, 交互类型/子页key]
 
@@ -107,7 +108,8 @@ function subDetail(key: string, s: AppSettings, sources: SourceConfig[]): Row[] 
       const tokens = getAllNetdiskTokens();
       const mounted = (Object.keys(tokens) as NetdiskKey[]).filter((k) => !!tokens[k]);
       return mounted.length
-        ? mounted.map((k) => [ND_NAMES[k] || k, '已登录 · 点击登出', `act:logout:${k}`] as Row)
+        // V1.0.19 第13条：点击已挂载网盘行 = 复制该网盘 Token（不再是直接登出）
+        ? mounted.map((k) => [ND_NAMES[k] || k, '已登录 · 点击复制 Token', `act:copytoken:${k}`] as Row)
         : [['暂无已挂载网盘', '在网盘登录中授权', 'act:noop'] as Row];
     }
     case 'token':
@@ -117,6 +119,10 @@ function subDetail(key: string, s: AppSettings, sources: SourceConfig[]): Row[] 
         ['UC网盘', '粘贴 Cookie', 'act:token:uc'],
         ['百度网盘', '粘贴 BDUSS', 'act:token:baidu'],
         ['迅雷云盘', '粘贴 Cookie', 'act:token:xunlei'],
+        // V1.0.19 第13条：登出入口移到 token 页，与「点击复制」分开，避免误触
+        ...((Object.keys(getAllNetdiskTokens()) as NetdiskKey[])
+          .filter((k) => !!getAllNetdiskTokens()?.[k])
+          .map((k) => [`登出 ${ND_NAMES[k] || k}`, '点击确认登出', `act:logout:${k}`] as Row)),
       ];
     case '__cacheset__':
       return [
@@ -156,6 +162,8 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
   // 第4/11条(v1.0.11)：媒体链路日志（直播/点播卡在哪一步）直接显示在面板里，
   // 默认显示此 tab——用户打开调试面板就能看到播放链路，不用再点「复制诊断报告」导出。
   const mediaEntries = useSyncExternalStore(mediaLog.subscribe, mediaLog.get);
+  // V1.0.19 第8/10条：源错误（量子非JSON / 网盘23018 / 播放失败）直接在面板下方显示
+  const sourceErrors = useSyncExternalStore(sourceErrorLog.subscribe, sourceErrorLog.get);
   const [tab, setTab] = useState<'media' | 'engine'>('media');
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -224,7 +232,7 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
               <div className="dbg-row">
                 <span style={{ color: m.kind === 'fail' ? 'var(--danger)' : m.kind === 'warn' ? '#f0a020' : 'var(--ok)' }}>●</span>
                 <span className="dbg-url">{m.tag}</span>
-                <span className="dbg-meta">{m.kind.toUpperCase()}</span>
+                <span className="dbg-meta">{({ info: '信息', ok: '成功', warn: '警告', fail: '失败' } as Record<string, string>)[m.kind] ?? m.kind}</span>
               </div>
               <div className="dbg-ts">{fmtTime(m.ts)} · {m.text}</div>
             </div>
@@ -246,6 +254,30 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
           ))}
         </div>
       )}
+
+      {/* V1.0.19 第8/10条：源错误直接显示——不用点复制、不用切 TAB，两 tab 下都能看到 */}
+      <div className="dbg-source-errors">
+        <div className="dbg-src-head">
+          <span>源错误（量子 / 网盘 / 播放）</span>
+          <button className="btn sm" onClick={() => sourceErrorLog.clear()}>清空</button>
+        </div>
+        {sourceErrors.length === 0 ? (
+          <div className="muted sm" style={{ padding: '6px 0' }}>暂无源错误。搜索量子、播放网盘影片后，错误会自动出现在这里。</div>
+        ) : (
+          sourceErrors.map((e: SourceErrorEntry) => (
+            <div className="dbg-src-row" key={e.id}>
+              <div className="dbg-src-meta">
+                <span style={{ color: 'var(--danger)' }}>●</span>
+                <b>{SOURCE_ERROR_LABELS[e.kind]}</b>
+                {e.source && <span>· {e.source}</span>}
+                {e.stage && <span>· {e.stage}</span>}
+                <span className="muted sm">· {fmtTime(e.ts)}</span>
+              </div>
+              <div className="dbg-src-msg">{e.message}</div>
+            </div>
+          ))
+        )}
+      </div>
     </div>
   );
 }
@@ -372,6 +404,26 @@ export function PhoneSettings({
       }
       return true;
     }
+    // V1.0.19 第13条：点击已挂载网盘 = 复制 Token（登出移到二级确认，见 act:logout）
+    if (act.startsWith('copytoken:')) {
+      const key = act.slice(10) as NetdiskKey;
+      const tokens = getAllNetdiskTokens();
+      const token = tokens?.[key];
+      if (!token) {
+        toast('未读取到该网盘 Token，请重新授权');
+        return true;
+      }
+      const text = typeof token === 'string' ? token : JSON.stringify(token);
+      (async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          toast(`已复制 ${ND_NAMES[key] || key} Token`);
+        } catch {
+          window.prompt('长按复制 Token：', text);
+        }
+      })();
+      return true;
+    }
     if (act.startsWith('login:')) {
       const key = act.slice(6) as NetdiskKey;
       const p = providerOf(key);
@@ -383,6 +435,8 @@ export function PhoneSettings({
     }
     if (act.startsWith('logout:')) {
       const key = act.slice(7) as NetdiskKey;
+      // V1.0.19 第13条：登出加二级确认，避免误触（已挂载列表点击是复制 Token，不再是登出）
+      if (!window.confirm(`确定要登出 ${ND_NAMES[key] || key} 吗？`)) return true;
       clearNetdiskToken(key);
       toast('已登出');
       setStack((prev) => (prev ? [...prev] : prev));

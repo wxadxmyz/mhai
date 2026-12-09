@@ -45,6 +45,7 @@ export function PhoneResult({
   onSearch,
   resultStyle = 'grid2',
   refreshKey = 0,
+  initialStation = 'all',
 }: {
   keyword: string;
   sources: SourceConfig[];
@@ -53,6 +54,8 @@ export function PhoneResult({
   onSearch: () => void;
   resultStyle?: 'grid2' | 'list';
   refreshKey?: number;
+  // V1.0.19 第12条：首页选中的站点透传过来，结果页只显示该站点的内容
+  initialStation?: string;
 }) {
   const ckey = cacheKey(keyword, sources);
   // v1.0.18 第10条：挂载时一次性决定是否重搜——用 ref 标记「已处理本次挂载」，
@@ -71,7 +74,8 @@ export function PhoneResult({
   const [items, setItems] = useState<MediaItem[]>(cached?.items ?? []);
   const [doneSources, setDoneSources] = useState<SourceResult[]>(cached?.doneSources ?? []);
   const [loading, setLoading] = useState(isFresh || !!cached?.loading);
-  const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? 'all');
+  // V1.0.19 第12条：新搜索（缓存被清）时用首页选中的站点过滤；从缓存恢复时保留缓存里的子站
+  const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? initialStation);
 
   // 子站选择变化时更新缓存（第14条：返回后仍停留在选中的子站）
   useEffect(() => {
@@ -92,8 +96,9 @@ export function PhoneResult({
     setLoading(true);
     setItems([]);
     setDoneSources([]);
-    setActiveSrc('all');
-    const entry: ResultCache = { items: [], doneSources: [], loading: true, activeSrc: 'all' };
+    // V1.0.19 第12条：新搜索按首页选中的站点过滤（不再无条件改回 all）
+    setActiveSrc(initialStation);
+    const entry: ResultCache = { items: [], doneSources: [], loading: true, activeSrc: initialStation };
     resultCache.set(ckey, entry);
     (async () => {
       try {
@@ -101,39 +106,39 @@ export function PhoneResult({
         const r = await aggregateSearch(ex, keyword, {
           timeout: 18000,
           onSourceDone: (info) => {
-            if (!alive) return;
+            // V1.0.19 第2条：缓存写入不受 alive 限制——从结果页进播放后组件会卸载，
+            // 但后台搜索仍须把结果写进模块级缓存，返回时才是搜完的、不再闪一下重搜。
+            // 只有 setState 才判断 alive（卸载后 setState 无意义）。
             // v1.0.15 第6条：保留每个源的错误原因，供左侧逐源诊断展示。
             const next = [
               ...entry.doneSources.filter((s) => s.id !== info.sourceId),
               { id: info.sourceId, name: info.sourceName, count: info.count, error: info.error },
             ];
             entry.doneSources = next;
-            setDoneSources([...next]);
+            if (alive) setDoneSources([...next]);
           },
           onPartial: (partial) => {
-            if (!alive) return;
             entry.items = [...partial];
-            setItems([...partial]);
+            if (alive) setItems([...partial]);
           },
         });
-        if (alive) {
-          entry.items = r.items;
-          setItems(r.items);
-          // v1.0.15 第6条：把聚合层 errors（{sourceId, sourceName, message}[]）里
-          // 还没记录的源补进逐源诊断；已有 error 的不覆盖。
-          if (r.errors?.length) {
-            const merged = [...entry.doneSources];
-            for (const err of r.errors) {
-              const existing = merged.find((s) => s.id === err.sourceId || s.name === err.sourceName);
-              if (existing) {
-                if (!existing.error) existing.error = err.message;
-              } else {
-                merged.push({ id: err.sourceId || `err:${err.sourceName}`, name: err.sourceName, count: 0, error: err.message });
-              }
+        // 最终结果始终写入缓存（即使已卸载），setState 才受 alive 控制
+        entry.items = r.items;
+        if (alive) setItems(r.items);
+        // v1.0.15 第6条：把聚合层 errors（{sourceId, sourceName, message}[]）里
+        // 还没记录的源补进逐源诊断；已有 error 的不覆盖。
+        if (r.errors?.length) {
+          const merged = [...entry.doneSources];
+          for (const err of r.errors) {
+            const existing = merged.find((s) => s.id === err.sourceId || s.name === err.sourceName);
+            if (existing) {
+              if (!existing.error) existing.error = err.message;
+            } else {
+              merged.push({ id: err.sourceId || `err:${err.sourceName}`, name: err.sourceName, count: 0, error: err.message });
             }
-            entry.doneSources = merged;
-            setDoneSources([...merged]);
           }
+          entry.doneSources = merged;
+          if (alive) setDoneSources([...merged]);
         }
       } catch {
         /* 搜索失败保留空结果 */

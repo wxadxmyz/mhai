@@ -9,6 +9,7 @@
 // 以前被 collectSpiders 的 `continue` 跳过；本适配器让它们可用，从而主页/搜索能出内容。
 import { invoke } from '@tauri-apps/api/core';
 import { MediaItem, MediaSource, PlayUrl, SourceConfig } from '@/engine/types';
+import { recordSourceError } from '@/lib/sourceErrorLog';
 
 async function fetchText(url: string, headers?: Record<string, string>): Promise<string> {
   // V3.8.3：取播放页时尽量带浏览器 UA + 源站 Referer，部分源站（云线路 DPlayer 页）对
@@ -48,7 +49,13 @@ function cleanEndpoint(u: string): string {
 }
 
 // 标准苹果CMS 接口请求（GET 拼参数），返回解析后的 JSON
-async function apiJson(endpoint: string, params: Record<string, string>): Promise<any> {
+// V1.0.19 第8条：非 JSON 错误直接写进源错误日志（开发者面板下方直接显示，无需点复制）。
+async function apiJson(
+  endpoint: string,
+  params: Record<string, string>,
+  source = '',
+  stage = '',
+): Promise<any> {
   const qs = Object.entries(params)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join('&');
@@ -58,9 +65,13 @@ async function apiJson(endpoint: string, params: Record<string, string>): Promis
     return JSON.parse(text);
   } catch {
     if (text.trimStart().startsWith('<?xml')) {
-      throw new Error('该接口返回 XML（TVBox RSS 格式），本版仅支持 JSON 接口');
+      const msg = '该接口返回 XML（TVBox RSS 格式），本版仅支持 JSON 接口';
+      recordSourceError('json', msg + '｜' + text.slice(0, 60), source, stage);
+      throw new Error(msg);
     }
-    throw new Error('接口返回非 JSON：' + text.slice(0, 80));
+    const msg = '接口返回非 JSON：' + text.slice(0, 80);
+    recordSourceError('json', msg, source, stage);
+    throw new Error(msg);
   }
 }
 
@@ -248,17 +259,17 @@ export function createNormalSource(cfg: SourceConfig): MediaSource {
     async search(keyword: string) {
       // V3.4.7 #2：优先用 ac=videolist（返回完整字段，含 vod_pic 封面），失败或空则回退 ac=search（兼容老源）
       try {
-        const data = await apiJson(endpoint, { ac: 'videolist', wd: keyword, pg: '1' });
+        const data = await apiJson(endpoint, { ac: 'videolist', wd: keyword, pg: '1' }, cfg.name, '搜索');
         if (data?.list?.length) return toItems(data.list, cfg);
       } catch {
         /* 落到下面的兜底逻辑 */
       }
-      const data = await apiJson(endpoint, { ac: 'search', wd: keyword, pg: '1' });
+      const data = await apiJson(endpoint, { ac: 'search', wd: keyword, pg: '1' }, cfg.name, '搜索');
       return toItems(data?.list ?? [], cfg);
     },
 
     async getDetail(itemId: string) {
-      const data = await apiJson(endpoint, { ac: 'detail', ids: itemId });
+      const data = await apiJson(endpoint, { ac: 'detail', ids: itemId }, cfg.name, '详情/播放');
       const list = data?.list ?? [];
       const it = list[0] ? toDetail(list[0], cfg) : null;
       return (
@@ -279,7 +290,7 @@ export function createNormalSource(cfg: SourceConfig): MediaSource {
       // 现在只取第一线路第一集，精确解析一次：resolvePlayUrl 的返回与原地址比较判断成败。
       // 注：正常路径（LZ 等）搜索项已自带直链，播放走 playUrl 直连，本方法只在
       // 历史项/无地址列表项兜底时被调用（resolvePlay: item.playUrl 为空才进来）。
-      const data = await apiJson(endpoint, { ac: 'detail', ids: itemId });
+      const data = await apiJson(endpoint, { ac: 'detail', ids: itemId }, cfg.name, '详情/播放');
       const v = (data?.list ?? [])[0];
       if (!v) return { url: '' };
       const { lineGroups } = toLineGroups(v);
@@ -340,7 +351,7 @@ export function createNormalSource(cfg: SourceConfig): MediaSource {
 
     async test() {
       try {
-        const data = await apiJson(endpoint, { ac: 'list', pg: '1' });
+        const data = await apiJson(endpoint, { ac: 'list', pg: '1' }, cfg.name, '首页');
         return Array.isArray(data?.list) && data.list.length > 0;
       } catch {
         return false;
@@ -348,7 +359,7 @@ export function createNormalSource(cfg: SourceConfig): MediaSource {
     },
 
     async home() {
-      const data = await apiJson(endpoint, { ac: 'list', pg: '1' });
+      const data = await apiJson(endpoint, { ac: 'list', pg: '1' }, cfg.name, '首页');
       return toItems(data?.list ?? [], cfg);
     },
   };

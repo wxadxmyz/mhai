@@ -105,7 +105,7 @@ function getStore(appKey: string) {
 // v1.0.13 第1/2条：原生文件写入串行队列。
 // 连续快速 add/remove 会产生多次异步写，若不排队，先发起的写可能后落盘、
 // 用旧快照覆盖新数据（表现：删了又出现、数量对不上）。队列保证按调用顺序落盘。
-let persistChain: Promise<void> = Promise.resolve();
+let persistChain: Promise<unknown> = Promise.resolve();
 // v1.0.18 第1条：最近一次源快照信封 + 其时间戳，供强制落盘/仲裁使用。
 let lastSourcesJson = '';
 let lastUpdatedAt = 0;

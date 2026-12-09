@@ -15,6 +15,14 @@ const SECTIONS: { key: keyof HotData['categories']; title: string }[] = [
   { key: 'anime', title: '动漫' },
 ];
 
+// V1.0.19 第9条：比较两份热榜的展示内容是否一致（只比片名序列，忽略 updated/时间戳字段）。
+// 一致时不替换 state，避免回前台 fetchHot 成功后无谓重渲染导致卡片闪动。
+function sameHotContent(a: HotData, b: HotData): boolean {
+  const names = (d: HotData) =>
+    SECTIONS.map((s) => (d.categories?.[s.key] ?? []).slice(0, 6).map((x) => x.name).join('|')).join('||');
+  return names(a) === names(b);
+}
+
 function Poster({ item, onClick }: { item: HotItem; onClick: () => void }) {
   // 第6条(v1.0.9)：改用 useRemoteImg 的模块级缓存——首次加载后同 URL 不再重拉，
   // 从别的界面返回首页卡片直接命中缓存，封面不再闪回渐变/重新加载。
@@ -39,12 +47,17 @@ export function PhoneHome({
   onSearchOpen,
   onOpenSources,
   posterStyle = 'grid3',
+  activeStation = 'all',
+  onStationChange,
 }: {
   sources: SourceConfig[];
   onCardClick: (q: string) => void;
   onSearchOpen: () => void;
   onOpenSources: () => void;
   posterStyle?: 'grid3' | 'grid2' | 'list';
+  // V1.0.19 第12条：选中的站点提升到 PhoneApp 持有，返回首页保留、搜索时透传给结果页过滤
+  activeStation?: string;
+  onStationChange?: (id: string) => void;
 }) {
   // 首帧优先用缓存热榜，避免白屏；后台静默刷新。加载中不再显示长方形占据框。
   const [hotData, setHotData] = useState<HotData | null>(() => cacheReadStale());
@@ -53,7 +66,14 @@ export function PhoneHome({
     let alive = true;
     fetchHot()
       .then((d) => {
-        if (alive && d) setHotData(d);
+        if (!alive || !d) return;
+        // V1.0.19 第9条：回前台再进软件闪一下首页卡片——首帧用 cacheReadStale() 渲染，
+        // 这里 fetchHot() 返回后无条件 setHotData(d)，即使内容完全相同也触发重渲染/卡片跳变。
+        // 比较四板块片名序列，一致就不替换，消除回前台的闪动。
+        setHotData((prev) => {
+          if (prev && sameHotContent(prev, d)) return prev;
+          return d;
+        });
       })
       .catch(() => {});
     return () => {
@@ -64,7 +84,8 @@ export function PhoneHome({
   // 站点抽屉：保留点击「全部站点」弹出的交互（UI 原型里有）。
   const [stations, setStations] = useState<SourceConfig[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [activeStation, setActiveStation] = useState<string>('all');
+  // V1.0.19 第12条：activeStation 由 PhoneApp 受控，切页不丢、返回保留
+  const setActiveStation = (id: string) => onStationChange?.(id);
   const activeStationName =
     activeStation === 'all' ? '全部站点' : (stations.find((s) => s.id === activeStation)?.name ?? '全部站点');
 

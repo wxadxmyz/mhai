@@ -4052,6 +4052,12 @@
   font-size: 12px;
 }
 .phone .dbg-list { margin-top: 8px; }
+/* V1.0.19 第8/10条：源错误直接显示区（不用点复制、不用切 TAB） */
+.phone .dbg-source-errors { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+.phone .dbg-src-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+.phone .dbg-src-row { padding: 8px 10px; margin-bottom: 7px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--border); }
+.phone .dbg-src-meta { display: flex; align-items: baseline; gap: 6px; font-size: 11px; flex-wrap: wrap; }
+.phone .dbg-src-msg { margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--text2); word-break: break-all; }
 .phone .dbg-entry {
   padding: 9px 10px;
   margin-bottom: 7px;

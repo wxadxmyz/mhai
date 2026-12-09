@@ -51,6 +51,8 @@ export function PhoneApp() {
   const [screen, setScreen] = useState<Screen>('home');
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
+  // V1.0.19 第12条：首页选中的站点提升到 App 层，切到结果页仍生效、返回首页保留
+  const [activeStation, setActiveStation] = useState<string>('all');
   // 第10条：每次主动搜索（首页卡片/搜索按钮）+1，让结果页强制重搜；从播放页返回不增，用缓存。
   const [searchNonce, setSearchNonce] = useState(0);
   const [detail, setDetail] = useState<MediaItem | null>(null);
@@ -494,6 +496,8 @@ export function PhoneApp() {
                 onSearchOpen={openSearch}
                 onOpenSources={() => switchTab('settings')}
                 posterStyle={settings.posterStyle ?? 'grid3'}
+                activeStation={activeStation}
+                onStationChange={setActiveStation}
               />
             </div>
           )}
@@ -520,6 +524,7 @@ export function PhoneApp() {
               onSearch={openSearch}
               resultStyle={settings.resultStyle ?? 'grid2'}
               refreshKey={searchNonce}
+              initialStation={activeStation}
             />
           )}
           {screen === 'live' && (
