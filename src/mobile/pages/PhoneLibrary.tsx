@@ -63,7 +63,8 @@ function LibPoster({
       <div className="art" style={coverStyle(item.title, item.cover, img)}>
         {!img && item.title.slice(0, 2)}
       </div>
-      <div className="seen">{which === 'hist' ? '继续观看' : '已收藏'}</div>
+      {/* V1.0.20 第5条：历史页角标显示该卡片的子站名（原来写死"继续观看"）；收藏页保持"已收藏" */}
+      <div className="seen">{which === 'hist' ? (item.sourceName || '继续观看') : '已收藏'}</div>
       <div className="name">{item.title}</div>
       {which === 'hist' && (
         <div className="pbar">

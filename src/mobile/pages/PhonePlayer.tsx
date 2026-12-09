@@ -4,6 +4,7 @@ import type { MediaItem, SourceConfig } from '@/engine';
 import { resolvePlay } from '@/lib/player';
 import { attachHlsWithBackend, getLevels, getCurrentLevel, setLevel } from '@/lib/hlsPlayer';
 import { markMedia } from '@/lib/mediaProbe';
+import { recordSourceError } from '@/lib/sourceErrorLog';
 import { downloadStore } from '@/lib/downloads';
 import { useDisableSwipeBack } from '@/lib/swipeBack';
 import { getSettings, updateSettingsGlobal, useSettings } from '@/lib/settings';
@@ -284,6 +285,10 @@ export function PhonePlayer({
         if (!alive) return;
         // v1.0.16 B3：把直链解析结果写进选集框诊断（真机截图可见）。
         if (!r.playUrl) {
+          // V1.0.20 第9条：JS 源 play() 返回空但没抛异常，原来只有黄条、不进源错误区。
+          // 这里补一条错误记录，闪电影视/4kvm/4kcz 等就能在开发者面板下方直接看到。
+          const em = `play() 返回空地址（源未给出可播直链，桥/解析接口可能失败或规则吞错）`;
+          recordSourceError('play', em, item.sourceName, '播放');
           setPlayDiag(`【${item.sourceName}】源未返回播放地址（play() 返回空）。桥/解析接口可能失败，详见开发者调试面板。`);
           setBuffering(false);
           return;
@@ -338,6 +343,8 @@ export function PhonePlayer({
         if (!alive) return;
         setBuffering(false);
         const msg = e?.message || '解析播放地址失败';
+        // V1.0.20 第9条：解析抛错也进源错误区，开发者面板直接可见
+        recordSourceError('play', msg, item.sourceName, '播放');
         setPlayDiag(`【${item.sourceName}】解析失败：${msg}`);
         toast(msg);
       });

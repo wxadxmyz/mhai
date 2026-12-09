@@ -1,5 +1,5 @@
 // 手机端搜索结果页：1:1 原型 §7 p-result。真实 aggregateSearch 分片聚合，左侧源列可切换。
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { aggregateSearch, expandSources, type MediaItem, type SourceConfig } from '@/engine';
 import { coverStyle, useRemoteImg } from '../common';
 import { PhoneIcon } from '../icons';
@@ -21,20 +21,26 @@ function ResCard({ item, onClick }: { item: MediaItem; onClick: () => void }) {
 // 不再重新搜索（否则"返回还要再搜一遍"），并保留用户上次选中的子站。
 // v1.0.15 第6条：doneSources 增加 error —— 逐源诊断，左侧子站显示每个源为何搜不出。
 type SourceResult = { id: string; name: string; count: number; error?: string };
-type ResultCache = {
+type ResultData = {
   items: MediaItem[];
   doneSources: SourceResult[];
   loading: boolean;
   activeSrc: string;
 };
-const resultCache = new Map<string, ResultCache>();
+// v1.0.20 第2条根治：把「搜索任务」本身提升到模块级并共享。
+// 旧版只共享结果数据、组件重挂时仍可能重新发起 aggregateSearch（尤其搜索未完成时
+// 点卡片进播放→卸载→返回，effect 看到 loading=true 又重搜一遍，用户看到"重新加载"）。
+// 现在：每个 ckey 对应一个共享任务，含结果数据与订阅者；组件挂载只是订阅+读快照，
+//  卸载只退订、绝不停任务，后台继续跑完。返回时无论搜完没搜完都从同一任务续上，永不重复请求。
+type SearchTask = {
+  data: ResultData;
+  listeners: Set<() => void>;
+  started: boolean;
+};
+const resultTasks = new Map<string, SearchTask>();
 const cacheKey = (keyword: string, sources: SourceConfig[]) =>
   `${keyword}::${sources.map((s) => s.id).sort().join(',')}`;
-// v1.0.18 第10条：把「最近一次主动搜索 nonce」与缓存一起提升到模块级统一维护。
-// 旧版在【渲染期】执行 `lastAppliedNonce = refreshKey; resultCache.delete(ckey)`，
-// React 18 StrictMode 双渲染/并发渲染下副作用时机不稳，出现「返回仍重搜」。
-// 现在改成：只有 nonce 真的变大时（主动搜索）才清「该关键词的新 key」缓存，
-// 且这个判断放到挂载时的 useRef 里做一次，渲染期绝不改模块变量。
+// 最近一次主动搜索 nonce：只有变大才清除任务、强制重搜；返回时 nonce 不变 → 复用任务。
 let lastAppliedNonce = 0;
 
 export function PhoneResult({
@@ -58,77 +64,92 @@ export function PhoneResult({
   initialStation?: string;
 }) {
   const ckey = cacheKey(keyword, sources);
-  // v1.0.18 第10条：挂载时一次性决定是否重搜——用 ref 标记「已处理本次挂载」，
-  // 渲染期（含 StrictMode 双渲染）绝不重复清缓存、不重复改模块变量。
-  // 语义：refreshKey 变大 = 用户主动重新搜索 → 清缓存重搜；从播放页返回 nonce 不变 → 用缓存。
+  // v1.0.20 第2条根治：挂载时一次性处理 nonce。
+  //   nonce 变大（用户主动搜/点卡片）→ 清掉该 ckey 的旧任务，强制重搜；
+  //   nonce 不变（从播放页返回）→ 保留任务，续上后台那次搜索，绝不重新发起。
   const mountDoneRef = useRef(false);
   if (!mountDoneRef.current) {
     mountDoneRef.current = true;
     if (refreshKey > lastAppliedNonce) {
       lastAppliedNonce = refreshKey;
-      resultCache.delete(ckey);
+      resultTasks.delete(ckey);
     }
   }
-  const cached = resultCache.get(ckey);
-  const isFresh = !cached;
-  const [items, setItems] = useState<MediaItem[]>(cached?.items ?? []);
-  const [doneSources, setDoneSources] = useState<SourceResult[]>(cached?.doneSources ?? []);
-  const [loading, setLoading] = useState(isFresh || !!cached?.loading);
-  // V1.0.19 第12条：新搜索（缓存被清）时用首页选中的站点过滤；从缓存恢复时保留缓存里的子站
-  const [activeSrc, setActiveSrc] = useState<string>(cached?.activeSrc ?? initialStation);
 
-  // 子站选择变化时更新缓存（第14条：返回后仍停留在选中的子站）
+  // 取得（或新建）该 ckey 的共享任务。任务只在模块级创建一次，组件卸载不影响它。
+  let task = resultTasks.get(ckey);
+  if (!task) {
+    task = {
+      data: { items: [], doneSources: [], loading: true, activeSrc: initialStation },
+      listeners: new Set(),
+      started: false,
+    };
+    resultTasks.set(ckey, task);
+  }
+  const taskRef = useRef(task);
+  taskRef.current = task;
+
+  // 订阅任务：任务数据每次变化都会通知，组件重新读取快照重渲染。
+  const subscribe = useCallback((cb: () => void) => {
+    const t = taskRef.current;
+    t.listeners.add(cb);
+    return () => { t.listeners.delete(cb); };
+  }, []);
+  const getSnapshot = useCallback(() => taskRef.current.data, []);
+  const data = useSyncExternalStore(subscribe, getSnapshot);
+
+  const items = data.items;
+  const doneSources = data.doneSources;
+  const loading = data.loading;
+  const [activeSrc, setActiveSrc] = useState<string>(data.activeSrc || initialStation);
+
+  // 通知该任务的所有订阅者。关键：useSyncExternalStore 靠 getSnapshot 返回值
+  // 引用变化触发重渲染，所以每次数据更新都要换一个新的 data 对象引用。
+  const notifyTask = () => {
+    const t = taskRef.current;
+    t.data = { ...t.data };
+    t.listeners.forEach((l) => { try { l(); } catch { /* ignore */ } });
+  };
+
+  // 子站选择变化时写回任务（返回后仍停留在选中的子站）
   useEffect(() => {
-    const c = resultCache.get(ckey);
-    if (c) c.activeSrc = activeSrc;
-  }, [activeSrc, ckey]);
+    taskRef.current.data.activeSrc = activeSrc;
+  }, [activeSrc]);
 
   useEffect(() => {
-    // 已有缓存且已完成 → 直接复用，不重新请求（第8条：从播放页返回）
-    const c = resultCache.get(ckey);
-    if (c && !c.loading) {
-      setItems(c.items);
-      setDoneSources(c.doneSources);
-      setLoading(false);
-      return;
-    }
-    let alive = true;
-    setLoading(true);
-    setItems([]);
-    setDoneSources([]);
-    // V1.0.19 第12条：新搜索按首页选中的站点过滤（不再无条件改回 all）
-    setActiveSrc(initialStation);
-    const entry: ResultCache = { items: [], doneSources: [], loading: true, activeSrc: initialStation };
-    resultCache.set(ckey, entry);
+    const t = taskRef.current;
+    // 任务已启动过（含正在跑/已跑完）→ 直接订阅读快照，绝不重复发起搜索。
+    // 这正是"点卡片进播放时还在搜索中→返回"的场景：后台那次仍在写同一个任务。
+    if (t.started) return;
+    t.started = true;
+    t.data.items = [];
+    t.data.doneSources = [];
+    t.data.loading = true;
+    t.data.activeSrc = initialStation;
+    notifyTask();
+
     (async () => {
       try {
         const ex = await expandSources(sources);
         const r = await aggregateSearch(ex, keyword, {
           timeout: 18000,
           onSourceDone: (info) => {
-            // V1.0.19 第2条：缓存写入不受 alive 限制——从结果页进播放后组件会卸载，
-            // 但后台搜索仍须把结果写进模块级缓存，返回时才是搜完的、不再闪一下重搜。
-            // 只有 setState 才判断 alive（卸载后 setState 无意义）。
-            // v1.0.15 第6条：保留每个源的错误原因，供左侧逐源诊断展示。
+            // 写任务数据不受组件卸载影响，后台跑完的结果始终进任务，返回时才是搜完的。
             const next = [
-              ...entry.doneSources.filter((s) => s.id !== info.sourceId),
+              ...t.data.doneSources.filter((s) => s.id !== info.sourceId),
               { id: info.sourceId, name: info.sourceName, count: info.count, error: info.error },
             ];
-            entry.doneSources = next;
-            if (alive) setDoneSources([...next]);
+            t.data.doneSources = next;
+            notifyTask();
           },
           onPartial: (partial) => {
-            entry.items = [...partial];
-            if (alive) setItems([...partial]);
+            t.data.items = [...partial];
+            notifyTask();
           },
         });
-        // 最终结果始终写入缓存（即使已卸载），setState 才受 alive 控制
-        entry.items = r.items;
-        if (alive) setItems(r.items);
-        // v1.0.15 第6条：把聚合层 errors（{sourceId, sourceName, message}[]）里
-        // 还没记录的源补进逐源诊断；已有 error 的不覆盖。
+        t.data.items = r.items;
         if (r.errors?.length) {
-          const merged = [...entry.doneSources];
+          const merged = [...t.data.doneSources];
           for (const err of r.errors) {
             const existing = merged.find((s) => s.id === err.sourceId || s.name === err.sourceName);
             if (existing) {
@@ -137,19 +158,16 @@ export function PhoneResult({
               merged.push({ id: err.sourceId || `err:${err.sourceName}`, name: err.sourceName, count: 0, error: err.message });
             }
           }
-          entry.doneSources = merged;
-          if (alive) setDoneSources([...merged]);
+          t.data.doneSources = merged;
         }
       } catch {
         /* 搜索失败保留空结果 */
       } finally {
-        entry.loading = false;
-        if (alive) setLoading(false);
+        t.data.loading = false;
+        notifyTask();
       }
     })();
-    return () => {
-      alive = false;
-    };
+    // 无 cleanup：任务在模块级持续，卸载只由订阅的 unsubscribe 退订，不影响后台搜索。
   }, [ckey]);
 
   const shown = useMemo(

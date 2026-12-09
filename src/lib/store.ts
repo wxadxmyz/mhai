@@ -102,69 +102,47 @@ function getStore(appKey: string) {
   return s;
 }
 
-// v1.0.13 第1/2条：原生文件写入串行队列。
-// 连续快速 add/remove 会产生多次异步写，若不排队，先发起的写可能后落盘、
-// 用旧快照覆盖新数据（表现：删了又出现、数量对不上）。队列保证按调用顺序落盘。
-let persistChain: Promise<unknown> = Promise.resolve();
-// v1.0.18 第1条：最近一次源快照信封 + 其时间戳，供强制落盘/仲裁使用。
-let lastSourcesJson = '';
-let lastUpdatedAt = 0;
+// ============ v1.0.20 第1条：源持久化根治重构 ============
+// 十几个版本反复丢源的根因不是权限（已实测权限编进 APK），而是策略本身：
+//   ① 时间戳仲裁 + 双份快照 + health 异步回写 → 竞态窗口多，越修越乱；
+//   ② health 回写用 persist:false「只写 localStorage 不写原生」+ fire-and-forget flush，
+//      加源后立刻搜索/播放/退出时，原生文件可能停留在加源前的旧快照；
+//   ③ 启动 hydrate 是异步的，UI 首帧已用 localStorage 渲染，hydrate 回来再覆盖 → 竞态。
+// 根治：单一权威（原生文件）、所有变更串行强一致落盘、启动 await hydrate 完成再放行 UI。
+//   localStorage 仅作首帧占位与原生写失败时的兜底，不再是仲裁对手。
+let writeChain: Promise<void> = Promise.resolve();
 
-function persist(appKey: string, sources: SourceConfig[]) {
-  // v1.0.18 第1条：每次写都盖时间戳。localStorage 与原生文件写「同一份带时间戳的信封」，
-  //   恢复时按 updatedAt 取新者——即使某一份在杀进程时停留在旧快照，也不会用旧的覆盖新的。
-  const ts = Date.now();
-  lastUpdatedAt = ts;
-  const json = packEnvelope(sources, ts);
-  lastSourcesJson = json;
+/** 把一份快照序列化为信封并同步写 localStorage，然后把原生写 push 到串行链尾。 */
+function persistEnvelope(appKey: string, sources: SourceConfig[]) {
+  const json = packEnvelope(sources, Date.now());
   try {
-    // 第一写入点：localStorage 同步写。
     localStorage.setItem(PREFIX + appKey, json);
   } catch {
     /* ignore */
   }
-  // 第二写入点：原生文件（AppConfig 目录），排队串行写，防 WebView 缓存/localStorage 被清。
-  const snap = json;
-  persistChain = persistChain.then(() => writeSourcesPersisted(snap)).catch(() => undefined);
+  // 串行：任何一次变更都写原生，按调用顺序落盘，最后一份即最新完整快照。
+  // 不再有 persist:false 跳过原生写的分支——health 回写也进链，保证原生永远跟上内存。
+  writeChain = writeChain.then(async () => {
+    await writeSourcesPersisted(json);
+  }).catch(() => undefined);
 }
 
-/**
- * v1.0.15 第1条：强制把最新源快照落到原生文件，并等待完成。
- * UI 在「搜索页加源」等紧接着可能清后台的路径里 await 它，确保写入窗口关闭前已落盘。
- */
+/** 等待所有排队写落盘（加源后紧接着退出/清后台的路径会 await 它）。 */
 export async function flushSourcesPersisted(): Promise<void> {
   try {
-    await persistChain;
-    if (lastSourcesJson) await writeSourcesPersisted(lastSourcesJson);
+    await writeChain;
   } catch {
     /* ignore */
   }
 }
 
-function commit(appKey: string, next: SourceConfig[], opts: { persist?: boolean } = {}) {
+function commit(appKey: string, next: SourceConfig[]) {
   userTouched = true;
   const s = getStore(appKey);
   s.state = { sources: next };
-  // v1.0.16 第1条：health 等「运行时状态」写回时传 persist:false，只更新内存+localStorage，
-  // 不碰原生文件写队列与 lastSourcesJson。根因：加源后 health 异步 commit 会在
-  // flushSourcesPersisted() 之后再次触发原生写，搜索页加源→搜索→播放→清后台时这次写被
-  // 杀进程打断，原生文件停留在旧快照，重进丢源（直播 tab 加完停住故不丢）。
-  if (opts.persist !== false) {
-    persist(appKey, next);
-  } else {
-    // v1.0.18 第1条：health 回写也盖新时间戳写信封，但不碰原生文件写队列。
-    // 关键：health 属于「运行时状态」，它把本地快照时间推进，确保仲裁时本地这份是较新的；
-    // 但绝不让 health 的一堆异步写挤进原生文件队列、把加源快照冲掉。
-    const ts = Date.now();
-    lastUpdatedAt = ts;
-    const json = packEnvelope(next, ts);
-    lastSourcesJson = json;
-    try {
-      localStorage.setItem(PREFIX + appKey, json);
-    } catch {
-      /* ignore */
-    }
-  }
+  // v1.0.20 第1条：所有变更（含 health 回写）统一走串行强一致落盘，
+  // 不再有「只写 localStorage 跳过原生」的分支——那正是 health 竞态丢源的根因。
+  persistEnvelope(appKey, next);
   // v1.0.12 第13条：源变更后统一清所有聚合缓存，首页/点播/直播重新拉取
   try {
     invalidateEngineCache();
@@ -193,46 +171,45 @@ export function hydratePersistedSources(appKey: string): Promise<void> {
   hydratePromise = (async () => {
     try {
       const raw = await readSourcesPersisted();
-      // 读取期间用户可能已经增删改 —— 此时内存态为权威，绝不再用旧快照覆盖。
+      // 读取期间用户可能已经增删改 —— 此时内存态为权威，绝不再用任何快照覆盖。
       if (userTouched) return;
       const native = raw ? unpackEnvelope(raw) : null;
       const local = readPersistedWithTs(appKey);
 
-      // v1.0.18 第1条：按 updatedAt 仲裁（根治反复丢源）。
-      // - 两份都有：取时间戳较新的一份（不再按数量、不再盲信 localStorage）。
-      // - 只有一份：取有的那份。
-      // - 都为旧格式(ts=0)：优先 localStorage（它同步写、通常更贴近真实操作）。
-      // 这样：杀进程时原生滞后 → 本地新快照胜出；localStorage 被 ROM 清 → 原生快照兜底。
+      // v1.0.20 第1条：单一权威 = 原生文件。
+      // 原生文件是所有 commit 串行落盘的最终结果，是唯一可信来源；localStorage 只作兜底。
+      // 旧版「按 updatedAt 仲裁两份」看似周全，实则引入竞态：health 回写推进了 localStorage
+      // 时间戳却不写原生，杀进程后仲裁用「较新」的 localStorage 覆盖 → 丢源判断反复翻车。
+      // 现在：原生有内容就用原生（哪怕 localStorage 更多/更新）；原生为空才退回 localStorage。
+      const nativeSources = native ? userSources(native.sources) : [];
       let winner: SourceConfig[];
-      let winnerTs: number;
-      if (native && local.sources.length) {
-        if (local.updatedAt >= native.updatedAt) {
-          winner = local.sources;
-          winnerTs = local.updatedAt;
-        } else {
-          winner = userSources(native.sources);
-          winnerTs = native.updatedAt;
-        }
-      } else if (native) {
-        winner = userSources(native.sources);
-        winnerTs = native.updatedAt;
-      } else {
+      let fromNative: boolean;
+      if (nativeSources.length > 0) {
+        winner = nativeSources;
+        fromNative = true;
+      } else if (local.sources.length > 0) {
+        // 原生尚空（例如首次写未完成就被杀）——用 localStorage 兜底，并立即补写原生。
         winner = local.sources;
-        winnerTs = local.updatedAt;
+        fromNative = false;
+      } else {
+        winner = [];
+        fromNative = true;
       }
 
       const s = getStore(appKey);
       s.state = { sources: winner };
-      const json = packEnvelope(winner, winnerTs);
-      lastSourcesJson = json;
-      lastUpdatedAt = winnerTs;
-      try {
+      const json = packEnvelope(winner, Date.now());
+          try {
         localStorage.setItem(PREFIX + appKey, json);
       } catch {
         /* ignore */
       }
-      // 让两份尽快一致：把胜出的（较新）快照补写到落后的一份。
-      writeSourcesPersisted(json).catch(() => undefined);
+      // 非原生来源（兜底）时补写原生，让下一轮启动以原生为准。
+      if (!fromNative && winner.length > 0) {
+        writeChain = writeChain.then(async () => {
+          await writeSourcesPersisted(json);
+        }).catch(() => undefined);
+      }
       notify(s);
     } catch {
       /* ignore：原生文件损坏则用 localStorage 的现有值 */
@@ -241,6 +218,32 @@ export function hydratePersistedSources(appKey: string): Promise<void> {
     }
   })();
   return hydratePromise;
+}
+
+/**
+ * v1.0.20 第1条·自检开关：导出持久化真实状态，供开发者面板对比。
+ * 同时给出「内存里究竟几份源」「原生文件几份」「localStorage 几份」，
+ * 一眼看穿到底是哪一层把源弄丢，不再靠猜。
+ */
+export async function getPersistenceDiagnostics(appKey: string): Promise<{
+  memoryCount: number;
+  localCount: number;
+  localUpdatedAt: number;
+  nativeCount: number;
+  nativeUpdatedAt: number;
+  nativeRawLen: number;
+}> {
+  const raw = await readSourcesPersisted();
+  const native = raw ? unpackEnvelope(raw) : null;
+  const local = readPersistedWithTs(appKey);
+  return {
+    memoryCount: getStore(appKey).state.sources.length,
+    localCount: local.sources.length,
+    localUpdatedAt: local.updatedAt,
+    nativeCount: native ? userSources(native.sources).length : 0,
+    nativeUpdatedAt: native?.updatedAt ?? 0,
+    nativeRawLen: raw ? raw.length : 0,
+  };
 }
 
 export function useSources(appKey: string) {
@@ -289,16 +292,14 @@ export function useSources(appKey: string) {
         }
         const now = getStore(appKey).state.sources;
         if (now.some((x) => x.id === id)) {
+          // v1.0.20 第1条：health 回写也走统一串行落盘链（commit 内部已处理）。
+          // 不再 fire-and-forget 单独 flush——那正是 health 竞态丢源的根因。
           commit(
             appKey,
             now.map((x) =>
               x.id === id ? { ...x, extra: { ...(x.extra || {}), health } } : x,
             ),
-            { persist: false }, // health 只更新内存+localStorage（带新时间戳），不进写队列
           );
-          // v1.0.18 第1条：health 回写后再强制落盘一次，让原生文件也拿到「带健康状态的最终快照」。
-          // 有时间戳仲裁后，这次写是「新盖旧」，不会再出现旧快照覆盖新源。
-          void flushSourcesPersisted();
         }
       })();
     },

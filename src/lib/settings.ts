@@ -96,7 +96,8 @@ const DEFAULTS: AppSettings = {
   subtitleStyle: { size: 24, color: '#ffffff', position: 'bottom', outline: true, bg: false },
   // size 弹幕字号 px；opacity 不透明度 %；speed 飘屏速度档(1~10，5=基准)；area 显示区域：全屏/顶部/底部
   // v1.0.18 第6条：默认弹幕=顶部两行白色（对齐影视仓）——颜色白、area 固定 top。
-  danmakuStyle: { size: 18, color: '#ffffff', opacity: 100, speed: 5, area: 'top', outline: true },
+  // V1.0.20 第10条：弹幕默认色从纯白改为柔和不刺眼的浅灰（用户反馈纯白在亮画面上字发虚/裂纹感）
+  danmakuStyle: { size: 18, color: '#dcdcdc', opacity: 100, speed: 5, area: 'top', outline: true },
   disclaimerAccepted: false,
   darkMode: true,
   themeColor: undefined,
@@ -133,7 +134,17 @@ const DEFAULTS: AppSettings = {
 function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const merged = { ...DEFAULTS, ...parsed };
+      // V1.0.20 第10条：把旧默认纯白弹幕色迁移为柔和浅灰（只迁一次，之后尊重用户自选）
+      if (!parsed._dmColorMigrated && merged.danmakuStyle?.color?.toLowerCase() === '#ffffff') {
+        merged.danmakuStyle = { ...merged.danmakuStyle, color: '#dcdcdc' };
+        (merged as any)._dmColorMigrated = true;
+        try { localStorage.setItem(KEY, JSON.stringify(merged)); } catch { /* ignore */ }
+      }
+      return merged;
+    }
   } catch {
     /* ignore */
   }

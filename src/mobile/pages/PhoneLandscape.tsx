@@ -109,40 +109,52 @@ export function PhoneLandscape({
   // v1.0.13 第3条：改用 useLayoutEffect 在绘制前写；点播默认档(size=0)与直播都强制
   // contain 保字幕完整。注意不在这里判断宿主——子组件 layout effect 早于父组件 PhoneApp
   // 的 appendChild，宿主尚未切换；真正的宿主切换与兜底写在 PhoneApp 的 layout effect 里。
+  // V1.0.20 第4条：直播横屏裁切根治。
+  // 旧版用 CSS aspect-ratio + React 写死 100%×100%，两条冲突：
+  //   ① React 每次重渲染把宿主 height 冲回 100%，JS 算的 16:9 盒子失效；
+  //   ② 真机 WebView 对 aspect-ratio 支持不稳，盒子比例塌陷 → contain 在失真盒子里仍裁。
+  // 现在改为：JS 实测 .fs-video 容器宽高，直接算出 16:9 的 px 尺寸写死，不依赖 aspect-ratio；
+  //   直播锁 16:9 + objectFit:contain，画面完整显示（宁可上下留黑边，也绝不裁掉字幕/台标）；
+  //   监听 resize（旋转/多窗）重算。
   useLayoutEffect(() => {
     const v = videoRef.current;
     const host = hostRef.current;
+    const wrap = host?.parentElement; // .fs-video
     const spec = SIZES[size] ?? SIZES[0];
-    // v1.0.15 第3条：横屏是画面尺寸的唯一权威——video 的 objectFit 与宿主容器比例
-    // 都在这里一次写全。默认档(size=0)与直播强制 contain 保字幕。
-    if (host) {
-      // V1.0.19 第3条：直播横屏也锁 16:9 容器——用户要的是「竖屏 16:9 小窗口
-      //   等比放大到横屏 16:9」，不是铺满宽屏后 contain 留黑边/被裁。
-      //   直播固定 ratio=16/9，video contain 完整显示；点播仍按用户选的档位。
-      const ratio = mode === 'live' ? 16 / 9 : spec.ratio;
-      if (ratio) {
-        host.style.width = '100%';
-        host.style.height = 'auto';
-        host.style.aspectRatio = String(ratio);
-        host.style.maxHeight = '100%';
-        host.style.margin = 'auto';
-      } else {
-        host.style.width = '100%';
-        host.style.height = '100%';
-        host.style.aspectRatio = '';
-        host.style.maxHeight = '';
-        host.style.margin = '';
+
+    const apply = () => {
+      if (host && wrap) {
+        const cw = wrap.clientWidth || window.innerWidth;
+        const ch = wrap.clientHeight || window.innerHeight;
+        const ratio = mode === 'live' ? 16 / 9 : spec.ratio;
+        if (ratio) {
+          // 宽度优先铺满，高度按比例；若超出容器高度则以高度为准反算宽度，整体保证完整可见
+          let w = cw;
+          let h = w / ratio;
+          if (h > ch) {
+            h = ch;
+            w = h * ratio;
+          }
+          host.style.width = `${Math.round(w)}px`;
+          host.style.height = `${Math.round(h)}px`;
+          host.style.margin = 'auto';
+        } else {
+          host.style.width = '100%';
+          host.style.height = '100%';
+          host.style.margin = '';
+        }
       }
-    }
-    if (v) {
-      v.style.width = '100%';
-      v.style.height = '100%';
-      // v1.0.18 第2条：直播横屏唯一权威写 contain——删掉 rAF 补写（旧版 rAF 与 PhoneApp
-      // 宿主切换 useLayoutEffect 抢写 objectFit，谁最后跑谁生效，导致直播横屏偶发裁切/放大）。
-      // 直播固定 contain 完整显示；点播按档位（第5条会把 contain 档统一为等比放大不裁）。
-      v.style.objectFit = mode === 'live' ? 'contain' : size === 0 ? 'contain' : spec.fit;
-      v.style.background = '#000';
-    }
+      if (v) {
+        v.style.width = '100%';
+        v.style.height = '100%';
+        // 直播固定 contain：完整显示、不裁字幕台标；点播按档位（默认档也 contain）。
+        v.style.objectFit = mode === 'live' ? 'contain' : size === 0 ? 'contain' : spec.fit;
+        v.style.background = '#000';
+      }
+    };
+    apply();
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
   }, [videoRef, hostRef, size, mode]);
   const hideTimer = useRef<number | undefined>(undefined);
   const lockTimer = useRef<number | undefined>(undefined);
@@ -622,8 +634,10 @@ export function PhoneLandscape({
       <div className="fs-rot-wrap">
         <div className="fs-rot">
           <div className="fs-video" id="fsVideo" onTouchStart={onVideoTouchStart} onTouchEnd={onVideoTouchEnd}>
-            {/* 第9条(v1.0.10)：共享 video 的横屏宿主；video 由 PhoneApp 持有并 append 进来。 */}
-            <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
+            {/* 第9条(v1.0.10)：共享 video 的横屏宿主；video 由 PhoneApp 持有并 append 进来。
+                V1.0.20 第4条：不再用 React 写死 width/height —— 那会在每次重渲染时覆盖 JS
+                按实测宽高算出的 16:9 盒子，导致直播画面被裁。尺寸全权交给 useLayoutEffect。 */}
+            <div ref={hostRef} />
             {buffering && (
               <div className="fs-buffer">
                 <span className="spin" /> 加载中…

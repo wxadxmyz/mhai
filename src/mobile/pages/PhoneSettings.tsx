@@ -14,6 +14,8 @@ import { buildMediaReport, clearMediaProbe, markMedia, mediaLog, type MediaMark 
 import { downloadStore, useDownloads, setDownloadOptions } from '@/lib/downloads';
 import { applyLanguage } from '@/lib/i18n';
 import { sourceErrorLog, SOURCE_ERROR_LABELS, type SourceErrorEntry } from '@/lib/sourceErrorLog';
+import { showPrompt } from '@/lib/dialog';
+import { getPersistenceDiagnostics } from '@/lib/store';
 
 type Row = [string, string, string?]; // [标签, 值, 交互类型/子页key]
 
@@ -167,6 +169,26 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
   const [tab, setTab] = useState<'media' | 'engine'>('media');
   const [showPreview, setShowPreview] = useState(false);
   const [copied, setCopied] = useState(false);
+  // V1.0.20 第1条：源持久化自检——一眼看清内存/localStorage/原生文件三层各几份源
+  const [persistCheck, setPersistCheck] = useState('');
+  const runPersistCheck = async () => {
+    try {
+      const d = await getPersistenceDiagnostics('video');
+      const text = [
+        `内存中的源：${d.memoryCount} 份`,
+        `localStorage：${d.localCount} 份（时间戳 ${new Date(d.localUpdatedAt).toLocaleString('zh-CN')}）`,
+        `原生文件：${d.nativeCount} 份（时间戳 ${new Date(d.nativeUpdatedAt).toLocaleString('zh-CN')}，文件 ${d.nativeRawLen} 字节）`,
+        '',
+        d.nativeCount > 0
+          ? '✅ 原生文件有源，重进软件不会丢。'
+          : '⚠ 原生文件为空！重进软件可能丢源——请点一次「添加源」后不要立刻退出，等待提示「已添加」再退出。',
+      ].join('\n');
+      setPersistCheck(text);
+      void showPrompt('源持久化自检结果（长按复制）', '', text);
+    } catch (e: any) {
+      setPersistCheck('自检失败：' + String(e?.message ?? e));
+    }
+  };
 
   const fmtTime = (ts: number) => {
     const d = new Date(ts);
@@ -177,8 +199,8 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
       await navigator.clipboard.writeText(text);
       toast(okMsg);
     } catch {
-      // WebView 剪贴板不可用时用弹窗兜底，用户可长按复制
-      window.prompt('复制以下内容：', text);
+      // V1.0.20 第6条：原生 prompt 按钮是英文 Cancel/OK，改用应用内中文弹窗（可长按复制）
+      void showPrompt('复制以下内容（长按全选）', '', text);
     }
   };
   const copySpiderLog = async () => {
@@ -277,6 +299,17 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
             </div>
           ))
         )}
+      </div>
+
+      {/* V1.0.20 第1条：源持久化自检——直接显示三层源数量，终结十几版反复丢源的猜测 */}
+      <div className="dbg-source-errors" style={{ marginTop: 10 }}>
+        <div className="dbg-src-head">
+          <span>源持久化自检</span>
+          <button className="btn sm" onClick={() => void runPersistCheck()}>检测</button>
+        </div>
+        <div className="muted sm" style={{ padding: '6px 0', whiteSpace: 'pre-wrap' }}>
+          {persistCheck || '点「检测」查看内存 / localStorage / 原生文件三层各存了几份源，判断退出后会不会丢。'}
+        </div>
       </div>
     </div>
   );
@@ -419,7 +452,8 @@ export function PhoneSettings({
           await navigator.clipboard.writeText(text);
           toast(`已复制 ${ND_NAMES[key] || key} Token`);
         } catch {
-          window.prompt('长按复制 Token：', text);
+          // V1.0.20 第6条：原 window.prompt 按钮为英文，改中文弹窗
+          void showPrompt('长按复制 Token', '', text);
         }
       })();
       return true;

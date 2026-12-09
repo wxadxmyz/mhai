@@ -32,7 +32,9 @@ export function DanmakuLayer({
             fontSize: style.size + 'px',
             color: style.color,
             opacity: Math.max(0.1, Math.min(1, style.opacity / 100)),
-            textShadow: style.outline ? '0 1px 2px #000, 0 0 3px #000' : 'none',
+            // V1.0.20 第10条：原来 outline 时叠了两层 text-shadow + CSS 的 -webkit-text-stroke，
+            // 三层描边叠加导致字形边缘出现"裂纹"。改为单层柔和阴影，文字干净不发毛。
+            textShadow: style.outline ? '0 1px 2px rgba(0,0,0,0.9)' : 'none',
           }}
         >
           {b.text}

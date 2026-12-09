@@ -2734,9 +2734,10 @@ button.fav,
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
-/* V3.3.7 六：弹幕描边开关（outline=false 时关掉，随 danmakuStyle.outline 走） */
+/* V1.0.20 第10条：去掉 -webkit-text-stroke 描边——它与 text-shadow 叠加会让字形出现"裂纹"。
+   描边效果统一由组件内联的单层 text-shadow 承担，文字边缘干净。 */
 .danmaku-layer .dm.dm-outline {
-  -webkit-text-stroke: 0.6px rgba(0, 0, 0, 0.85);
+  /* 不再描边；保留 class 仅为兼容既有开关语义 */
 }
 @keyframes dm-move {
   from {
