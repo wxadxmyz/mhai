@@ -140,6 +140,24 @@ export function PhoneApp() {
   const [cacheBytes, setCacheBytes] = useState(0);
   const refreshCacheBytes = () => setCacheBytes(calcCacheSize());
   const [settingsInSub, setSettingsInSub] = useState(false);
+  // V1.0.21：隐藏开发者入口——首页左上角动图连点三次进入。单击仍进设置 tab。
+  const [openDebugSignal, setOpenDebugSignal] = useState(0);
+  const logoClickRef = useRef<{ count: number; last: number }>({ count: 0, last: 0 });
+  const handleLogoClick = () => {
+    const now = Date.now();
+    const c = logoClickRef.current;
+    // 700ms 内的连续点击才累计，超时重置
+    c.count = now - c.last < 700 ? c.count + 1 : 1;
+    c.last = now;
+    if (c.count >= 3) {
+      c.count = 0;
+      switchTab('settings');
+      setOpenDebugSignal((n) => n + 1);
+      toast('已进入开发者模式');
+    } else {
+      switchTab('settings');
+    }
+  };
   // 设置页内部逐级返回句柄：由 PhoneSettings 挂载时注册，全局返回键/边缘手势优先调用它
   const settingsBackRef = useRef<(() => boolean) | null>(null);
   // 手机端左边缘右滑返回（二级/三级界面逐级退层），与物理返回键共用同一条 dispatchBack 链
@@ -348,15 +366,37 @@ export function PhoneApp() {
     library.addHistory(it);
     // P80：后台拉详情补简介/选集（搜索结果列表项通常不带 desc，进播放器后异步补齐）
     const cfg = findSourceConfig(store.sources, it.sourceId);
-    if (cfg && !it.desc) {
+    // V1.0.21 第2条：搜索结果卡片通常不带选集/简介，进播放器后异步拉详情补齐。
+    // 【关键修复】此前只取 desc 就 return，把 getDetail 拿到的 episodes/lineGroups 全丢了——
+    // 这正是网盘三源 + 4 个子站「点了没选集」的总根。现在把选集数据一并写回 detail。
+    // 触发条件放宽：没有简介 **或** 没有选集时都要拉详情。
+    if (cfg && (!it.desc || !(it.episodes?.length))) {
       const src = createSource(cfg);
       if (src.getDetail) {
         src.getDetail(it.id)
           .then((d) => {
             if (!d) return;
-            const desc = (d as any).desc || (d as any).raw?.vod_content || '';
-            if (!desc) return;
-            setDetail((cur) => (cur && cur.id === it.id && cur.sourceId === it.sourceId ? { ...cur, desc } : cur));
+            const raw = ((d as any).raw ?? {}) as Record<string, unknown>;
+            const desc = (d as any).desc || (raw.vod_content as string) || '';
+            const dEps = (d as any).episodes as { name: string; url: string }[] | undefined;
+            const hasEps = !!dEps && dEps.length > 0;
+            if (!desc && !hasEps) return;
+            setDetail((cur) => {
+              if (!cur || cur.id !== it.id || cur.sourceId !== it.sourceId) return cur;
+              const next: any = { ...cur };
+              if (desc) next.desc = desc;
+              // 只在详情确有选集时写回，避免用空数据覆盖搜索结果里已有的选集
+              if (hasEps) {
+                next.episodes = dEps;
+                next.raw = {
+                  ...(cur.raw ?? {}),
+                  ...raw,
+                  lineGroups: raw.lineGroups ?? [dEps],
+                  lineNames: raw.lineNames,
+                };
+              }
+              return next;
+            });
           })
           .catch(() => {});
       }
@@ -494,7 +534,7 @@ export function PhoneApp() {
                 sources={store.sources}
                 onCardClick={onHomeCardClick}
                 onSearchOpen={openSearch}
-                onOpenSources={() => switchTab('settings')}
+                onOpenSources={handleLogoClick}
                 posterStyle={settings.posterStyle ?? 'grid3'}
                 activeStation={activeStation}
                 onStationChange={setActiveStation}
@@ -571,6 +611,7 @@ export function PhoneApp() {
               onSourceRemove={store.remove}
               onSubChange={setSettingsInSub}
               backRef={settingsBackRef}
+              openDebugSignal={openDebugSignal}
               onReset={() =>
                 openCenter(
                   <>

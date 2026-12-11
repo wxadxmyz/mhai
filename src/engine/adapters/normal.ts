@@ -180,7 +180,8 @@ function toLineGroups(raw: any): { lineGroups: { name: string; url: string }[][]
   const groups = urlStr.split('$$$');
   const names = fromStr ? fromStr.split('$$$') : [];
   const parsed = groups
-    .map((g, i) => ({ name: names[i] || `线路${i + 1}`, eps: parseEpisodes(g) }))
+    // V1.0.21 第4条：线路名统一去掉"网盘"字样（夸克网盘→夸克、UC网盘→UC）。
+    .map((g, i) => ({ name: (names[i] || `线路${i + 1}`).replace(/网盘/g, ''), eps: parseEpisodes(g) }))
     .filter((g) => g.eps.length > 0);
   parsed.sort((a, b) => {
     const sa = lineDirectScore(a.eps);

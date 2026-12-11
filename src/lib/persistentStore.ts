@@ -5,14 +5,16 @@
 import { isTauri } from './tauriBridge';
 import { recordSourceError } from './sourceErrorLog';
 
-const FILE = 'sources-persist.json';
+// V1.0.21 第12条：改用原生 Rust 命令读写，彻底绕开 plugin-fs 的 AppConfig baseDir
+// 解析问题——真机实测 plugin-fs 写 AppConfig 从来没成功过（原生文件一直 0 字节/1970），
+// 而 capabilities 里权限其实是齐的，问题出在插件的 baseDir 解析。Rust 直接 std::fs 写最可靠。
+import { invoke } from '@tauri-apps/api/core';
 
 /** 读取原生持久化的源 JSON；失败/无文件返回 null。 */
 export async function readSourcesPersisted(): Promise<string | null> {
   if (!isTauri()) return null;
   try {
-    const { readTextFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-    const text = await readTextFile(FILE, { baseDir: BaseDirectory.AppConfig });
+    const text = await invoke<string | null>('read_sources_snapshot');
     return text && text.trim() ? text : null;
   } catch {
     return null;
@@ -21,19 +23,16 @@ export async function readSourcesPersisted(): Promise<string | null> {
 
 /**
  * 写源 JSON 到原生 AppConfig 目录（异步，不阻塞 UI）。
- * V1.0.19 第1条：写失败绝不能再静默吞——V1.0.13~V1.0.18 六版反复修不好，
- * 就是因为这里 catch{} 吞掉了「fs:default 无写权限」的错误，原生文件从没写成功过。
- * 现在：失败写进源错误日志（开发者面板直接可见）+ 写完读回校验一致。
+ * V1.0.21：走原生命令 save_sources_snapshot，写失败如实抛错并记日志，绝不静默吞。
  */
 export async function writeSourcesPersisted(json: string): Promise<boolean> {
   if (!isTauri()) return false;
   try {
-    const { writeTextFile, BaseDirectory } = await import('@tauri-apps/plugin-fs');
-    await writeTextFile(FILE, json, { baseDir: BaseDirectory.AppConfig });
+    await invoke<void>('save_sources_snapshot', { json });
     // 读回校验：确认真的落盘了，避免「以为写成功」的假象
     const back = await readSourcesPersisted();
     if (back === null) {
-      recordSourceError('rule', '原生源快照写入后读回为空（权限或路径异常）', '源持久化', '写盘校验');
+      recordSourceError('rule', '原生源快照写入后读回为空（原生写文件或路径异常）', '源持久化', '写盘校验');
       return false;
     }
     return true;

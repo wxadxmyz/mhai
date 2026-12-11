@@ -22,6 +22,8 @@ pub(crate) struct DlnaDevice {
 }
 
 const SSDP_ADDR: &str = "239.255.255.250:1900";
+// V1.0.21：广播通道地址提到模块级，组播/广播探测共用（部分电视只在广播通道应答）。
+const SSDP_BCAST: &str = "255.255.255.255:1900";
 const SSDP_MSG: &str = "M-SEARCH * HTTP/1.1\r\n\
 HOST: 239.255.255.250:1900\r\n\
 MAN: \"ssdp:discover\"\r\n\
@@ -162,7 +164,13 @@ pub(crate) async fn dlnascan(
             .unwrap_or_else(|| Ipv4Addr::UNSPECIFIED);
         ip
     };
+    // V1.0.21 第14条：多网卡下 iface 用 UDP connect 探测的出口 IP 在双卡机上可能取到蜂窝 IP，
+    // 导致组播发不进 WiFi 局域网。这里对「探测出口 IP」和「0.0.0.0（内核按组播路由选）」两个
+    // interface 都 join 一轮并各发一次探测，覆盖面更广，不再依赖单一 iface 判断。
     let _ = socket.join_multicast_v4(group, iface);
+    if iface != Ipv4Addr::UNSPECIFIED {
+        let _ = socket.join_multicast_v4(group, Ipv4Addr::UNSPECIFIED);
+    }
     let _ = socket.set_multicast_ttl_v4(2);
     // 允许本机自发自收组播，避免某些 ROM 收不到自己发出的探测。
     let _ = socket.set_multicast_loop_v4(true);
@@ -170,14 +178,10 @@ pub(crate) async fn dlnascan(
     // 两类探测都发，提升不同设备的发现率（对端按 ST 决定是否应答）。
     for msg in [SSDP_MSG, SSDP_MSG_ALL] {
         let _ = socket.send_to(msg.as_bytes(), SSDP_ADDR).await;
-    }
-    // V1.0.19 第7条：不少电视/盒子只在「广播」通道应答，不回组播。
-    // 组播之外再向 255.255.255.255:1900 广播发一轮（M-SEARCH 的 HOST 头按规范仍是组播地址），
-    // 双通道并行，显著提升搜到设备的概率。
-    const SSDP_BCAST: &str = "255.255.255.255:1900";
-    for msg in [SSDP_MSG, SSDP_MSG_ALL] {
+        // 组播 + 广播双通道：部分电视只在广播通道应答。
         let _ = socket.send_to(msg.as_bytes(), SSDP_BCAST).await;
     }
+    // V1.0.21：广播通道已并入上面那轮（组播/广播同发），不再单独重复一轮。
     // 弱网下电视应答慢，间隔 300ms 再补发一轮，减少漏检（组播+广播都补）。
     let _ = tokio::time::sleep(Duration::from_millis(300)).await;
     for msg in [SSDP_MSG, SSDP_MSG_ALL] {

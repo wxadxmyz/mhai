@@ -159,7 +159,10 @@ export function PhonePlayer({
   const [epIdx, setEpIdx] = useState(playback.epIdx);
   const [playing, setPlaying] = useState(playback.playing);
   const [cur, setCur] = useState(playback.time);
-  const [dur, setDur] = useState(2779);
+  // V1.0.21 第1条：进度条时长不再写死 2779（假的 46:19）。视频没加载成功时
+  // timeupdate/loadedmetadata 不触发，写死值会让所有播不了的源都停在假进度。初始 0，
+  // 真正时长由 onMeta 用 video.duration 写入；加载失败就一直显示 00:00。
+  const [dur, setDur] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(() => {
     const i = SPEEDS.indexOf(playback.speed);
     return i >= 0 ? i : 0;
@@ -185,7 +188,8 @@ export function PhonePlayer({
   const [epGroup, setEpGroup] = useState(0);
   // v1.0.16 B3：本次起播的诊断结果（真机直接显示在选集底色框，截图即可看）。
   // 记录 resolvePlay 的直链解析结果 / 失败原因，专治「能搜不能播」的定位。
-  const [playDiag, setPlayDiag] = useState<string>('');
+  // V1.0.21：不再在选集下方显示黄字，仅保留 setPlayDiag 调用处的诊断记录副作用。
+  const [, setPlayDiag] = useState<string>('');
   // 第9条(v1.0.10)：videoRef 改为 props 传入的共享 video（不再本地创建），
   // 所有 videoRef.current 引用自动指向 PhoneApp 持有的同一节点。
   const videoRef = sharedVideoRef;
@@ -365,7 +369,7 @@ export function PhonePlayer({
       setCur(v.currentTime || 0);
     };
     const onMeta = () => {
-      setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+      setDur(Number.isFinite(v.duration) ? v.duration : 0);
       // 第3条(v1.0.8)：显示影片实际清晰度（当前档优先，回退最高档，再回退视频原生高度）
       const levels = getLevels(v);
       const curLvl = getCurrentLevel(v);
@@ -936,11 +940,8 @@ export function PhonePlayer({
           );
         })}
         {!episodes.length && <div className="home-loading">该源未提供选集</div>}
-        {/* v1.0.16 B3：真机实测——把本次直链解析结果直接显示在选集底色框，
-            用户点进竖屏播放页截图即可看到「源未返回播放地址/解析失败」及原因。 */}
-        {playDiag && (
-          <div className="p-play-diag" id="pPlayDiag">{playDiag}</div>
-        )}
+        {/* V1.0.21：移除选集下方的解析诊断黄字（playDiag）。诊断信息统一收进
+            「开发者面板 → 源错误区」，普通播放页不再显示，避免干扰正常观看。 */}
       </div>
     </div>
   );

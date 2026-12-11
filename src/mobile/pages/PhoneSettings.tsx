@@ -1,6 +1,6 @@
 // 手机端设置：1:1 原型 §7 p-settings + p-sub。UI 结构/文案不动，所有可点项接真实交互。
 // 开关类读写 useSettings（全局单例，写入即广播），动作类执行真实逻辑，值类循环切换。
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useSyncExternalStore } from 'react';
 import type { AppSettings } from '@/lib/settings';
 import type { SourceConfig } from '@/engine';
@@ -88,7 +88,7 @@ function SET_SUB(key: string, s: AppSettings, appVersion: string): Row[] {
       return [
         ['版本', appVersion, 'act:version'],
         ['检查更新', '已是最新', 'act:update'],
-        ['开发者调试', '', 'debug'],
+        // V1.0.21：开发者调试入口移到首页左上角动图连点三次的隐藏入口，设置里不再显示。
       ];
     default:
       return [];
@@ -181,7 +181,7 @@ function DebugBody({ toast }: { toast: (m: string) => void }) {
         '',
         d.nativeCount > 0
           ? '✅ 原生文件有源，重进软件不会丢。'
-          : '⚠ 原生文件为空！重进软件可能丢源——请点一次「添加源」后不要立刻退出，等待提示「已添加」再退出。',
+          : '⚠ 原生文件为空！添加一次源后请等待提示「已添加」。若下方源错误区出现「原生源快照写入失败」，把错误原文发给开发者。',
       ].join('\n');
       setPersistCheck(text);
       void showPrompt('源持久化自检结果（长按复制）', '', text);
@@ -330,6 +330,7 @@ export function PhoneSettings({
   onSourceRemove,
   cacheBytes = 0,
   backRef,
+  openDebugSignal = 0,
 }: {
   settings: AppSettings;
   sources: SourceConfig[];
@@ -346,8 +347,19 @@ export function PhoneSettings({
   cacheBytes?: number;
   /** 供 PhoneApp 全局返回键/手势调用：返回 true 表示在本页内部退了一层 */
   backRef?: MutableRefObject<(() => boolean) | null>;
+  /** V1.0.21：首页左上角动图连点三次时递增，打开隐藏的开发者调试页 */
+  openDebugSignal?: number;
 }) {
   const [stack, setStack] = useState<string[] | null>(null);
+  // V1.0.21：隐藏开发者入口——首页动图连点三次后 PhoneApp 递增 openDebugSignal，
+  // 这里把 debug 子页压入栈；已在 debug 页时忽略，避免重复压栈。
+  const lastDebugSignal = useRef(openDebugSignal);
+  useEffect(() => {
+    if (openDebugSignal !== lastDebugSignal.current) {
+      lastDebugSignal.current = openDebugSignal;
+      setStack((prev) => (prev && prev[prev.length - 1] === 'debug' ? prev : [...(prev ?? []), 'debug']));
+    }
+  }, [openDebugSignal]);
   const [tokenFor, setTokenFor] = useState<NetdiskKey | null>(null);
   const [tokenValue, setTokenValue] = useState('');
   const tasks = useDownloads();

@@ -1,4 +1,5 @@
 // V3.8.8 #3：应用内提示弹窗，替代 WebView 原生 alert。
+import { pushBackHandler } from './backStack';
 //
 // 原生 alert() 的按钮文字由 WebView 自己决定 —— 真机上恒为英文 "OK"，JS 层无法改动，
 // 与本影视 App 的中文界面不一致。这里用应用内浮层实现同一能力：
@@ -36,10 +37,17 @@ export function showAlert(message: string, title = '提示'): Promise<void> {
     btn.style.cssText =
       'padding:8px 24px;border:none;border-radius:8px;background:#3b82f6;color:#fff;font-size:14px;cursor:pointer;';
 
+    // V1.0.21：浮层接入返回栈——手势/物理返回时先关这个浮层，而不是退到下层页面。
+    let unregister: (() => void) | null = null;
     const close = () => {
+      unregister?.(); // 关闭时移除 handler，不能影响后续正常返回
       wrap.remove();
       resolve();
     };
+    unregister = pushBackHandler(() => {
+      close();
+      return true; // 本次返回已被浮层消费，拦截
+    });
     btn.onclick = close;
     // 点遮罩空白处也关闭，符合移动端习惯
     wrap.addEventListener('click', (e) => {
@@ -100,10 +108,17 @@ export function showPrompt(title: string, hint = '', defaultValue = ''): Promise
     ok.style.cssText =
       'padding:8px 24px;border:none;border-radius:8px;background:#3b82f6;color:#fff;font-size:14px;cursor:pointer;';
 
+    // V1.0.21：浮层接入返回栈——返回时先关浮层（等同取消），不退下层页面。
+    let unregister: (() => void) | null = null;
     const done = (v: string | null) => {
+      unregister?.();
       wrap.remove();
       resolve(v);
     };
+    unregister = pushBackHandler(() => {
+      done(null);
+      return true;
+    });
     ok.onclick = () => done(ta.value);
     cancel.onclick = () => done(null);
     wrap.addEventListener('click', (e) => {

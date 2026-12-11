@@ -191,7 +191,8 @@ export function toLineGroups(
   const groups = urlStr.split('$$$');
   const names = fromStr ? fromStr.split('$$$') : [];
   const parsed = groups
-    .map((g, i) => ({ name: names[i] || `线路${i + 1}`, eps: parseOneLine(g) }))
+    // V1.0.21 第4条：线路名统一去掉"网盘"字样（夸克网盘→夸克、UC网盘→UC），保持简洁。
+    .map((g, i) => ({ name: (names[i] || `线路${i + 1}`).replace(/网盘/g, ''), eps: parseOneLine(g) }))
     .filter((g) => g.eps.length > 0);
   // P5/P6：保持源给出的线路顺序（不按直链占比重排），否则会换掉源自己排的第一条线路。
   if (opts?.sort !== false) {

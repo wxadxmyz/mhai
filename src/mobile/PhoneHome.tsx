@@ -92,7 +92,7 @@ export function PhoneHome({
 
   // 站点抽屉：保留点击「全部站点」弹出的交互（UI 原型里有）。
   const [stations, setStations] = useState<SourceConfig[]>([]);
-  const [stationNonce, setStationNonce] = useState(0); // V1.0.20 第7条：手动刷新站点
+  // V1.0.21：移除手动刷新按钮（stationNonce），站点拉取失败仍自动重试一次 + 写错误日志。
   const [sheetOpen, setSheetOpen] = useState(false);
   // V1.0.19 第12条：activeStation 由 PhoneApp 受控，切页不丢、返回保留
   const setActiveStation = (id: string) => onStationChange?.(id);
@@ -129,7 +129,7 @@ export function PhoneHome({
     return () => {
       alive = false;
     };
-  }, [sources, stationNonce]);
+  }, [sources]);
 
   const sections = useMemo(
     () =>
@@ -178,10 +178,6 @@ export function PhoneHome({
             <div className="handle" />
             <div className="sh">
               <h4>选择站点</h4>
-              {/* V1.0.20 第7条：手动刷新站点列表（聚合源拉取失败时可重试） */}
-              <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => setStationNonce((n) => n + 1)}>
-                刷新
-              </button>
             </div>
             <div className="set-row muted sm" style={{ padding: '4px 0' }}>
               共 {stations.length} 个站点 · 选中后搜索只显示该站

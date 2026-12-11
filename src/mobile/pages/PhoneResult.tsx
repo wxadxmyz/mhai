@@ -170,10 +170,16 @@ export function PhoneResult({
     // 无 cleanup：任务在模块级持续，卸载只由订阅的 unsubscribe 退订，不影响后台搜索。
   }, [ckey]);
 
-  const shown = useMemo(
-    () => (activeSrc === 'all' ? items : items.filter((i) => i.sourceId === activeSrc)),
-    [items, activeSrc],
-  );
+  // V1.0.21 第6条：恢复"干净的搜索结果"——规则在搜不到时塞进来的诊断假条目（vod_id 为空、
+  // 或标题带搜索无结果/诊断字样）不再渲染成可点的影视卡片。真实条目一定有 id。
+  const shown = useMemo(() => {
+    const real = items.filter((i) => {
+      if (!i.id) return false; // 诊断假条目 vod_id 为空
+      if (/搜索无结果|未提供选集|解析异常|下载失败|诊断详情|分享无文件/.test(i.title)) return false;
+      return true;
+    });
+    return activeSrc === 'all' ? real : real.filter((i) => i.sourceId === activeSrc);
+  }, [items, activeSrc]);
 
   return (
     <div className="page show" id="p-result">

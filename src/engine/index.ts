@@ -147,7 +147,11 @@ export function findSourceConfig(sources: SourceConfig[], sourceId: string | und
 // 把 tvbox 配置展开为子站列表（供搜索页左侧源栏等使用）。
 // 非 tvbox 源原样返回；limit 用于限制子站数量（首页聚合等场景）。
 export async function expandSources(sources: SourceConfig[], opts: { limit?: number } = {}): Promise<SourceConfig[]> {
-  const active = sources.filter((s) => s.enabled).sort((a, b) => a.priority - b.priority);
+  // V1.0.21 第10条：直播源不进「全部站点」影视站点列表。此前只按 enabled 过滤，
+  // 直播源（usage=live / type=lives-direct）混进来，展开失败还会回退成父源本身 → 冒出 gitee 子站。
+  const active = sources
+    .filter((s) => s.enabled && s.usage !== 'live' && s.type !== 'lives-direct')
+    .sort((a, b) => a.priority - b.priority);
   const out: SourceConfig[] = [];
   for (const s of active) {
     if (s.type === 'tvbox') {

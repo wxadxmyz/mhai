@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { aggregateLivesExpanded, type LiveChannelSource, type SourceConfig } from '@/engine';
 import { attachHlsWithBackend, detachHls } from '@/lib/hlsPlayer';
 import { markMedia } from '@/lib/mediaProbe';
+import { recordSourceError } from '@/lib/sourceErrorLog';
 import { PhoneIcon } from '../icons';
 import { PhoneEmptyCompact } from '../PhoneEmpty';
 import { PhoneCastSheet } from '../PhoneCastSheet';
@@ -37,10 +38,8 @@ export function PhoneLive({
   landscape: boolean;
 }) {
   const [groups, setGroups] = useState<Group[]>([]);
-  // v1.0.14 直播诊断：接收 aggregateLivesExpanded 返回的错误信息，
-  // 展开失败时直接显示在空态，避免「空 groups + 空 errors」让用户永远看不到原因。
-  const [errors, setErrors] = useState<string[]>([]);
-  const [showDiag, setShowDiag] = useState(false);
+  // V1.0.21 第7条：直播诊断不再在 tab 内显示，错误直接上报到开发者面板源错误区，
+  // 这里不再保留 errors state。
   const [inRoom, setInRoom] = useState(false);
   const [activeCh, setActiveCh] = useState<LiveChannelSource | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -62,12 +61,14 @@ export function PhoneLive({
       .then((r) => {
         if (!alive) return;
         setGroups(r.groups);
-        setErrors(r.errors);
-        // 有错误但没有频道时，自动展开诊断让用户一眼看到原因
-        if (!r.groups.length && r.errors.length) setShowDiag(true);
+        // V1.0.21 第7条：直播诊断从 tab 移到开发者面板——错误统一上报到源错误区。
+        for (const em of r.errors) recordSourceError('rule', '直播：' + em, '直播源', '频道展开');
       })
       .catch((e) => {
-        if (alive) setErrors([`聚合调用失败：${e?.message ?? '未知错误'}`]);
+        if (alive) {
+          const msg = `聚合调用失败：${e?.message ?? '未知错误'}`;
+          recordSourceError('rule', '直播：' + msg, '直播源', '聚合');
+        }
       })
       .finally(() => alive && setLoading(false));
     return () => {
@@ -201,39 +202,13 @@ export function PhoneLive({
               icon="i-tv"
               title="暂无直播源"
               desc={sources.length
-                ? `已添加 ${sources.length} 条源，但没解析出频道——点下方「诊断」看原因`
+                ? '已添加直播源但没解析出频道，诊断信息请到「开发者面板 → 源错误」查看'
                 : '添加 tvbox 直播配置(json)或 m3u 订阅后，这里会显示频道列表'}
               action="添加直播源"
               onAction={onAddSource}
             />
-            {/* v1.0.14 直播诊断：把每条源的真实失败原因显示出来，用户加源后能一眼看到
-                是「抓取失败/解析失败/订阅展开0频道/未识别订阅」，不再永远是空白。 */}
-            {(errors.length > 0 || sources.length > 0) && (
-              <div className="live-diag">
-                <div className="ld-hd" onClick={() => setShowDiag((v) => !v)}>
-                  <span>诊断（{sources.length} 条源 / {errors.length} 个错误）</span>
-                  <span className="ld-toggle">{showDiag ? '收起' : '展开'}</span>
-                </div>
-                {showDiag && (
-                  <div className="ld-body">
-                    {!sources.length && <div className="ld-line">尚未添加任何源</div>}
-                    {sources.map((s) => (
-                      <div className="ld-line" key={s.id}>
-                        <b>{s.name}</b>
-                        <span className="ld-meta">类型={s.type} · 用途={s.usage ?? '未标注'} · {s.enabled ? '启用' : '停用'}</span>
-                        <span className="ld-url">{s.baseUrl}</span>
-                      </div>
-                    ))}
-                    {errors.map((e, i) => (
-                      <div className="ld-line ld-err" key={`e${i}`}>{e}</div>
-                    ))}
-                    {!errors.length && sources.length > 0 && (
-                      <div className="ld-line ld-err">没有捕获到错误，但仍未解析出频道（可能是源类型被识别为影视源）</div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {/* V1.0.21 第7条：直播诊断块从直播 tab 移除，统一收进开发者面板 → 源错误区。
+                errors 仍通过 recordSourceError 上报，排查时到隐藏开发者入口查看。 */}
           </>
         ) : (
           <div className="live-hint">选择频道进入播放室</div>

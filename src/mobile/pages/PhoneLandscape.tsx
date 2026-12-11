@@ -72,7 +72,8 @@ export function PhoneLandscape({
   const [locked, setLocked] = useState(false);
   const [showLock, setShowLock] = useState(true);
   const [cur, setCur] = useState(playback?.time ?? 0);
-  const [dur, setDur] = useState(2779);
+  // V1.0.21 第1条：进度条时长不再写死 2779（假的 46:19）；初始 0，加载后取真实时长。
+  const [dur, setDur] = useState(0);
   const [speedIdx, setSpeedIdx] = useState(() => {
     const i = SPEEDS.indexOf(playback?.speed ?? 1);
     return i >= 0 ? i : 0;
@@ -283,7 +284,7 @@ export function PhoneLandscape({
       }
     };
     const onMeta = () => {
-      setDur(Number.isFinite(v.duration) ? v.duration : 2779);
+      setDur(Number.isFinite(v.duration) ? v.duration : 0);
       // 第3条：显示影片实际清晰度（当前档优先，回退最高档，再回退原生高度）
       const levels = getLevels(v);
       const curLvl = getCurrentLevel(v);

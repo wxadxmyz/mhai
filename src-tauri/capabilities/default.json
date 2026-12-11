@@ -20,6 +20,8 @@
     "allow-dlnascan",
     "allow-castvideo",
     "allow-clear-webview-cache",
+    "allow-save-sources-snapshot",
+    "allow-read-sources-snapshot",
     "allow-media-proxy-port",
     "allow-proxy-probe-snapshot",
     "allow-proxy-probe-clear",

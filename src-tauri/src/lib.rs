@@ -112,6 +112,9 @@ pub fn run() {
             dlnascan,
             castvideo,
             clear_webview_cache,
+            // V1.0.21 第12条：源快照原生读写（绕开 plugin-fs 写 AppConfig 失败）
+            save_sources_snapshot,
+            read_sources_snapshot,
             // V3.7.8：网盘登录走 App 内 WebView + 桌面 UA + 注入返回/抓 token 脚本
             open_netdisk_login,
             close_netdisk_login,
@@ -150,6 +153,43 @@ async fn drpy3run(payload: drpy3::Drpy3Call) -> Result<String, String> {
     tokio::task::spawn_blocking(move || drpy3::drpy3run(payload))
         .await
         .map_err(|e| format!("drpy3 执行线程异常：{}", e))?
+}
+
+// V1.0.21 第12条：源快照原生读写。绕开 @tauri-apps/plugin-fs 的 AppConfig baseDir 解析
+// （真机实测 plugin-fs 写 AppConfig 从来没成功过，原生文件一直 0 字节/1970），
+// 直接用 Rust std::fs + app_config_dir() 硬编码路径写，失败如实返回 Err 让前端可见。
+#[tauri::command]
+fn save_sources_snapshot(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("获取 AppConfig 目录失败：{}", e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建配置目录失败：{}", e))?;
+    let file = dir.join("sources-persist.json");
+    // 原子写：先写临时文件再 rename，避免写一半被杀进程留下半截 JSON
+    let tmp = dir.join("sources-persist.json.tmp");
+    std::fs::write(&tmp, json.as_bytes()).map_err(|e| format!("写临时文件失败：{}", e))?;
+    std::fs::rename(&tmp, &file).map_err(|e| format!("重命名快照失败：{}", e))?;
+    // 写后读回校验：确认真的落盘、内容非空
+    let back = std::fs::read_to_string(&file).map_err(|e| format!("写后读回失败：{}", e))?;
+    if back.is_empty() {
+        return Err("写后读回为空".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn read_sources_snapshot(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("获取 AppConfig 目录失败：{}", e))?;
+    let file = dir.join("sources-persist.json");
+    match std::fs::read_to_string(&file) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("读快照失败：{}", e)),
+    }
 }
 
 // 清除 WebView 全部浏览数据（HTTP 缓存 / 本地存储 / 应用缓存等）。
