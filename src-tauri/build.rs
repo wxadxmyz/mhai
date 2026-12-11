@@ -38,6 +38,11 @@ fn main() {
                     "start_push_listener",
                     "poll_push_result",
                     "stop_push_listener",
+                    // V1.0.21 第12条：源快照原生读写命令。必须在此列出，否则 capabilities 里的
+                    // allow-save-sources-snapshot / allow-read-sources-snapshot 权限不会生成，
+                    // build.rs:44 校验时 panic（v1.0.21 首次构建失败的根因）。
+                    "save_sources_snapshot",
+                    "read_sources_snapshot",
                 ]),
         ),
     )
