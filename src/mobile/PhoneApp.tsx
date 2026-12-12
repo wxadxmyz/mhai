@@ -154,9 +154,9 @@ export function PhoneApp() {
       switchTab('settings');
       setOpenDebugSignal((n) => n + 1);
       toast('已进入开发者模式');
-    } else {
-      switchTab('settings');
     }
+    // V1.0.22 第4条：单击不再进设置 tab——只有 700ms 内连点三次才进开发者模式。
+    // 设置页仍可从其它入口（设置图标/侧滑菜单）进入，左上角单击变成无动作。
   };
   // 设置页内部逐级返回句柄：由 PhoneSettings 挂载时注册，全局返回键/边缘手势优先调用它
   const settingsBackRef = useRef<(() => boolean) | null>(null);

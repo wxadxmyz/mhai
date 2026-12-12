@@ -398,21 +398,32 @@ async function aliList(token: string, parentId: string): Promise<NdFile[]> {
 }
 
 async function quarkList(token: string, parentId: string): Promise<NdFile[]> {
-  const headers: Record<string, string> = { cookie: token, 'Content-Type': 'application/json' };
-  const body = JSON.stringify({
-    parentId: parentId || '',
-    fileId: parentId || '',
-    page: 1,
-    pageSize: 100,
-    orderBy: 'name',
-    orderDirection: 'asc',
+  // V1.0.22 A1/A2 修复：
+  // A1 域名：drive-pan.quark.cn 已无法解析，官方现行域名为 drive-pc.quark.cn。
+  // A2 请求：file/sort 实际是 GET + query 参数（pdir_fid/_page/_size...），
+  //   旧代码用 POST + {parentId,fileId,page...} 必然拉不到数据。
+  // fetchmedia 不传 body 时走 GET，故此处把参数拼进 URL、body 省略。
+  const params = new URLSearchParams({
+    pr: 'ucpro',
+    fr: 'pc',
+    uc_param_str: '',
+    pdir_fid: parentId || '0',
+    _page: '1',
+    _size: '100',
+    _fetch_total: '1',
+    _fetch_sub_dirs: '0',
+    _sort: 'file_name:asc',
   });
-  const r = await ndRequest('https://drive-pan.quark.cn/1/clouddrive/file/sort', headers, body);
+  const headers: Record<string, string> = { cookie: token };
+  const r = await ndRequest(
+    `https://drive-pc.quark.cn/1/clouddrive/file/sort?${params.toString()}`,
+    headers,
+  );
   const arr = r?.data?.list || [];
   return arr.map((f: any) => ({
     name: f.file_name,
     id: f.fid,
-    isDir: f.file_type === 0 || f.file_type === 1,
+    isDir: f.dir === true || f.file_type === 0,
     size: f.size || 0,
   }));
 }

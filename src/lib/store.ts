@@ -176,19 +176,27 @@ export function hydratePersistedSources(appKey: string): Promise<void> {
       const native = raw ? unpackEnvelope(raw) : null;
       const local = readPersistedWithTs(appKey);
 
-      // v1.0.20 第1条：单一权威 = 原生文件。
-      // 原生文件是所有 commit 串行落盘的最终结果，是唯一可信来源；localStorage 只作兜底。
-      // 旧版「按 updatedAt 仲裁两份」看似周全，实则引入竞态：health 回写推进了 localStorage
-      // 时间戳却不写原生，杀进程后仲裁用「较新」的 localStorage 覆盖 → 丢源判断反复翻车。
-      // 现在：原生有内容就用原生（哪怕 localStorage 更多/更新）；原生为空才退回 localStorage。
+      // V1.0.22 第2条修复：搜索页加源→立刻清后台→重进丢源。
+      // 根因：v1.0.20 改成「原生文件单方面权威（原生非空就无条件用它）」。但加源后
+      // 立刻退出时，原生写（Tauri invoke 异步串行）可能还没完成，native 停留在加源前的
+      // 旧快照；而 localStorage 是同步写、已含新源。此时 hydrate 无条件用 native 旧快照
+      // 覆盖内存 → 源丢失。源管理页停留久、原生写已完成，故不丢——正是用户实测的差异。
+      // 修法：按「用户源数量」仲裁（userSources 已滤掉内置直播源，避免误判）：
+      //   localStorage 源更多 = 原生是滞后快照 → 采用 localStorage 并立即补写原生；
+      //   否则仍以原生为准（保留 v1.0.20 单一权威、避免 health 回写时间戳竞态的初衷）。
+      // 注意：只比数量、不比时间戳，规避「health 回写推进时间戳却没写原生」的老竞态。
       const nativeSources = native ? userSources(native.sources) : [];
+      const localSources = userSources(local.sources);
       let winner: SourceConfig[];
       let fromNative: boolean;
-      if (nativeSources.length > 0) {
+      if (localSources.length > nativeSources.length) {
+        // localStorage 源更多 → 原生写入滞后，用 localStorage 恢复并补写原生
+        winner = local.sources;
+        fromNative = false;
+      } else if (nativeSources.length > 0) {
         winner = nativeSources;
         fromNative = true;
       } else if (local.sources.length > 0) {
-        // 原生尚空（例如首次写未完成就被杀）——用 localStorage 兜底，并立即补写原生。
         winner = local.sources;
         fromNative = false;
       } else {

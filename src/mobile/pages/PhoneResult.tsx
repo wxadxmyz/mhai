@@ -203,25 +203,21 @@ export function PhoneResult({
             <span className="sd" style={{ background: 'var(--accent)' }} />
             全部
           </div>
-          {/* v1.0.15 第6条：逐源诊断——所有源都显示（含失败的），失败源给出原因。
-              有结果的源点击可筛选；失败源点击展开诊断文字。 */}
-          {doneSources.map((s) => {
-            const failed = s.count === 0 && !!s.error;
-            const isDiag = activeSrc === `diag:${s.id}`;
-            return (
-              <div key={s.id}>
-                <div
-                  className={`src${activeSrc === s.id ? ' on' : ''}${failed ? ' src-fail' : ''}`}
-                  onClick={() => (failed ? setActiveSrc(isDiag ? 'all' : `diag:${s.id}`) : setActiveSrc(s.id))}
-                >
-                  <span className="sd" style={{ background: failed ? '#e05555' : s.count > 0 ? 'var(--accent2)' : 'var(--muted)' }} />
-                  <span className="src-name">{s.name}</span>
-                  {failed && <span className="src-badge">!</span>}
-                </div>
-                {failed && isDiag && <div className="src-diag">{s.error}</div>}
+          {/* V1.0.22 第3条：不再显示搜索失败的站点（红色感叹号/timeout）。
+              失败的站点错误仍进开发者面板，但左侧列表只列出成功或有结果的源，
+              避免满屏红字。 */}
+          {doneSources
+            .filter((s) => !(s.count === 0 && !!s.error)) // V1.0.22 第3条：隐藏失败站点
+            .map((s) => (
+              <div
+                key={s.id}
+                className={`src${activeSrc === s.id ? ' on' : ''}`}
+                onClick={() => setActiveSrc(s.id)}
+              >
+                <span className="sd" style={{ background: s.count > 0 ? 'var(--accent2)' : 'var(--muted)' }} />
+                <span className="src-name">{s.name}</span>
               </div>
-            );
-          })}
+            ))}
         </div>
         <div className={`res-grid${resultStyle === 'list' ? ' res-list' : ''}`}>
           {shown.map((it) => (

@@ -110,8 +110,13 @@ function subDetail(key: string, s: AppSettings, sources: SourceConfig[]): Row[] 
       const tokens = getAllNetdiskTokens();
       const mounted = (Object.keys(tokens) as NetdiskKey[]).filter((k) => !!tokens[k]);
       return mounted.length
-        // V1.0.19 第13条：点击已挂载网盘行 = 复制该网盘 Token（不再是直接登出）
-        ? mounted.map((k) => [ND_NAMES[k] || k, '已登录 · 点击复制 Token', `act:copytoken:${k}`] as Row)
+        // V1.0.22 第7条：显示 token 长度+前缀（脱敏），便于诊断「登录了却提示未登录」——
+        // 一眼看出夸克到底抓到没有、抓到的 cookie 是不是有效会话（而非空壳）。
+        ? mounted.map((k) => {
+            const v = String(tokens[k] || '');
+            const peek = v.length > 8 ? `${v.slice(0, 6)}…(${v.length}字)` : v;
+            return [ND_NAMES[k] || k, `已登录 ${peek} · 复制`, `act:copytoken:${k}`] as Row;
+          })
         : [['暂无已挂载网盘', '在网盘登录中授权', 'act:noop'] as Row];
     }
     case 'token':

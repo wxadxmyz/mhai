@@ -162,6 +162,12 @@ class NetdiskLoginActivity : AppCompatActivity() {
             settings.useWideViewPort = true
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             settings.cacheMode = WebSettings.LOAD_DEFAULT
+            // V1.0.22 第6条：网盘登录页（夸克/UC/百度/阿里）支持双指缩放。
+            // 桌面版登录页在手机上字太小，开启缩放让用户能放大看清输入框/验证码。
+            // displayZoomControls=false：不显示 +- 按钮，靠双指手势，界面更干净。
+            settings.setSupportZoom(true)
+            settings.builtInZoomControls = true
+            settings.displayZoomControls = false
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         webView.addJavascriptInterface(Bridge(), "NetdiskBridge")
